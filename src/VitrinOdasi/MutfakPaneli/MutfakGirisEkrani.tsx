@@ -178,7 +178,7 @@ export const MutfakGirisEkrani: React.FC = () => {
       <div className="w-full max-w-lg shrink-0">
         <ApkGuncellemeUyarisi />
       </div>
-      <div className="relative w-full max-w-lg bg-[#16071D] border border-purple-900/60 rounded-3xl p-6 sm:p-7 text-gray-200 shadow-2xl shadow-purple-950/55 my-auto shrink-0">
+      <div className="relative w-full max-w-lg bg-[#16071D] border border-purple-900/60 rounded-3xl p-6 sm:p-7 text-gray-200 shadow-2xl shadow-purple-950/55 my-4">
         {/* Başlık & Logo */}
         <div className="text-center mb-5">
           <img
