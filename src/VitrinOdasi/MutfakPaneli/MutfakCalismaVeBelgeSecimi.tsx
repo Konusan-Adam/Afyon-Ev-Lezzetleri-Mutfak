@@ -12,6 +12,24 @@ interface MutfakCalismaVeBelgeSecimiProps {
   esnafMuafiyetDegistir: (deger: BelgeDurumSecimi) => void;
 }
 
+const CALISMA_MODELLERI: { deger: Exclude<CalismaModeliSecimi, ''>; baslik: string; ozet: string }[] = [
+  {
+    deger: 'sube_tedarikcisi',
+    baslik: 'Şube Tedarikçisi',
+    ozet: 'Her gün düzenli üretim yapabilirim.',
+  },
+  {
+    deger: 'sadece_site_uygulama',
+    baslik: 'Sadece Site / Uygulama',
+    ozet: 'Müsait olduğum gün ve saatlerde üretim yapabilirim.',
+  },
+  {
+    deger: 'her_ikisi',
+    baslik: 'Her İkisi de',
+    ozet: 'Hem şubeye düzenli üretim hem site/uygulama satışı yapabilirim.',
+  },
+];
+
 export const MutfakCalismaVeBelgeSecimi: React.FC<MutfakCalismaVeBelgeSecimiProps> = ({
   calismaModeli,
   calismaModeliDegistir,
@@ -21,127 +39,136 @@ export const MutfakCalismaVeBelgeSecimi: React.FC<MutfakCalismaVeBelgeSecimiProp
   esnafMuafiyetDegistir,
 }) => {
   return (
-    <div className="p-3.5 rounded-2xl bg-[#1A0724] border border-purple-800/60 space-y-4">
+    <div className="p-3 rounded-2xl bg-[#110417] border border-purple-800/60 space-y-3">
       {/* 1. Çalışma Modeli */}
-      <div className="space-y-2">
+      <div className="space-y-1.5">
         <p className="text-xs font-bold text-white">
-          Hangi Çalışma Modelini Seçiyorsunuz? <span className="text-amber-400">*</span>
+          Çalışma Modeli <span className="text-amber-400">*</span>
         </p>
-        <div className="space-y-2">
-          <label className="flex items-start gap-2.5 text-xs text-gray-200 cursor-pointer group">
-            <input
-              type="radio"
-              name="calismaModeli"
-              value="sube_tedarikcisi"
-              checked={calismaModeli === 'sube_tedarikcisi'}
-              onChange={() => calismaModeliDegistir('sube_tedarikcisi')}
-              className="mt-0.5 w-4 h-4 accent-amber-400 cursor-pointer shrink-0"
-              required
-            />
-            <span className="leading-snug group-hover:text-white">
-              <strong className="text-white">Şube Tedarikçisi:</strong> Her gün düzenli üretim yapabilirim.
-            </span>
-          </label>
-
-          <label className="flex items-start gap-2.5 text-xs text-gray-200 cursor-pointer group">
-            <input
-              type="radio"
-              name="calismaModeli"
-              value="sadece_site_uygulama"
-              checked={calismaModeli === 'sadece_site_uygulama'}
-              onChange={() => calismaModeliDegistir('sadece_site_uygulama')}
-              className="mt-0.5 w-4 h-4 accent-amber-400 cursor-pointer shrink-0"
-              required
-            />
-            <span className="leading-snug group-hover:text-white">
-              <strong className="text-white">Sadece Site/Uygulama:</strong> Müsait olduğum gün ve saatlerde üretim yapabilirim.
-            </span>
-          </label>
-
-          <label className="flex items-start gap-2.5 text-xs text-gray-200 cursor-pointer group">
-            <input
-              type="radio"
-              name="calismaModeli"
-              value="her_ikisi"
-              checked={calismaModeli === 'her_ikisi'}
-              onChange={() => calismaModeliDegistir('her_ikisi')}
-              className="mt-0.5 w-4 h-4 accent-amber-400 cursor-pointer shrink-0"
-              required
-            />
-            <span className="leading-snug group-hover:text-white">
-              <strong className="text-white">Her İkisi de:</strong> Hem şubeye düzenli üretim hem de site/uygulama üzerinden satış yapabilirim.
-            </span>
-          </label>
+        <div className="grid grid-cols-1 gap-1.5">
+          {CALISMA_MODELLERI.map((secenek) => {
+            const secili = calismaModeli === secenek.deger;
+            return (
+              <label
+                key={secenek.deger}
+                className={`flex items-start gap-2.5 px-3 py-2 rounded-xl border text-xs cursor-pointer transition-colors ${
+                  secili
+                    ? 'bg-purple-900/40 border-amber-400/70 text-white'
+                    : 'bg-[#16071D] border-purple-900/50 text-gray-300 hover:border-purple-700'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="calismaModeli"
+                  value={secenek.deger}
+                  checked={secili}
+                  onChange={() => calismaModeliDegistir(secenek.deger)}
+                  className="mt-0.5 w-4 h-4 accent-amber-400 cursor-pointer shrink-0"
+                  required
+                />
+                <span className="leading-snug">
+                  <strong className="text-white">{secenek.baslik}:</strong> {secenek.ozet}
+                </span>
+              </label>
+            );
+          })}
         </div>
       </div>
 
-      {/* 2. Hijyen Belgesi */}
-      <div className="space-y-2 pt-2 border-t border-purple-900/50">
-        <p className="text-xs font-bold text-white">
-          Hijyen Belgeniz Var mı? (Yoksa açılışa kadar alınması şarttır){' '}
-          <span className="text-amber-400">*</span>
-        </p>
-        <div className="flex flex-wrap items-center gap-5">
-          <label className="flex items-center gap-2 text-xs text-gray-200 cursor-pointer hover:text-white">
-            <input
-              type="radio"
-              name="hijyenBelgesi"
-              value="evet"
-              checked={hijyenBelgesi === 'evet'}
-              onChange={() => hijyenBelgesiDegistir('evet')}
-              className="w-4 h-4 accent-amber-400 cursor-pointer"
-              required
-            />
-            <span>Evet, var</span>
-          </label>
-
-          <label className="flex items-center gap-2 text-xs text-gray-200 cursor-pointer hover:text-white">
-            <input
-              type="radio"
-              name="hijyenBelgesi"
-              value="hayir_alacagim"
-              checked={hijyenBelgesi === 'hayir_alacagim'}
-              onChange={() => hijyenBelgesiDegistir('hayir_alacagim')}
-              className="w-4 h-4 accent-amber-400 cursor-pointer"
-              required
-            />
-            <span>Hayır, yok (Alacağım)</span>
-          </label>
+      {/* 2 & 3. Hijyen ve Esnaf Muafiyet Belgeleri (Yan yana kompakt) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-purple-900/50">
+        <div className="space-y-1.5">
+          <p className="text-[11px] font-bold text-white leading-tight">
+            Hijyen Belgesi <span className="text-amber-400">*</span>
+            <span className="block text-[10px] font-normal text-gray-400">
+              Yoksa açılışa kadar alınmalıdır
+            </span>
+          </p>
+          <div className="grid grid-cols-2 gap-1.5">
+            <label
+              className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl border text-[11px] font-semibold cursor-pointer transition-colors ${
+                hijyenBelgesi === 'evet'
+                  ? 'bg-purple-900/40 border-amber-400/70 text-white'
+                  : 'bg-[#16071D] border-purple-900/50 text-gray-300'
+              }`}
+            >
+              <input
+                type="radio"
+                name="hijyenBelgesi"
+                value="evet"
+                checked={hijyenBelgesi === 'evet'}
+                onChange={() => hijyenBelgesiDegistir('evet')}
+                className="w-3.5 h-3.5 accent-amber-400 cursor-pointer shrink-0"
+                required
+              />
+              <span>Var</span>
+            </label>
+            <label
+              className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl border text-[11px] font-semibold cursor-pointer transition-colors ${
+                hijyenBelgesi === 'hayir_alacagim'
+                  ? 'bg-purple-900/40 border-amber-400/70 text-white'
+                  : 'bg-[#16071D] border-purple-900/50 text-gray-300'
+              }`}
+            >
+              <input
+                type="radio"
+                name="hijyenBelgesi"
+                value="hayir_alacagim"
+                checked={hijyenBelgesi === 'hayir_alacagim'}
+                onChange={() => hijyenBelgesiDegistir('hayir_alacagim')}
+                className="w-3.5 h-3.5 accent-amber-400 cursor-pointer shrink-0"
+                required
+              />
+              <span>Alacağım</span>
+            </label>
+          </div>
         </div>
-      </div>
 
-      {/* 3. Esnaf Muafiyet Belgesi */}
-      <div className="space-y-2 pt-2 border-t border-purple-900/50">
-        <p className="text-xs font-bold text-white">
-          Esnaf Muafiyet Belgeniz Var mı? (Vergi dairesinden ücretsiz alınır){' '}
-          <span className="text-amber-400">*</span>
-        </p>
-        <div className="flex flex-wrap items-center gap-5">
-          <label className="flex items-center gap-2 text-xs text-gray-200 cursor-pointer hover:text-white">
-            <input
-              type="radio"
-              name="esnafMuafiyet"
-              value="evet"
-              checked={esnafMuafiyet === 'evet'}
-              onChange={() => esnafMuafiyetDegistir('evet')}
-              className="w-4 h-4 accent-amber-400 cursor-pointer"
-              required
-            />
-            <span>Evet, var</span>
-          </label>
-
-          <label className="flex items-center gap-2 text-xs text-gray-200 cursor-pointer hover:text-white">
-            <input
-              type="radio"
-              name="esnafMuafiyet"
-              value="hayir_alacagim"
-              checked={esnafMuafiyet === 'hayir_alacagim'}
-              onChange={() => esnafMuafiyetDegistir('hayir_alacagim')}
-              className="w-4 h-4 accent-amber-400 cursor-pointer"
-              required
-            />
-            <span>Hayır, yok (Alacağım)</span>
-          </label>
+        <div className="space-y-1.5">
+          <p className="text-[11px] font-bold text-white leading-tight">
+            Esnaf Muafiyeti <span className="text-amber-400">*</span>
+            <span className="block text-[10px] font-normal text-gray-400">
+              Vergi dairesinden ücretsiz alınır
+            </span>
+          </p>
+          <div className="grid grid-cols-2 gap-1.5">
+            <label
+              className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl border text-[11px] font-semibold cursor-pointer transition-colors ${
+                esnafMuafiyet === 'evet'
+                  ? 'bg-purple-900/40 border-amber-400/70 text-white'
+                  : 'bg-[#16071D] border-purple-900/50 text-gray-300'
+              }`}
+            >
+              <input
+                type="radio"
+                name="esnafMuafiyet"
+                value="evet"
+                checked={esnafMuafiyet === 'evet'}
+                onChange={() => esnafMuafiyetDegistir('evet')}
+                className="w-3.5 h-3.5 accent-amber-400 cursor-pointer shrink-0"
+                required
+              />
+              <span>Var</span>
+            </label>
+            <label
+              className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl border text-[11px] font-semibold cursor-pointer transition-colors ${
+                esnafMuafiyet === 'hayir_alacagim'
+                  ? 'bg-purple-900/40 border-amber-400/70 text-white'
+                  : 'bg-[#16071D] border-purple-900/50 text-gray-300'
+              }`}
+            >
+              <input
+                type="radio"
+                name="esnafMuafiyet"
+                value="hayir_alacagim"
+                checked={esnafMuafiyet === 'hayir_alacagim'}
+                onChange={() => esnafMuafiyetDegistir('hayir_alacagim')}
+                className="w-3.5 h-3.5 accent-amber-400 cursor-pointer shrink-0"
+                required
+              />
+              <span>Alacağım</span>
+            </label>
+          </div>
         </div>
       </div>
     </div>

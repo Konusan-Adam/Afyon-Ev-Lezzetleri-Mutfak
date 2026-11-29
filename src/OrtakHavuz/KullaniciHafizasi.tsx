@@ -3,6 +3,7 @@ import { Kullanici, KullaniciRolu } from '@/src/veritabani/VeriTipleri';
 import type { HukukiSozlesme } from '@/src/MalzemeCekmeceleri/HukukVeSozlesmeler/tipler';
 import {
   MutfakGirisSonucu,
+  mutfakHesapDurumuKontrolEt,
   veritabaninaKullaniciKaydet,
   veritabanindanKullaniciGirisYaptirDetayli,
 } from '@/src/MalzemeCekmeceleri/kullaniciIslemleri';
@@ -62,7 +63,8 @@ export const KullaniciSaglayici: React.FC<{ children: React.ReactNode }> = ({ ch
       const kayitliOturum = localStorage.getItem('afyon_oturum_kullanici');
       if (!kayitliOturum) return null;
       const parsed = JSON.parse(kayitliOturum);
-      if (!parsed || !mutfakRoluMu(parsed.rol)) {
+      const durum = mutfakHesapDurumuKontrolEt(parsed);
+      if (!parsed || !durum.izinli) {
         localStorage.removeItem('afyon_oturum_kullanici');
         return null;
       }
@@ -164,11 +166,14 @@ export const KullaniciSaglayici: React.FC<{ children: React.ReactNode }> = ({ ch
     setYukleniyor(false);
 
     if (kaydolunankullanici) {
-      setAktifKullanici(kaydolunankullanici);
-      setPencereAcik(false);
-      roleGorePaneleYonlendir(kaydolunankullanici);
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('afyon_oturum_degisti', { detail: { aktifKullanici: kaydolunankullanici } }));
+      const durum = mutfakHesapDurumuKontrolEt(kaydolunankullanici);
+      if (durum.izinli) {
+        setAktifKullanici(kaydolunankullanici);
+        setPencereAcik(false);
+        roleGorePaneleYonlendir(kaydolunankullanici);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('afyon_oturum_degisti', { detail: { aktifKullanici: kaydolunankullanici } }));
+        }
       }
       return true;
     }

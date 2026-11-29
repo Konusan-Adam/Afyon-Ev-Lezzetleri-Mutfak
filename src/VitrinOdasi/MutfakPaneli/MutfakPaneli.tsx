@@ -62,6 +62,7 @@ import {
 } from '@/src/MalzemeCekmeceleri/Mutfak/gunlukStokIslemleri';
 import { MutfakDurumUyariKarti } from './MutfakDurumUyariKarti';
 import { mutfakRoluMu } from '@/src/MalzemeCekmeceleri/Mutfak/mutfakKullaniciSorgusu';
+import { mutfakHesapDurumuKontrolEt } from '@/src/MalzemeCekmeceleri/kullaniciIslemleri';
 
 function telefonRakamTemizle(tel?: string): string {
   if (!tel) return '';
@@ -120,8 +121,6 @@ export const MutfakPaneli: React.FC = () => {
   const islenenStokSiparisleriRef = useRef<Set<string>>(new Set());
   const iadeEdilenStokSiparisleriRef = useRef<Set<string>>(new Set());
 
-  const { siparisler: canliSiparisler, yenile: siparisleriYenile } = useMusteriSiparisleri();
-
   const kullaniciHamMutfakId = aktifKullanici?.kimlik || aktifKullanici?.id || '';
   const mutfakId = mutfakKaydi?.id || mutfakKaydi?.kimlik || kullaniciHamMutfakId;
 
@@ -131,6 +130,23 @@ export const MutfakPaneli: React.FC = () => {
     (aktifKullanici?.isletme_adi || aktifKullanici?.ad_soyad || 'Afyon Ev Mutfağı');
 
   const oturumYetkiliMi = Boolean(aktifKullanici && mutfakRoluMu(aktifKullanici.rol));
+  const hesapDurumu = useMemo(
+    () => (aktifKullanici ? mutfakHesapDurumuKontrolEt(aktifKullanici, mutfakKaydi) : { izinli: false, sebep: 'yetkisiz_rol' as const }),
+    [aktifKullanici, mutfakKaydi]
+  );
+
+  const askidaMi = hesapDurumu.sebep === 'askida';
+  const reddedildiMi = hesapDurumu.sebep === 'reddedildi';
+  const onayBekliyorMu = hesapDurumu.sebep === 'onaysiz';
+  const mutfakDurumYuklendiMi = !canliFirebaseAktifMi() || Boolean(mutfakKaydi);
+  const operasyonKilitliMi = !hesapDurumu.izinli;
+  const canliOperasyonYetkiliMi = oturumYetkiliMi && mutfakDurumYuklendiMi && hesapDurumu.izinli;
+
+  const { siparisler: canliSiparisler, yenile: siparisleriYenile } = useMusteriSiparisleri(
+    undefined,
+    undefined,
+    canliOperasyonYetkiliMi
+  );
 
   // Mutfak kaydını canlı dinle (puan, mahalle, açık/kapalı durumu, onay durumu, teslimat ayarları)
   useEffect(() => {
@@ -157,25 +173,25 @@ export const MutfakPaneli: React.FC = () => {
     return () => abonelikDurdur();
   }, [oturumYetkiliMi, kullaniciHamMutfakId, aktifKullanici?.telefon]);
 
-  // 🔔 Canlı Sipariş Zil & İptal Alarmı Dedektörü
+  // 🔔 Canlı Sipariş Zil & İptal Alarmı Dedektörü (Yalnızca aktif ve onaylı mutfaklar için)
   const { yeniSiparisUyarisi, iptalSiparisUyarisi, uyariKapat, iptalUyarisiKapat } = useMutfakBildirimleri(mutfakId, {
-    aktifMi: oturumYetkiliMi,
+    aktifMi: canliOperasyonYetkiliMi,
     ekMutfakKimlikleri: [mutfakKaydi?.id, mutfakKaydi?.kimlik].filter(Boolean) as string[],
     tumMutfaklariDinle: false,
   });
 
   // 🍱 Çoklu Menüler (coklu_menuler koleksiyonu)
-  const { menuler: cokluMenuler } = useMutfakCokluMenuleri(mutfakId, oturumYetkiliMi);
+  const { menuler: cokluMenuler } = useMutfakCokluMenuleri(mutfakId, canliOperasyonYetkiliMi);
 
   // Mutfak açıkken ekranın otomatik kilitlenmesini önle
   useEffect(() => {
-    if (!oturumYetkiliMi || !mutfakAcik) return;
+    if (!canliOperasyonYetkiliMi || !mutfakAcik) return;
     return ekranUyanikTutBaslat();
-  }, [oturumYetkiliMi, mutfakAcik]);
+  }, [canliOperasyonYetkiliMi, mutfakAcik]);
 
   // Android APK arka plan sipariş dinleme servisini canlı oturumla senkronize et
   useEffect(() => {
-    if (!oturumYetkiliMi || !mutfakId) {
+    if (!canliOperasyonYetkiliMi || !mutfakId) {
       androidOturumKapatBildir();
       return;
     }
@@ -188,12 +204,12 @@ export const MutfakPaneli: React.FC = () => {
       tumMutfaklar: false,
     });
     androidZilTercihiniSenkronizeEt();
-  }, [oturumYetkiliMi, mutfakId, mutfakAdi, mutfakAcik, mutfakKaydi?.id, mutfakKaydi?.kimlik, aktifKullanici?.rol]);
+  }, [canliOperasyonYetkiliMi, mutfakId, mutfakAdi, mutfakAcik, mutfakKaydi?.id, mutfakKaydi?.kimlik, aktifKullanici?.rol]);
 
   const [canliYemekler, setCanliYemekler] = useState<Yemek[]>([]);
 
   useEffect(() => {
-    if (!oturumYetkiliMi || !canliFirebaseAktifMi() || !mutfakId) return;
+    if (!canliOperasyonYetkiliMi || !canliFirebaseAktifMi() || !mutfakId) return;
 
     const abonelikDurdur = koleksiyonuCanliDinle<Yemek>('yemekler', (tum) => {
       const buMutfak = tum.filter((y) => kayitBuMutfagaAitMi(y.mutfak_id, mutfakId));
@@ -201,11 +217,11 @@ export const MutfakPaneli: React.FC = () => {
     });
 
     return () => abonelikDurdur();
-  }, [mutfakId, guncellemeSayaci, oturumYetkiliMi]);
+  }, [mutfakId, guncellemeSayaci, canliOperasyonYetkiliMi]);
 
   // Tamamlanan siparişleri canlı dinle
   useEffect(() => {
-    if (!oturumYetkiliMi || !canliFirebaseAktifMi() || !mutfakId) return;
+    if (!canliOperasyonYetkiliMi || !canliFirebaseAktifMi() || !mutfakId) return;
 
     const abonelikDurdur = koleksiyonuCanliDinle<any>('tamamlanan_siparisler', (tum) => {
       const buMutfak = tum.filter((s) => kayitBuMutfagaAitMi(s.mutfak_id, mutfakId));
@@ -213,24 +229,7 @@ export const MutfakPaneli: React.FC = () => {
     });
 
     return () => abonelikDurdur();
-  }, [mutfakId, oturumYetkiliMi]);
-
-  const askidaMi = Boolean(mutfakKaydi?.askida_mi || (aktifKullanici as any)?.askida_mi);
-
-  const reddedildiMi =
-    mutfakKaydi?.onay_durumu === 'reddedildi' ||
-    (!mutfakKaydi && (aktifKullanici as any)?.onay_durumu === 'reddedildi');
-
-  const onayBekliyorMu =
-    !askidaMi &&
-    !reddedildiMi &&
-    (
-      mutfakKaydi?.onay_durumu === 'beklemede' ||
-      mutfakKaydi?.onayli_mi === false ||
-      (!mutfakKaydi && ((aktifKullanici as any)?.onay_durumu === 'beklemede' || (aktifKullanici as any)?.onayli_mi === false))
-    );
-
-  const operasyonKilitliMi = askidaMi || reddedildiMi || onayBekliyorMu;
+  }, [mutfakId, canliOperasyonYetkiliMi]);
 
   // Bu mutfağa ait siparişler (çapraz mutfak sızıntısı engellendi)
   const buMutfaginCanliSiparisleri = useMemo(
@@ -300,7 +299,7 @@ export const MutfakPaneli: React.FC = () => {
 
   // Gelen siparişlere göre günlük kalan stoğu otomatik düşür, iptalde geri iade et
   useEffect(() => {
-    if (!oturumYetkiliMi || mutfakYemekleri.length === 0 || buMutfaginCanliSiparisleri.length === 0) {
+    if (!canliOperasyonYetkiliMi || mutfakYemekleri.length === 0 || buMutfaginCanliSiparisleri.length === 0) {
       return;
     }
 
@@ -331,7 +330,7 @@ export const MutfakPaneli: React.FC = () => {
         });
       }
     });
-  }, [oturumYetkiliMi, buMutfaginCanliSiparisleri, mutfakYemekleri]);
+  }, [canliOperasyonYetkiliMi, buMutfaginCanliSiparisleri, mutfakYemekleri]);
 
   const menuKategorileri = useMemo(() => {
     const set = new Set<string>(['Tümü']);
@@ -565,12 +564,33 @@ export const MutfakPaneli: React.FC = () => {
           onayBekliyorMu={onayBekliyorMu}
           askiGerekcesi={mutfakKaydi?.aski_gerekcesi || mutfakKaydi?.askiya_alma_nedeni}
           redGerekcesi={mutfakKaydi?.red_gerekcesi || mutfakKaydi?.red_nedeni}
-          onBelgelerimeGit={() => {
-            setAktifSekme('dukkanim');
-            setDukkanAcikBolumIstegi({ bolum: 'belgeler', tetik: Date.now() });
-          }}
         />
 
+        {operasyonKilitliMi ? (
+          <div className="bg-[#180A1F] border border-purple-800/60 rounded-2xl p-6 text-center space-y-4">
+            <ShieldCheck className="w-10 h-10 text-amber-400 mx-auto opacity-85" />
+            <div className="space-y-1.5 max-w-md mx-auto">
+              <h2 className="text-base font-extrabold text-white">
+                Operasyon Ekranları Kilitli
+              </h2>
+              <p className="text-xs text-purple-200/80 leading-relaxed">
+                Süper Admin onayınız tamamlanana ve hesabınız aktif duruma geçene kadar canlı siparişlere ve yönetim ekranlarına erişim kapalıdır.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                androidOturumKapatBildir();
+                cikisYap();
+              }}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-rose-950/80 hover:bg-rose-900 border border-rose-700/70 text-rose-200 text-xs font-bold cursor-pointer transition-colors"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Güvenli Çıkış Yap</span>
+            </button>
+          </div>
+        ) : (
+          <>
         {/* Masaüstü 4 Ana Sekme (Mobilde aşağıdaki sabit 4'lü bar kullanılır) */}
         <div className="hidden md:flex items-center gap-2.5 pb-2 border-b border-purple-950">
           <button
@@ -1142,26 +1162,30 @@ export const MutfakPaneli: React.FC = () => {
             }}
           />
         )}
+          </>
+        )}
       </main>
 
-      {/* Mobilde Sabit 5 Büyük Alt Sekme Barı */}
-      <MutfakAltNavigasyon
-        aktifSekme={aktifSekme}
-        onSekmeSec={(sekme) => {
-          setAktifSekme(sekme);
-          if (sekme === 'menum') {
-            setYemekModalAcik(false);
-            setDuzenlenenYemek(null);
-            setCokluMenuModalAcik(false);
-            setDuzenlenecekCokluMenu(null);
-          }
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-        aktifSiparisSayisi={aktifMutfakSiparisleri.length}
-        yemekSayisi={mutfakYemekleri.length + cokluMenuler.length}
-        onMolaAc={() => setMolaModalAcik(true)}
-        molaAktifMi={mutfakKaydi?.mola_durumu === true}
-      />
+      {/* Mobilde Sabit 5 Büyük Alt Sekme Barı (Sadece onaylı/aktif operasyonlarda gösterilir) */}
+      {!operasyonKilitliMi && (
+        <MutfakAltNavigasyon
+          aktifSekme={aktifSekme}
+          onSekmeSec={(sekme) => {
+            setAktifSekme(sekme);
+            if (sekme === 'menum') {
+              setYemekModalAcik(false);
+              setDuzenlenenYemek(null);
+              setCokluMenuModalAcik(false);
+              setDuzenlenecekCokluMenu(null);
+            }
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          aktifSiparisSayisi={aktifMutfakSiparisleri.length}
+          yemekSayisi={mutfakYemekleri.length + cokluMenuler.length}
+          onMolaAc={() => setMolaModalAcik(true)}
+          molaAktifMi={mutfakKaydi?.mola_durumu === true}
+        />
+      )}
 
       {/* Sipariş İptal Modalı */}
       {iptalModalSiparis && (

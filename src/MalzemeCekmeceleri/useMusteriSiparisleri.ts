@@ -119,9 +119,13 @@ export function aktifMisafirSiparisSayisiGetir(): number {
   return tumu.filter(s => s.durum !== 'iptal' && s.durum !== 'teslim_edildi').length;
 }
 
-export function useMusteriSiparisleri(musteriId?: string, musteriTelefon?: string) {
+export function useMusteriSiparisleri(
+  musteriId?: string,
+  musteriTelefon?: string,
+  aktifMi: boolean = true
+) {
   const [siparisler, setSiparisler] = useState<TestSiparis[]>([]);
-  const [yukleniyor, setYukleniyor] = useState<boolean>(true);
+  const [yukleniyor, setYukleniyor] = useState<boolean>(aktifMi);
   const [hata, setHata] = useState<string | null>(null);
 
   const filtreleSiparisler = useCallback((hamListe: TestSiparis[]): TestSiparis[] => {
@@ -138,6 +142,11 @@ export function useMusteriSiparisleri(musteriId?: string, musteriTelefon?: strin
   }, [musteriId, musteriTelefon]);
 
   const siparisleriYukle = useCallback(async () => {
+    if (!aktifMi) {
+      setSiparisler([]);
+      setYukleniyor(false);
+      return;
+    }
     setYukleniyor(true);
     setHata(null);
 
@@ -241,6 +250,11 @@ export function useMusteriSiparisleri(musteriId?: string, musteriTelefon?: strin
   }, [filtreleSiparisler]);
 
   useEffect(() => {
+    if (!aktifMi) {
+      setSiparisler([]);
+      setYukleniyor(false);
+      return;
+    }
     siparisleriYukle();
 
     let abonelikDurdur = () => {};
@@ -261,7 +275,7 @@ export function useMusteriSiparisleri(musteriId?: string, musteriTelefon?: strin
       window.removeEventListener('afyon_siparis_durum_degisti', olayDinle);
       window.removeEventListener('afyon_siparis_eklendi', olayDinle);
     };
-  }, [siparisleriYukle]);
+  }, [siparisleriYukle, aktifMi]);
 
   return {
     siparisler,

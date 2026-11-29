@@ -33,6 +33,10 @@ Bu belge, Afyon Ev Lezzetleri projesinde görev alacak yapay zeka (AI) geliştir
 * Test ve geliştirme aşamasında kullanılacak tüm sahte veriler (mutfaklar, yemekler, müşteriler, kampanyalar) tek bir merkezde toplanacaktır: `src/veritabani/GeciciTestDeposu.ts`
 * Canlıya geçiş esnasında bu dosya tek bir hamleyle devre dışı bırakılacak şekilde kurgulanacaktır.
 
+### 7. Otomatik APK Güncelleme Kuralı
+* Arayüz (`src/`), uygulama mantığı veya Android paket içeriğini etkileyen her görev tamamlandıktan sonra kullanıcı ayrıca istemeden `package.json` sürüm numarası artırılacak (`2.1.4` → `2.1.5` gibi) ve `npm run build:apk` çalıştırılarak `public/` altındaki APK dosyası ve `apk-meta.json` otomatik güncellenecektir.
+* Sadece soru cevaplanan veya dokümantasyon/veritabanı okuma yapılan işlemlerde gereksiz yere APK derlenmeyecektir.
+
 ---
 
 ## 🗂️ 2. Mimari Yapı ve Klasör Düzeni

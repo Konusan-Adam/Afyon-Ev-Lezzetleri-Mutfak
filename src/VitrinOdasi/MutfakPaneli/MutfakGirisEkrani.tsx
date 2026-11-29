@@ -1,22 +1,15 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Phone,
   Lock,
   Loader2,
   ShieldCheck,
-  User,
-  Store,
   HelpCircle,
-  ShieldQuestion,
-  Info,
-  MapPin,
-  FileCheck2,
+  CheckCircle2,
+  ShieldAlert,
 } from 'lucide-react';
 import { kullaniciHafizasiKullan } from '@/src/OrtakHavuz/KullaniciHafizasi';
-import {
-  GUVENLIK_SORULARI,
-  GUVENLIK_SORUSU_ONEM_ACIKLAMASI,
-} from '@/src/MalzemeCekmeceleri/GuvenlikSorusuServisi';
+import { GUVENLIK_SORULARI } from '@/src/MalzemeCekmeceleri/GuvenlikSorusuServisi';
 import {
   hukukiSozlesmeleriCanliDinle,
   hukukiSozlesmeleriCanliSenkronizeEt,
@@ -24,18 +17,26 @@ import {
   mutfakKayitSozlesmeleriniFiltrele,
 } from '@/src/MalzemeCekmeceleri/HukukVeSozlesmeler/hukukDeposu';
 import { HukukiSozlesme } from '@/src/MalzemeCekmeceleri/HukukVeSozlesmeler/tipler';
+import {
+  denemeKaydiEkle,
+  denemeKaydiniSifirla,
+  formGuvenlikKontrolu,
+  useFormKilitSayaci,
+} from '@/src/MalzemeCekmeceleri/Dogrulama/botVeHizKorumasi';
 import { ApkGuncellemeUyarisi } from './ApkGuncellemeUyarisi';
 import { MutfakSifreKurtarmaPenceresi } from './MutfakSifreKurtarmaPenceresi';
 import {
   BelgeDurumSecimi,
   CalismaModeliSecimi,
-  MutfakCalismaVeBelgeSecimi,
 } from './MutfakCalismaVeBelgeSecimi';
 import { MutfakSozlesmeOkumaModali } from './MutfakSozlesmeOkumaModali';
+import { MutfakKayitFormu } from './MutfakKayitFormu';
+import { GorunmezBotTuzagi } from './GorunmezBotTuzagi';
 
 export const MutfakGirisEkrani: React.FC = () => {
   const { girisYapDetayli, kayitOl, yukleniyor } = kullaniciHafizasiKullan();
   const [mod, setMod] = useState<'giris' | 'kayit'>('giris');
+  const [kayitAdimi, setKayitAdimi] = useState<1 | 2>(1);
 
   const [telefon, setTelefon] = useState('');
   const [sifre, setSifre] = useState('');
@@ -48,6 +49,17 @@ export const MutfakGirisEkrani: React.FC = () => {
   const [esnafMuafiyet, setEsnafMuafiyet] = useState<BelgeDurumSecimi>('');
   const [guvenlikSorusu, setGuvenlikSorusu] = useState<string>(GUVENLIK_SORULARI[0]);
   const [guvenlikCevabi, setGuvenlikCevabi] = useState('');
+
+  // Bot tuzağı (Honeypot) ve aşırı hızlı gönderim zamanlayıcıları
+  const [girisBotTuzagi, setGirisBotTuzagi] = useState('');
+  const [kayitBotTuzagi, setKayitBotTuzagi] = useState('');
+  const girisAcilisZamaniRef = useRef<number>(Date.now());
+  const girisSonGonderimRef = useRef<number>(0);
+  const kayitAcilisZamaniRef = useRef<number>(Date.now());
+  const kayitSonGonderimRef = useRef<number>(0);
+
+  const girisKilidi = useFormKilitSayaci('mutfak_giris');
+  const kayitKilidi = useFormKilitSayaci('mutfak_kayit');
 
   const [sozlesmeler, setSozlesmeler] = useState<Record<string, HukukiSozlesme>>(() =>
     hukukiSozlesmeleriGetir()
@@ -79,6 +91,7 @@ export const MutfakGirisEkrani: React.FC = () => {
   );
 
   const [hataMesaji, setHataMesaji] = useState<string | null>(null);
+  const [basariMesaji, setBasariMesaji] = useState<string | null>(null);
   const [sifreKurtarmaAcik, setSifreKurtarmaAcik] = useState(false);
 
   useEffect(() => {
@@ -92,9 +105,36 @@ export const MutfakGirisEkrani: React.FC = () => {
     return () => abonelikDurdur();
   }, []);
 
+  const modDegistir = (yeniMod: 'giris' | 'kayit') => {
+    setMod(yeniMod);
+    setHataMesaji(null);
+    if (yeniMod === 'giris') {
+      girisAcilisZamaniRef.current = Date.now();
+    } else {
+      setBasariMesaji(null);
+      setKayitAdimi(1);
+      kayitAcilisZamaniRef.current = Date.now();
+    }
+  };
+
   const handleGiris = async (e: React.FormEvent) => {
     e.preventDefault();
     setHataMesaji(null);
+    setBasariMesaji(null);
+
+    const koruma = formGuvenlikKontrolu({
+      anahtar: 'mutfak_giris',
+      tuzakDegeri: girisBotTuzagi,
+      formAcilisZamani: girisAcilisZamaniRef.current,
+      sonGonderimZamani: girisSonGonderimRef.current,
+    });
+    girisSonGonderimRef.current = Date.now();
+
+    if (!koruma.izinVerildi) {
+      girisKilidi.durumuYenile();
+      setHataMesaji(koruma.mesaj || 'Güvenlik doğrulaması başarısız oldu.');
+      return;
+    }
 
     if (!telefon.trim() || !sifre.trim()) {
       setHataMesaji('Lütfen telefon numaranızı ve şifrenizi giriniz.');
@@ -103,16 +143,25 @@ export const MutfakGirisEkrani: React.FC = () => {
 
     const sonuc = await girisYapDetayli(telefon.trim(), sifre.trim());
     if (!sonuc.basarili) {
+      const yeniKilit = denemeKaydiEkle('mutfak_giris');
+      girisKilidi.durumuYenile();
+      const temelHata =
+        sonuc.hataMesaji ||
+        'Giriş başarısız! Telefon numarası veya şifre hatalı, lütfen kontrol edin.';
       setHataMesaji(
-        sonuc.hataMesaji || 'Giriş başarısız! Telefon numarası veya şifre hatalı, lütfen kontrol edin.'
+        yeniKilit.kilitliMi
+          ? `${temelHata} Çok fazla hatalı deneme nedeniyle ${yeniKilit.kalanSaniye} saniye kilitlendi.`
+          : temelHata
       );
+      return;
     }
+
+    denemeKaydiniSifirla('mutfak_giris');
+    girisKilidi.durumuYenile();
   };
 
-  const handleKayit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleKayitAdimIleri = () => {
     setHataMesaji(null);
-
     if (!adSoyad.trim() || !isletmeAdi.trim() || !telefon.trim() || !sifre.trim()) {
       setHataMesaji('Lütfen ad soyad, işletme adı, telefon ve şifre alanlarını doldurunuz.');
       return;
@@ -125,19 +174,52 @@ export const MutfakGirisEkrani: React.FC = () => {
       setHataMesaji('Lütfen mutfağınızın açık adresini giriniz.');
       return;
     }
-    if (!calismaModeli || !hijyenBelgesi || !esnafMuafiyet) {
-      setHataMesaji(
-        'Lütfen çalışma modelinizi, hijyen belgesi ve esnaf muafiyet belgesi durumunuzu seçiniz.'
-      );
-      return;
-    }
     if (!guvenlikSorusu.trim() || !guvenlikCevabi.trim()) {
       setHataMesaji('Lütfen şifre kurtarma için güvenlik sorusu ve cevabını giriniz.');
       return;
     }
+    kayitAcilisZamaniRef.current = Date.now();
+    setKayitAdimi(2);
+  };
+
+  const handleKayit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setHataMesaji(null);
+    setBasariMesaji(null);
+
+    if (kayitAdimi === 1) {
+      handleKayitAdimIleri();
+      return;
+    }
+
+    const koruma = formGuvenlikKontrolu({
+      anahtar: 'mutfak_kayit',
+      tuzakDegeri: kayitBotTuzagi,
+      formAcilisZamani: kayitAcilisZamaniRef.current,
+      sonGonderimZamani: kayitSonGonderimRef.current,
+    });
+    kayitSonGonderimRef.current = Date.now();
+
+    if (!koruma.izinVerildi) {
+      kayitKilidi.durumuYenile();
+      setHataMesaji(koruma.mesaj || 'Güvenlik doğrulaması başarısız oldu.');
+      return;
+    }
+
+    if (!adSoyad.trim() || !isletmeAdi.trim() || !telefon.trim() || !sifre.trim() || !adres.trim()) {
+      setKayitAdimi(1);
+      setHataMesaji('Lütfen mutfak ve iletişim bilgilerinizi eksiksiz doldurunuz.');
+      return;
+    }
+    if (!calismaModeli || !hijyenBelgesi || !esnafMuafiyet) {
+      setHataMesaji(
+        'Lütfen çalışma modelinizi, hijyen belgesi ve esnaf muafiyet durumunuzu seçiniz.'
+      );
+      return;
+    }
     if (!sozlesmelerTamam) {
       setHataMesaji(
-        'Başvuruyu tamamlamak için önce her iki yasal sözleşmeyi de tıklayıp sonuna kadar okuyarak onaylamanız gerekmektedir.'
+        'Başvuruyu tamamlamak için zorunlu yasal sözleşmeleri okuyup onaylamanız gerekmektedir.'
       );
       return;
     }
@@ -164,177 +246,153 @@ export const MutfakGirisEkrani: React.FC = () => {
       rol: 'ev_mutfagi',
     });
 
+    const yeniKayitKilidi = denemeKaydiEkle('mutfak_kayit');
+    kayitKilidi.durumuYenile();
+
     if (!basarili) {
+      const hata = 'Kayıt oluşturulamadı! Telefon numarası geçersiz veya sistemde zaten kayıtlı olabilir.';
       setHataMesaji(
-        'Kayıt oluşturulamadı! Telefon numarası geçersiz veya sistemde zaten kayıtlı olabilir.'
+        yeniKayitKilidi.kilitliMi
+          ? `${hata} Çok fazla tekrarlı deneme nedeniyle ${yeniKayitKilidi.kalanSaniye} saniye bekleyiniz.`
+          : hata
       );
+      return;
     }
+
+    setSifre('');
+    setAdSoyad('');
+    setIsletmeAdi('');
+    setAdres('');
+    setCalismaModeli('');
+    setHijyenBelgesi('');
+    setEsnafMuafiyet('');
+    setGuvenlikCevabi('');
+    setOkunanTurler({});
+    setOnayliTurler({});
+    setKayitAdimi(1);
+    setMod('giris');
+    girisAcilisZamaniRef.current = Date.now();
+    setBasariMesaji(
+      'Mutfak başvurunuz başarıyla alındı! Hesabınız şu an Süper Admin onayı bekliyor. Onaylandıktan sonra telefon numaranız ve şifrenizle giriş yapabilirsiniz.'
+    );
   };
 
+  const aktifKilit = mod === 'giris' ? girisKilidi : kayitKilidi;
   const okunanSozlesme = acikSozlesmeTuru ? sozlesmeler[acikSozlesmeTuru] || null : null;
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col items-center justify-start sm:justify-center p-4 py-6 bg-[#0A020D]/95 backdrop-blur-md select-none overflow-y-auto gap-3">
-      <div className="w-full max-w-lg shrink-0">
-        <ApkGuncellemeUyarisi />
-      </div>
-      <div className="relative w-full max-w-lg bg-[#16071D] border border-purple-900/60 rounded-3xl p-6 sm:p-7 text-gray-200 shadow-2xl shadow-purple-950/55 my-4">
-        {/* Başlık & Logo */}
-        <div className="text-center mb-5">
-          <img
-            src="/assets/aistudio/image_48081a60_bc73ebae.jpg"
-            alt="Afyon Ev Lezzetleri Logosu"
-            className="w-20 h-20 sm:w-24 sm:h-24 rounded-full mx-auto border-2 border-amber-400/60 p-1 bg-white/10 shadow-xl mb-3 object-cover"
-          />
-          <h2 className="text-xl font-black text-white tracking-wide">Afyon Ev Lezzetleri</h2>
-          <p className="text-xs text-amber-300 font-semibold mt-1">
-            Ev Mutfak & Aşçı Paneli Giriş Kapısı
-          </p>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-[#0A020D]/95 backdrop-blur-md select-none overflow-hidden">
+      <div
+        className={`w-full ${
+          mod === 'kayit' ? 'max-w-xl' : 'max-w-md'
+        } max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col gap-2 transition-[max-width] duration-200`}
+      >
+        <div className="w-full shrink-0">
+          <ApkGuncellemeUyarisi />
         </div>
 
-        {/* Mod Seçici: Giriş / Yeni Mutfak Başvurusu */}
-        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#100415] border border-purple-900/50 mb-5">
-          <button
-            type="button"
-            onClick={() => {
-              setMod('giris');
-              setHataMesaji(null);
-            }}
-            className={`py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              mod === 'giris'
-                ? 'bg-[#6D237A] text-white shadow'
-                : 'text-gray-400 hover:text-white'
-            }`}
-          >
-            Mutfak Girişi
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMod('kayit');
-              setHataMesaji(null);
-            }}
-            className={`py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              mod === 'kayit'
-                ? 'bg-[#6D237A] text-white shadow'
-                : 'text-gray-400 hover:text-white'
-            }`}
-          >
-            Yeni Mutfak Başvurusu
-          </button>
-        </div>
+        <div className="relative w-full flex-1 min-h-0 bg-[#16071D] border border-purple-900/60 rounded-2xl sm:rounded-3xl text-gray-200 shadow-2xl shadow-purple-950/55 flex flex-col overflow-hidden">
+          {/* Üst Başlık ve Mod Sekmeleri (Her zaman ekranda sabit kalır) */}
+          <div className="shrink-0 px-4 sm:px-6 pt-4 pb-3 border-b border-purple-900/40">
+            {mod === 'giris' ? (
+              <div className="text-center mb-3.5">
+                <img
+                  src="/assets/aistudio/image_48081a60_bc73ebae.jpg"
+                  alt="Afyon Ev Lezzetleri Logosu"
+                  className="w-16 h-16 sm:w-20 sm:h-20 rounded-full mx-auto border-2 border-amber-400/60 p-0.5 bg-white/10 shadow-xl mb-2.5 object-cover"
+                />
+                <h2 className="text-lg sm:text-xl font-black text-white tracking-wide">
+                  Afyon Ev Lezzetleri
+                </h2>
+                <p className="text-xs text-amber-300 font-semibold mt-0.5">
+                  Ev Mutfak & Aşçı Paneli Giriş Kapısı
+                </p>
+              </div>
+            ) : (
+              <div className="flex items-center gap-3 mb-3">
+                <img
+                  src="/assets/aistudio/image_48081a60_bc73ebae.jpg"
+                  alt="Afyon Ev Lezzetleri Logosu"
+                  className="w-10 h-10 rounded-full border border-amber-400/60 p-0.5 bg-white/10 shrink-0 object-cover"
+                />
+                <div className="min-w-0">
+                  <h2 className="text-base font-black text-white tracking-wide truncate">
+                    Afyon Ev Lezzetleri
+                  </h2>
+                  <p className="text-[11px] text-amber-300 font-semibold truncate">
+                    Yeni Mutfak Başvurusu · Süper Admin Onaylı
+                  </p>
+                </div>
+              </div>
+            )}
 
-        {hataMesaji && (
-          <div className="mb-4 p-3 rounded-xl bg-red-950/80 border border-red-800 text-red-200 text-xs text-center font-medium animate-fadeIn">
-            {hataMesaji}
+            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#100415] border border-purple-900/50">
+              <button
+                type="button"
+                onClick={() => modDegistir('giris')}
+                className={`py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  mod === 'giris'
+                    ? 'bg-[#6D237A] text-white shadow'
+                    : 'text-gray-400 hover:text-white'
+                }`}
+              >
+                Mutfak Girişi
+              </button>
+              <button
+                type="button"
+                onClick={() => modDegistir('kayit')}
+                className={`py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  mod === 'kayit'
+                    ? 'bg-[#6D237A] text-white shadow'
+                    : 'text-gray-400 hover:text-white'
+                }`}
+              >
+                Yeni Mutfak Başvurusu
+              </button>
+            </div>
           </div>
-        )}
 
-        {mod === 'giris' ? (
-          <form onSubmit={handleGiris} className="space-y-4">
-            <div>
-              <label className="block text-xs font-semibold text-purple-300 mb-1.5">
-                Telefon Numarası
-              </label>
-              <div className="relative flex items-center">
-                <Phone className="absolute left-3.5 w-4 h-4 text-purple-400" />
-                <input
-                  type="tel"
-                  value={telefon}
-                  onChange={(e) => setTelefon(e.target.value)}
-                  placeholder="05XX XXX XX XX"
-                  className="w-full pl-10 pr-4 py-3 text-xs bg-[#120518] border border-purple-900/60 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-amber-400 transition-colors"
-                  required
-                />
-              </div>
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-semibold text-purple-300">Şifre</label>
-                <button
-                  type="button"
-                  onClick={() => setSifreKurtarmaAcik(true)}
-                  className="text-[11px] font-semibold text-amber-300/95 hover:text-amber-200 flex items-center gap-1 cursor-pointer"
-                >
-                  <HelpCircle className="w-3.5 h-3.5" />
-                  <span>Şifremi Unuttum?</span>
-                </button>
-              </div>
-              <div className="relative flex items-center">
-                <Lock className="absolute left-3.5 w-4 h-4 text-purple-400" />
-                <input
-                  type="password"
-                  value={sifre}
-                  onChange={(e) => setSifre(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full pl-10 pr-4 py-3 text-xs bg-[#120518] border border-purple-900/60 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-amber-400 transition-colors"
-                  required
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={yukleniyor}
-              className="w-full mt-2 py-3.5 rounded-xl bg-gradient-to-r from-[#6D237A] to-[#852C94] hover:from-[#7d288d] hover:to-[#9632a7] text-white text-xs font-bold transition-all shadow-lg shadow-purple-900/40 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-            >
-              {yukleniyor ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin text-amber-300" />
-                  <span>Giriş Yapılıyor...</span>
-                </>
-              ) : (
-                <>
-                  <ShieldCheck className="w-4 h-4 text-amber-300" />
-                  <span>Mutfak Paneline Giriş Yap</span>
-                </>
+          {/* Uyarı / Bilgi / Güvenlik Kilidi Mesajları */}
+          {(aktifKilit.kilitliMi || hataMesaji || basariMesaji) && (
+            <div className="shrink-0 px-4 sm:px-6 pt-3 space-y-2">
+              {aktifKilit.kilitliMi && (
+                <div className="p-2.5 rounded-xl bg-amber-950/70 border border-amber-500/50 text-amber-200 text-xs flex items-center gap-2 font-semibold">
+                  <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
+                  <span>
+                    Güvenlik kilidi aktif: Lütfen{' '}
+                    <strong className="tabular-nums text-white">{aktifKilit.kalanSaniye} sn</strong>{' '}
+                    bekleyiniz.
+                  </span>
+                </div>
               )}
-            </button>
-          </form>
-        ) : (
-          <form onSubmit={handleKayit} className="space-y-3.5">
-            {/* Temel Kimlik ve İletişim Bilgileri (E-postasız) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-purple-300 mb-1">
-                  Ad Soyad <span className="text-amber-400">*</span>
-                </label>
-                <div className="relative flex items-center">
-                  <User className="absolute left-3.5 w-4 h-4 text-purple-400" />
-                  <input
-                    type="text"
-                    value={adSoyad}
-                    onChange={(e) => setAdSoyad(e.target.value)}
-                    placeholder="Örn: Ayşe Demir"
-                    className="w-full pl-10 pr-3 py-2.5 text-xs bg-[#120518] border border-purple-900/60 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-amber-400"
-                    required
-                  />
-                </div>
-              </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-purple-300 mb-1">
-                  İşletme Adı <span className="text-amber-400">*</span>
-                </label>
-                <div className="relative flex items-center">
-                  <Store className="absolute left-3.5 w-4 h-4 text-purple-400" />
-                  <input
-                    type="text"
-                    value={isletmeAdi}
-                    onChange={(e) => setIsletmeAdi(e.target.value)}
-                    placeholder="Örn: Ayşe Hanım Mutfağı"
-                    className="w-full pl-10 pr-3 py-2.5 text-xs bg-[#120518] border border-purple-900/60 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-amber-400"
-                    required
-                  />
+              {hataMesaji && !aktifKilit.kilitliMi && (
+                <div className="p-2.5 rounded-xl bg-red-950/80 border border-red-800 text-red-200 text-xs text-center font-medium">
+                  {hataMesaji}
                 </div>
-              </div>
+              )}
+
+              {basariMesaji && (
+                <div className="p-3 rounded-xl bg-emerald-950/80 border border-emerald-700 text-emerald-100 text-xs flex items-start gap-2 font-medium leading-relaxed">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                  <span>{basariMesaji}</span>
+                </div>
+              )}
             </div>
+          )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* Form Alanı */}
+          {mod === 'giris' ? (
+            <form onSubmit={handleGiris} className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-4 space-y-3.5">
+              <GorunmezBotTuzagi
+                deger={girisBotTuzagi}
+                degistir={setGirisBotTuzagi}
+                alanAdi="giris_web_sayfasi_url"
+              />
+
               <div>
-                <label className="block text-xs font-semibold text-purple-300 mb-1">
-                  Telefon <span className="text-amber-400">*</span>
+                <label className="block text-xs font-semibold text-purple-300 mb-1.5">
+                  Telefon Numarası
                 </label>
                 <div className="relative flex items-center">
                   <Phone className="absolute left-3.5 w-4 h-4 text-purple-400" />
@@ -343,221 +401,110 @@ export const MutfakGirisEkrani: React.FC = () => {
                     value={telefon}
                     onChange={(e) => setTelefon(e.target.value)}
                     placeholder="05XX XXX XX XX"
-                    className="w-full pl-10 pr-3 py-2.5 text-xs bg-[#120518] border border-purple-900/60 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-amber-400"
+                    className="w-full pl-10 pr-4 py-3 text-xs bg-[#120518] border border-purple-900/60 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-amber-400 transition-colors"
                     required
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-purple-300 mb-1">
-                  Şifre <span className="text-amber-400">*</span>
-                </label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-semibold text-purple-300">Şifre</label>
+                  <button
+                    type="button"
+                    onClick={() => setSifreKurtarmaAcik(true)}
+                    className="text-[11px] font-semibold text-amber-300/95 hover:text-amber-200 flex items-center gap-1 cursor-pointer"
+                  >
+                    <HelpCircle className="w-3.5 h-3.5" />
+                    <span>Şifremi Unuttum?</span>
+                  </button>
+                </div>
                 <div className="relative flex items-center">
                   <Lock className="absolute left-3.5 w-4 h-4 text-purple-400" />
                   <input
                     type="password"
                     value={sifre}
                     onChange={(e) => setSifre(e.target.value)}
-                    placeholder="En az 4 karakter"
-                    className="w-full pl-10 pr-3 py-2.5 text-xs bg-[#120518] border border-purple-900/60 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-amber-400"
+                    placeholder="••••••••"
+                    className="w-full pl-10 pr-4 py-3 text-xs bg-[#120518] border border-purple-900/60 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-amber-400 transition-colors"
                     required
                   />
                 </div>
               </div>
-            </div>
 
-            {/* Adres Alanı */}
-            <div className="p-3 rounded-2xl bg-[#110417] border border-purple-900/50 space-y-2.5">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <div>
-                  <label className="block text-xs font-semibold text-purple-300 mb-1">İlçe</label>
-                  <input
-                    type="text"
-                    value={ilce}
-                    onChange={(e) => setIlce(e.target.value)}
-                    placeholder="Merkez"
-                    className="w-full px-3 py-2.5 text-xs bg-[#16071D] border border-purple-900/60 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-amber-400"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-purple-300 mb-1">
-                    Mutfak Açık Adresi <span className="text-amber-400">*</span>
-                  </label>
-                  <div className="relative flex items-start">
-                    <MapPin className="absolute left-3 top-2.5 w-4 h-4 text-purple-400" />
-                    <input
-                      type="text"
-                      value={adres}
-                      onChange={(e) => setAdres(e.target.value)}
-                      placeholder="Mahalle, cadde/sokak, bina ve daire no"
-                      className="w-full pl-9 pr-3 py-2.5 text-xs bg-[#16071D] border border-purple-900/60 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-amber-400"
-                      required
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
+              <button
+                type="submit"
+                disabled={yukleniyor || girisKilidi.kilitliMi}
+                className="w-full mt-1 py-3.5 rounded-xl bg-gradient-to-r from-[#6D237A] to-[#852C94] hover:from-[#7d288d] hover:to-[#9632a7] text-white text-xs font-bold transition-all shadow-lg shadow-purple-900/40 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {yukleniyor ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin text-amber-300" />
+                    <span>Giriş Yapılıyor...</span>
+                  </>
+                ) : girisKilidi.kilitliMi ? (
+                  <span>Güvenlik Kilidi ({girisKilidi.kalanSaniye} sn)</span>
+                ) : (
+                  <>
+                    <ShieldCheck className="w-4 h-4 text-amber-300" />
+                    <span>Mutfak Paneline Giriş Yap</span>
+                  </>
+                )}
+              </button>
 
-            {/* Çalışma Modeli, Hijyen Belgesi & Esnaf Muafiyet Seçimleri */}
-            <MutfakCalismaVeBelgeSecimi
+              <p className="pt-2 border-t border-purple-900/30 text-center text-[11px] text-gray-400">
+                Yalnızca Süper Admin tarafından onaylanmış ve aktif mutfak hesapları panele giriş yapabilir.
+              </p>
+            </form>
+          ) : (
+            <MutfakKayitFormu
+              adim={kayitAdimi}
+              adimDegistir={(yeniAdim) => {
+                setHataMesaji(null);
+                kayitAcilisZamaniRef.current = Date.now();
+                setKayitAdimi(yeniAdim);
+              }}
+              adSoyad={adSoyad}
+              adSoyadDegistir={setAdSoyad}
+              isletmeAdi={isletmeAdi}
+              isletmeAdiDegistir={setIsletmeAdi}
+              telefon={telefon}
+              telefonDegistir={setTelefon}
+              sifre={sifre}
+              sifreDegistir={setSifre}
+              ilce={ilce}
+              ilceDegistir={setIlce}
+              adres={adres}
+              adresDegistir={setAdres}
+              guvenlikSorusu={guvenlikSorusu}
+              guvenlikSorusuDegistir={setGuvenlikSorusu}
+              guvenlikCevabi={guvenlikCevabi}
+              guvenlikCevabiDegistir={setGuvenlikCevabi}
               calismaModeli={calismaModeli}
               calismaModeliDegistir={setCalismaModeli}
               hijyenBelgesi={hijyenBelgesi}
               hijyenBelgesiDegistir={setHijyenBelgesi}
               esnafMuafiyet={esnafMuafiyet}
               esnafMuafiyetDegistir={setEsnafMuafiyet}
+              kayitSozlesmeleri={kayitSozlesmeleri}
+              zorunluSozlesmeSayisi={zorunluSozlesmeler.length}
+              onaylananSayisi={onaylananSayisi}
+              sozlesmelerTamam={sozlesmelerTamam}
+              okunanTurler={okunanTurler}
+              onayliTurler={onayliTurler}
+              sozlesmeOnayDegistir={(tur, onayli) =>
+                setOnayliTurler((onceki) => ({ ...onceki, [tur]: onayli }))
+              }
+              sozlesmeOkuAc={(tur) => setAcikSozlesmeTuru(tur)}
+              botTuzagi={kayitBotTuzagi}
+              botTuzagiDegistir={setKayitBotTuzagi}
+              yukleniyor={yukleniyor}
+              kilitliMi={kayitKilidi.kilitliMi}
+              kalanSaniye={kayitKilidi.kalanSaniye}
+              onIleriAdim={handleKayitAdimIleri}
+              onGonder={handleKayit}
             />
-
-            {/* Güvenlik Sorusu & Cevabı */}
-            <div className="p-3 rounded-2xl bg-[#110417] border border-purple-800/60 space-y-2.5">
-              <div>
-                <label className="block text-xs font-semibold text-purple-300 mb-1">
-                  Güvenlik Sorusu <span className="text-amber-400">*</span>
-                </label>
-                <div className="relative flex items-center">
-                  <ShieldQuestion className="absolute left-3.5 w-4 h-4 text-amber-400 pointer-events-none" />
-                  <select
-                    value={guvenlikSorusu}
-                    onChange={(e) => setGuvenlikSorusu(e.target.value)}
-                    className="w-full pl-10 pr-3 py-2.5 text-xs bg-[#16071D] border border-purple-900/60 rounded-xl text-white focus:outline-none focus:border-amber-400 cursor-pointer"
-                    required
-                  >
-                    {GUVENLIK_SORULARI.map((soru) => (
-                      <option key={soru} value={soru} className="bg-[#16071D] text-white">
-                        {soru}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-purple-300 mb-1">
-                  Güvenlik Sorusu Cevabı <span className="text-amber-400">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={guvenlikCevabi}
-                  onChange={(e) => setGuvenlikCevabi(e.target.value)}
-                  placeholder="Cevabınızı buraya yazınız"
-                  className="w-full px-3.5 py-2.5 text-xs bg-[#16071D] border border-purple-900/60 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-amber-400"
-                  required
-                />
-              </div>
-
-              <div className="flex items-start gap-2 p-2.5 rounded-xl bg-amber-950/35 border border-amber-500/30 text-[11px] text-amber-200/90 leading-relaxed">
-                <Info className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
-                <span>{GUVENLIK_SORUSU_ONEM_ACIKLAMASI}</span>
-              </div>
-            </div>
-
-            {/* Yasal Sözleşme Onayları (Süper Admin / Veritabanı ile Canlı Eşit) */}
-            <div className="p-3.5 rounded-2xl bg-[#110417] border border-purple-800/60 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
-                  <FileCheck2 className="w-4 h-4" />
-                  <span>Yasal Sözleşme ve Onaylar</span>
-                </div>
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-purple-950/90 text-purple-200 border border-purple-800/70">
-                  {onaylananSayisi} / {kayitSozlesmeleri.length} Onaylandı
-                </span>
-              </div>
-
-              {kayitSozlesmeleri.map((soz, idx) => {
-                const okundu = Boolean(okunanTurler[soz.tur]);
-                const onayli = Boolean(onayliTurler[soz.tur]);
-                const zorunlu = soz.zorunluMu !== false;
-
-                return (
-                  <div
-                    key={soz.tur}
-                    className={`flex items-start gap-2.5 text-[11px] text-gray-200 leading-relaxed ${
-                      idx > 0 ? 'pt-2 border-t border-purple-900/40' : ''
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={onayli}
-                      onChange={(e) => {
-                        if (!okundu) {
-                          setAcikSozlesmeTuru(soz.tur);
-                          return;
-                        }
-                        setOnayliTurler((onceki) => ({
-                          ...onceki,
-                          [soz.tur]: e.target.checked,
-                        }));
-                      }}
-                      className="mt-0.5 w-4 h-4 rounded accent-amber-400 cursor-pointer shrink-0"
-                    />
-                    <div className="flex-1">
-                      <button
-                        type="button"
-                        onClick={() => setAcikSozlesmeTuru(soz.tur)}
-                        className="text-amber-300 underline hover:text-amber-200 font-semibold cursor-pointer text-left"
-                      >
-                        {soz.baslik}
-                      </button>
-                      <span> metnini okudum, şartları kabul ediyorum. </span>
-                      {zorunlu ? (
-                        <span className="text-amber-400">*</span>
-                      ) : (
-                        <span className="text-gray-400">(İsteğe bağlı)</span>
-                      )}
-                      <span className="block mt-0.5 text-[10px]">
-                        {okundu && onayli ? (
-                          <span className="text-emerald-400 font-semibold">✓ Okundu ve onaylandı</span>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setAcikSozlesmeTuru(soz.tur)}
-                            className="text-amber-300/90 hover:text-amber-200 font-semibold cursor-pointer"
-                          >
-                            Okumak için tıklayın →
-                          </button>
-                        )}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {!sozlesmelerTamam && (
-              <p className="text-[11px] text-center text-amber-300/90 font-medium">
-                Başvuru butonunun aktif olması için zorunlu sözleşmeleri ({zorunluSozlesmeler.length} adet) okuyup onaylayınız.
-              </p>
-            )}
-
-            <button
-              type="submit"
-              disabled={yukleniyor || !sozlesmelerTamam}
-              className={`w-full mt-2 py-3 rounded-xl text-xs font-extrabold transition-all flex items-center justify-center gap-2 ${
-                yukleniyor || !sozlesmelerTamam
-                  ? 'bg-gray-800/80 text-gray-500 border border-gray-700/70 cursor-not-allowed'
-                  : 'bg-amber-500 hover:bg-amber-400 text-purple-950 shadow-lg shadow-amber-500/20 cursor-pointer'
-              }`}
-            >
-              {yukleniyor ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Başvuru Kaydediliyor...</span>
-                </>
-              ) : (
-                <>
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>Mutfak Başvurusunu Oluştur</span>
-                </>
-              )}
-            </button>
-          </form>
-        )}
-
-        <div className="mt-5 pt-4 border-t border-purple-900/30 text-center">
-          <p className="text-[11px] text-gray-400">
-            E-posta veya SMS gerekmeden telefon, şifre ve güvenlik sorunuzla mutfağınızı güvenle yönetin.
-          </p>
+          )}
         </div>
       </div>
 

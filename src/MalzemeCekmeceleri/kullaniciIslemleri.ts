@@ -1,6 +1,6 @@
 import { Kullanici } from '@/src/veritabani/VeriTipleri';
 import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
-import { belgeKaydet } from '@/src/veritabani/FirebaseKoleksiyonServisi';
+import { belgeKaydet, belgeGetir } from '@/src/veritabani/FirebaseKoleksiyonServisi';
 import {
   testKullaniciDogrula,
   testKullaniciEkle,
@@ -113,6 +113,7 @@ export async function veritabaninaKullaniciKaydet(
     esnaf_muafiyet_durumu: yeniKullanici.esnaf_muafiyet_durumu || 'hayir_alacagim',
     guvenlik_sorusu: (yeniKullanici.guvenlik_sorusu || '').trim(),
     guvenlik_cevabi: guvenlikCevabiniStandartlastir(yeniKullanici.guvenlik_cevabi || ''),
+    aktif: yeniKullanici.rol === 'musteri',
     onayli_mi: yeniKullanici.rol === 'musteri',
     onay_durumu: yeniKullanici.rol === 'musteri' ? 'onaylandi' : 'beklemede',
     askida_mi: false,
@@ -282,10 +283,11 @@ export async function veritabaninaKullaniciKaydet(
           min_siparis_tutari: 100,
           hazirlanma_suresi: '25-35 dk',
           calisma_saatleri: '09:00 - 21:00',
-          acik_mi: true,
+          acik_mi: false,
           puan: 5.0,
           gorsel_url: '/assets/aistudio/image_48081a60_bc73ebae.jpg',
           sahip_id: kimlikId,
+          aktif: false,
           onayli_mi: false,
           onay_durumu: 'beklemede',
           askida_mi: false,
@@ -306,6 +308,68 @@ export async function veritabaninaKullaniciKaydet(
 export interface MutfakGirisSonucu {
   kullanici: Kullanici | null;
   hataMesaji?: string;
+}
+
+export interface HesapDurumSonucu {
+  izinli: boolean;
+  sebep?: 'yetkisiz_rol' | 'askida' | 'reddedildi' | 'onaysiz';
+  hataMesaji?: string;
+}
+
+export function mutfakHesapDurumuKontrolEt(
+  kullaniciDoc: any,
+  mutfakDoc?: any
+): HesapDurumSonucu {
+  if (!kullaniciDoc || !mutfakRoluMu(kullaniciDoc.rol)) {
+    return {
+      izinli: false,
+      sebep: 'yetkisiz_rol',
+      hataMesaji: YETKISIZ_ROL_UYARISI,
+    };
+  }
+
+  if (kullaniciDoc.askida_mi === true || mutfakDoc?.askida_mi === true) {
+    return {
+      izinli: false,
+      sebep: 'askida',
+      hataMesaji:
+        'Mutfağınız geçici olarak askıya alınmıştır. Lütfen yönetim ile iletişime geçiniz.',
+    };
+  }
+
+  if (
+    kullaniciDoc.onay_durumu === 'reddedildi' ||
+    mutfakDoc?.onay_durumu === 'reddedildi'
+  ) {
+    return {
+      izinli: false,
+      sebep: 'reddedildi',
+      hataMesaji:
+        'Mutfak başvurunuz onaylanmamıştır. Evrak ve detaylar için yönetim ile iletişime geçiniz.',
+    };
+  }
+
+  const mutfakOnayliMi = mutfakDoc
+    ? (mutfakDoc.onayli_mi === true && mutfakDoc.onay_durumu !== 'beklemede') ||
+      mutfakDoc.onay_durumu === 'onaylandi'
+    : (kullaniciDoc.onayli_mi === true && kullaniciDoc.onay_durumu !== 'beklemede') ||
+      kullaniciDoc.onay_durumu === 'onaylandi';
+
+  const acikcaPasifMi =
+    ((kullaniciDoc.aktif === false || mutfakDoc?.aktif === false) && !mutfakOnayliMi) ||
+    kullaniciDoc.onay_durumu === 'pasif' ||
+    mutfakDoc?.onay_durumu === 'pasif';
+
+  if (!mutfakOnayliMi || acikcaPasifMi) {
+    return {
+      izinli: false,
+      sebep: 'onaysiz',
+      hataMesaji:
+        'Hesabınız henüz aktif değildir (Süper Admin onayı bekliyor). Onaylandıktan sonra mutfak paneline giriş yapabilirsiniz.',
+    };
+  }
+
+  return { izinli: true };
 }
 
 export async function veritabanindanKullaniciGirisYaptirDetayli(
@@ -339,6 +403,16 @@ export async function veritabanindanKullaniciGirisYaptirDetayli(
             hataMesaji: 'Giriş başarısız! Telefon numarası veya şifre hatalı, lütfen kontrol edin.',
           };
         }
+
+        const mutfakBelgeId = bulunan.id || bulunan.kimlik;
+        const mutfakDoc = mutfakBelgeId
+          ? await belgeGetir<any>('mutfaklar', mutfakBelgeId).catch(() => null)
+          : null;
+        const durum = mutfakHesapDurumuKontrolEt(bulunan, mutfakDoc);
+        if (!durum.izinli) {
+          return { kullanici: null, hataMesaji: durum.hataMesaji };
+        }
+
         return { kullanici: bulunan as Kullanici };
       }
 
@@ -357,10 +431,13 @@ export async function veritabanindanKullaniciGirisYaptirDetayli(
     }
   }
 
-  // Yalnızca Firebase çevrimdışı ise yerel test deposundan kontrol et (rol kilidiyle)
+  // Yalnızca Firebase çevrimdışı ise yerel test deposundan kontrol et (rol ve aktiflik kilidiyle)
   const yerelKullanici = testKullaniciDogrula(standartTelefon, girilenSifre) as Kullanici | null;
-  if (yerelKullanici && !mutfakRoluMu(yerelKullanici.rol)) {
-    return { kullanici: null, hataMesaji: YETKISIZ_ROL_UYARISI };
+  if (yerelKullanici) {
+    const durum = mutfakHesapDurumuKontrolEt(yerelKullanici);
+    if (!durum.izinli) {
+      return { kullanici: null, hataMesaji: durum.hataMesaji };
+    }
   }
   return { kullanici: yerelKullanici };
 }

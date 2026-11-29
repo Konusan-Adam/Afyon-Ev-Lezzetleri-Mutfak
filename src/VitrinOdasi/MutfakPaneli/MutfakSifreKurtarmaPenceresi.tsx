@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Phone,
@@ -11,12 +11,20 @@ import {
   Eye,
   EyeOff,
   KeyRound,
+  ShieldAlert,
 } from 'lucide-react';
 import {
   kullaniciGuvenlikSorusuGetir,
   sifreSifirlaGuvenlikSorusuIle,
 } from '@/src/MalzemeCekmeceleri/GuvenlikSorusuServisi';
+import {
+  denemeKaydiEkle,
+  denemeKaydiniSifirla,
+  formGuvenlikKontrolu,
+  useFormKilitSayaci,
+} from '@/src/MalzemeCekmeceleri/Dogrulama/botVeHizKorumasi';
 import { kullaniciHafizasiKullan } from '@/src/OrtakHavuz/KullaniciHafizasi';
+import { GorunmezBotTuzagi } from './GorunmezBotTuzagi';
 
 interface MutfakSifreKurtarmaPenceresiProps {
   acik: boolean;
@@ -29,7 +37,7 @@ export const MutfakSifreKurtarmaPenceresi: React.FC<MutfakSifreKurtarmaPenceresi
   baslangicTelefon = '',
   kapat,
 }) => {
-  const { girisYap } = kullaniciHafizasiKullan();
+  const { girisYapDetayli } = kullaniciHafizasiKullan();
 
   const [asama, setAsama] = useState<'telefon' | 'dogrulama'>('telefon');
   const [telefon, setTelefon] = useState(baslangicTelefon);
@@ -43,6 +51,13 @@ export const MutfakSifreKurtarmaPenceresi: React.FC<MutfakSifreKurtarmaPenceresi
   const [hataMesaji, setHataMesaji] = useState<string | null>(null);
   const [basariMesaji, setBasariMesaji] = useState<string | null>(null);
 
+  const [botTuzagi, setBotTuzagi] = useState('');
+  const acilisZamaniRef = useRef<number>(Date.now());
+  const sonGonderimRef = useRef<number>(0);
+
+  const soruKilidi = useFormKilitSayaci('sifre_soru_getir');
+  const sifirlaKilidi = useFormKilitSayaci('sifre_sifirla');
+
   useEffect(() => {
     if (acik) {
       setAsama('telefon');
@@ -55,15 +70,34 @@ export const MutfakSifreKurtarmaPenceresi: React.FC<MutfakSifreKurtarmaPenceresi
       setSifreGorunur(false);
       setHataMesaji(null);
       setBasariMesaji(null);
+      setBotTuzagi('');
+      acilisZamaniRef.current = Date.now();
+      sonGonderimRef.current = 0;
     }
   }, [acik, baslangicTelefon]);
 
   if (!acik || typeof document === 'undefined') return null;
 
+  const aktifKilit = asama === 'telefon' ? soruKilidi : sifirlaKilidi;
+
   const handleSoruyuGetir = async (e: React.FormEvent) => {
     e.preventDefault();
     setHataMesaji(null);
     setBasariMesaji(null);
+
+    const koruma = formGuvenlikKontrolu({
+      anahtar: 'sifre_soru_getir',
+      tuzakDegeri: botTuzagi,
+      formAcilisZamani: acilisZamaniRef.current,
+      sonGonderimZamani: sonGonderimRef.current,
+    });
+    sonGonderimRef.current = Date.now();
+
+    if (!koruma.izinVerildi) {
+      soruKilidi.durumuYenile();
+      setHataMesaji(koruma.mesaj || 'Güvenlik doğrulaması başarısız oldu.');
+      return;
+    }
 
     if (!telefon.trim()) {
       setHataMesaji('Lütfen kayıtlı telefon numaranızı giriniz.');
@@ -75,14 +109,23 @@ export const MutfakSifreKurtarmaPenceresi: React.FC<MutfakSifreKurtarmaPenceresi
     setIslemSuruyor(false);
 
     if (!sonuc.basarili || !sonuc.guvenlikSorusu) {
+      const yeniKilit = denemeKaydiEkle('sifre_soru_getir');
+      soruKilidi.durumuYenile();
+      const temel =
+        sonuc.hataMesaji || 'Güvenlik sorusu bulunamadı. Lütfen telefon numaranızı kontrol ediniz.';
       setHataMesaji(
-        sonuc.hataMesaji || 'Güvenlik sorusu bulunamadı. Lütfen telefon numaranızı kontrol ediniz.'
+        yeniKilit.kilitliMi
+          ? `${temel} Çok fazla deneme nedeniyle ${yeniKilit.kalanSaniye} saniye bekleyiniz.`
+          : temel
       );
       return;
     }
 
+    denemeKaydiniSifirla('sifre_soru_getir');
+    soruKilidi.durumuYenile();
     setKayitliSoru(sonuc.guvenlikSorusu);
     setKullaniciAdi(sonuc.adSoyad || '');
+    acilisZamaniRef.current = Date.now();
     setAsama('dogrulama');
   };
 
@@ -90,6 +133,20 @@ export const MutfakSifreKurtarmaPenceresi: React.FC<MutfakSifreKurtarmaPenceresi
     e.preventDefault();
     setHataMesaji(null);
     setBasariMesaji(null);
+
+    const koruma = formGuvenlikKontrolu({
+      anahtar: 'sifre_sifirla',
+      tuzakDegeri: botTuzagi,
+      formAcilisZamani: acilisZamaniRef.current,
+      sonGonderimZamani: sonGonderimRef.current,
+    });
+    sonGonderimRef.current = Date.now();
+
+    if (!koruma.izinVerildi) {
+      sifirlaKilidi.durumuYenile();
+      setHataMesaji(koruma.mesaj || 'Güvenlik doğrulaması başarısız oldu.');
+      return;
+    }
 
     if (!guvenlikCevabi.trim()) {
       setHataMesaji('Lütfen güvenlik sorusunun cevabını giriniz.');
@@ -115,25 +172,37 @@ export const MutfakSifreKurtarmaPenceresi: React.FC<MutfakSifreKurtarmaPenceresi
 
     if (!sifirlamaSonucu.basarili) {
       setIslemSuruyor(false);
-      setHataMesaji(sifirlamaSonucu.hataMesaji || 'Şifre sıfırlanamadı.');
+      const yeniKilit = denemeKaydiEkle('sifre_sifirla');
+      sifirlaKilidi.durumuYenile();
+      const temel = sifirlamaSonucu.hataMesaji || 'Şifre sıfırlanamadı.';
+      setHataMesaji(
+        yeniKilit.kilitliMi
+          ? `${temel} Güvenlik için ${yeniKilit.kalanSaniye} saniye bekleyiniz.`
+          : temel
+      );
       return;
     }
 
-    setBasariMesaji(sifirlamaSonucu.mesaj || 'Şifreniz sıfırlandı. Otomatik giriş yapılıyor...');
+    denemeKaydiniSifirla('sifre_sifirla');
+    sifirlaKilidi.durumuYenile();
+    setBasariMesaji(sifirlamaSonucu.mesaj || 'Şifreniz sıfırlandı.');
 
-    const girisBasarili = await girisYap(telefon.trim(), yeniSifre.trim());
+    const girisSonucu = await girisYapDetayli(telefon.trim(), yeniSifre.trim());
     setIslemSuruyor(false);
 
-    if (girisBasarili) {
+    if (girisSonucu.basarili) {
       kapat();
     } else {
-      setHataMesaji('Şifreniz güncellendi ancak otomatik giriş yapılamadı. Giriş ekranından tekrar deneyiniz.');
+      setHataMesaji(
+        girisSonucu.hataMesaji ||
+          'Şifreniz güncellendi ancak hesabınız henüz aktif/onaylı olmadığı için panele giriş yapılamadı.'
+      );
     }
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[95] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-      <div className="relative w-full max-w-md bg-[#16071D] border border-purple-800/70 rounded-3xl p-6 text-gray-200 shadow-2xl shadow-purple-950/70">
+    <div className="fixed inset-0 z-[95] flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-sm overflow-hidden">
+      <div className="relative w-full max-w-md max-h-[calc(100dvh-1.5rem)] bg-[#16071D] border border-purple-800/70 rounded-3xl p-5 sm:p-6 text-gray-200 shadow-2xl shadow-purple-950/70 overflow-y-auto">
         <button
           type="button"
           onClick={kapat}
@@ -157,7 +226,18 @@ export const MutfakSifreKurtarmaPenceresi: React.FC<MutfakSifreKurtarmaPenceresi
           </div>
         </div>
 
-        {hataMesaji && (
+        {aktifKilit.kilitliMi && (
+          <div className="mb-4 p-3 rounded-xl bg-amber-950/70 border border-amber-500/50 text-amber-200 text-xs flex items-center gap-2 font-semibold">
+            <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>
+              Güvenlik kilidi aktif: Lütfen{' '}
+              <strong className="tabular-nums text-white">{aktifKilit.kalanSaniye} sn</strong>{' '}
+              bekleyiniz.
+            </span>
+          </div>
+        )}
+
+        {hataMesaji && !aktifKilit.kilitliMi && (
           <div className="mb-4 p-3 rounded-xl bg-red-950/80 border border-red-800 text-red-200 text-xs font-medium">
             {hataMesaji}
           </div>
@@ -172,6 +252,12 @@ export const MutfakSifreKurtarmaPenceresi: React.FC<MutfakSifreKurtarmaPenceresi
 
         {asama === 'telefon' ? (
           <form onSubmit={handleSoruyuGetir} className="space-y-4">
+            <GorunmezBotTuzagi
+              deger={botTuzagi}
+              degistir={setBotTuzagi}
+              alanAdi="kurtarma_web_sayfasi_url"
+            />
+
             <div>
               <label className="block text-xs font-semibold text-purple-300 mb-1.5">
                 Kayıtlı Telefon Numarası
@@ -199,14 +285,16 @@ export const MutfakSifreKurtarmaPenceresi: React.FC<MutfakSifreKurtarmaPenceresi
               </button>
               <button
                 type="submit"
-                disabled={islemSuruyor}
-                className="flex-1 py-3 rounded-xl bg-gradient-to-r from-[#6D237A] to-[#852C94] hover:from-[#7d288d] hover:to-[#9632a7] text-white text-xs font-bold transition-all shadow-lg shadow-purple-900/40 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                disabled={islemSuruyor || soruKilidi.kilitliMi}
+                className="flex-1 py-3 rounded-xl bg-gradient-to-r from-[#6D237A] to-[#852C94] hover:from-[#7d288d] hover:to-[#9632a7] text-white text-xs font-bold transition-all shadow-lg shadow-purple-900/40 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {islemSuruyor ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin text-amber-300" />
                     <span>Sorgulanıyor...</span>
                   </>
+                ) : soruKilidi.kilitliMi ? (
+                  <span>Kilitli ({soruKilidi.kalanSaniye} sn)</span>
                 ) : (
                   <>
                     <ShieldQuestion className="w-4 h-4 text-amber-300" />
@@ -218,6 +306,12 @@ export const MutfakSifreKurtarmaPenceresi: React.FC<MutfakSifreKurtarmaPenceresi
           </form>
         ) : (
           <form onSubmit={handleSifreSifirlaVeGiris} className="space-y-3.5">
+            <GorunmezBotTuzagi
+              deger={botTuzagi}
+              degistir={setBotTuzagi}
+              alanAdi="sifirla_web_sayfasi_url"
+            />
+
             <div className="p-3.5 rounded-2xl bg-purple-950/50 border border-amber-400/30">
               <div className="flex items-center justify-between gap-2 mb-1">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
@@ -295,6 +389,7 @@ export const MutfakSifreKurtarmaPenceresi: React.FC<MutfakSifreKurtarmaPenceresi
                   setAsama('telefon');
                   setHataMesaji(null);
                   setBasariMesaji(null);
+                  acilisZamaniRef.current = Date.now();
                 }}
                 className="px-3.5 py-3 rounded-xl bg-[#100415] border border-purple-900/60 text-xs font-semibold text-gray-300 hover:text-white flex items-center gap-1.5 transition-colors cursor-pointer"
               >
@@ -303,14 +398,16 @@ export const MutfakSifreKurtarmaPenceresi: React.FC<MutfakSifreKurtarmaPenceresi
               </button>
               <button
                 type="submit"
-                disabled={islemSuruyor}
-                className="flex-1 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-purple-950 text-xs font-extrabold transition-all shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                disabled={islemSuruyor || sifirlaKilidi.kilitliMi}
+                className="flex-1 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-purple-950 text-xs font-extrabold transition-all shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {islemSuruyor ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
                     <span>Sıfırlanıyor...</span>
                   </>
+                ) : sifirlaKilidi.kilitliMi ? (
+                  <span>Kilitli ({sifirlaKilidi.kalanSaniye} sn)</span>
                 ) : (
                   <>
                     <CheckCircle2 className="w-4 h-4" />
