@@ -175,7 +175,7 @@ export function useMusteriSiparisleri(
               musteri_telefon: d.musteri_telefon,
               misafir_mi: d.misafir_mi,
               teslimat_adresi_metni: d.teslimat_adresi_metni,
-              mutfak_id: d.mutfak_id,
+              mutfak_id: d.mutfak_id || d.mutfakId || '',
               kurye_id: d.kurye_id,
               kurye_adi: d.kurye_adi,
               asama: d.asama,
@@ -247,7 +247,7 @@ export function useMusteriSiparisleri(
     tumSiparisler.sort((a, b) => (b.id > a.id ? 1 : -1));
     setSiparisler(filtreleSiparisler(tumSiparisler));
     setYukleniyor(false);
-  }, [filtreleSiparisler]);
+  }, [filtreleSiparisler, aktifMi]);
 
   useEffect(() => {
     if (!aktifMi) {

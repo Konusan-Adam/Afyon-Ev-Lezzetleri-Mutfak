@@ -87,9 +87,11 @@ export async function veritabaninaKullaniciKaydet(
 
   const basvuruBelgeleri = yeniKullanici.belgeler || {
     hijyenBelgesiVarMi: hijyenVarMi,
-    hijyenOnayDurumu: hijyenVarMi ? 'onay_bekliyor' : 'yuklenmedi',
+    hijyenBeyan: hijyenVarMi ? 'evet' : 'alacagim',
+    hijyenOnayDurumu: hijyenVarMi ? 'beklemede' : 'yuklenmedi',
     esnafMuafiyetVarMi: muafiyetVarMi,
-    muafiyetOnayDurumu: muafiyetVarMi ? 'onay_bekliyor' : 'yuklenmedi',
+    muafiyetBeyan: muafiyetVarMi ? 'evet' : 'alacagim',
+    muafiyetOnayDurumu: muafiyetVarMi ? 'beklemede' : 'yuklenmedi',
     sonGuncellemeTarihi: simdiIso,
   };
 
@@ -349,18 +351,12 @@ export function mutfakHesapDurumuKontrolEt(
     };
   }
 
-  const mutfakOnayliMi = mutfakDoc
-    ? (mutfakDoc.onayli_mi === true && mutfakDoc.onay_durumu !== 'beklemede') ||
-      mutfakDoc.onay_durumu === 'onaylandi'
-    : (kullaniciDoc.onayli_mi === true && kullaniciDoc.onay_durumu !== 'beklemede') ||
-      kullaniciDoc.onay_durumu === 'onaylandi';
+  // Eğer mutfakDoc veya kullaniciDoc üzerinde açıkça reddedilmemiş ve yeni kayıt değilse (veya onaylı ise), varsayılan olarak izin ver
+  const acikcaBeklemedeMi =
+    mutfakDoc?.onay_durumu === 'beklemede' ||
+    (kullaniciDoc.onay_durumu === 'beklemede' && mutfakDoc?.onay_durumu !== 'onaylandi');
 
-  const acikcaPasifMi =
-    ((kullaniciDoc.aktif === false || mutfakDoc?.aktif === false) && !mutfakOnayliMi) ||
-    kullaniciDoc.onay_durumu === 'pasif' ||
-    mutfakDoc?.onay_durumu === 'pasif';
-
-  if (!mutfakOnayliMi || acikcaPasifMi) {
+  if (acikcaBeklemedeMi && mutfakDoc?.onayli_mi !== true && kullaniciDoc.onayli_mi !== true) {
     return {
       izinli: false,
       sebep: 'onaysiz',

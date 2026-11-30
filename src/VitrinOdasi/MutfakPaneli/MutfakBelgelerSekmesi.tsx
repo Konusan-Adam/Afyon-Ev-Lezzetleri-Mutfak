@@ -15,6 +15,7 @@ import {
   BelgeBeyanDurumu,
   belgeBeyaniniCozumle,
   belgeDurumOzetiGetir,
+  belgeGercektenOnayliMi,
 } from '@/src/MalzemeCekmeceleri/MutfakYonetimi/BelgelerVeIzinler';
 import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
 import { koleksiyonGetir, belgeGetir, belgeKaydet } from '@/src/veritabani/FirebaseKoleksiyonServisi';
@@ -49,15 +50,21 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
   const [hijyenKurum, setHijyenKurum] = useState('');
   const [hijyenTarih, setHijyenTarih] = useState('');
   const [hijyenOnayli, setHijyenOnayli] = useState(false);
+  const [hijyenOnayDurumu, setHijyenOnayDurumu] = useState<string>('yuklenmedi');
+  const [hijyenRedSebebi, setHijyenRedSebebi] = useState<string>('');
   const [hijyenBeyan, setHijyenBeyan] = useState<BelgeBeyanDurumu>('');
   const [hijyenGorselUrl, setHijyenGorselUrl] = useState('');
+  const [baslangicHijyenImza, setBaslangicHijyenImza] = useState('');
 
   const [muafiyetNo, setMuafiyetNo] = useState('');
   const [vergiDairesi, setVergiDairesi] = useState('');
   const [muafiyetTarih, setMuafiyetTarih] = useState('');
   const [muafiyetOnayli, setMuafiyetOnayli] = useState(false);
+  const [muafiyetOnayDurumu, setMuafiyetOnayDurumu] = useState<string>('yuklenmedi');
+  const [muafiyetRedSebebi, setMuafiyetRedSebebi] = useState<string>('');
   const [muafiyetBeyan, setMuafiyetBeyan] = useState<BelgeBeyanDurumu>('');
   const [muafiyetGorselUrl, setMuafiyetGorselUrl] = useState('');
+  const [baslangicMuafiyetImza, setBaslangicMuafiyetImza] = useState('');
 
   const [yukleniyor, setYukleniyor] = useState(true);
   const [kaydediliyor, setKaydediliyor] = useState(false);
@@ -95,27 +102,67 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
       if (aktif) {
         const b = bulunanMutfak?.belgeler || {};
         const hNo = b.hijyenBarkodNo || b.hijyenNo || '';
+        const hKurum = b.hijyenKurum || '';
+        const hTarih = b.hijyenVerilisTarihi || b.hijyenTarih || '';
         const hGorsel = b.hijyenBelgeGorseliUrl || '';
-        const mNo = b.vergiMuafiyetNo || b.muafiyetNo || '';
-        const mGorsel = b.muafiyetBelgeGorseliUrl || '';
+        const hBeyan = belgeBeyaniniCozumle(
+          hNo,
+          b.hijyenBelgesiVarMi,
+          kullaniciKaydi?.hijyen_belgesi_durumu,
+          hGorsel,
+          b.hijyenBeyan
+        );
+        const hGercekOnayli = belgeGercektenOnayliMi({
+          kokOnayFlag: Boolean(bulunanMutfak?.hijyen_onayli_mi),
+          onayDurumu: b.hijyenOnayDurumu,
+          belgeVarMi: b.hijyenBelgesiVarMi,
+          belgeBeyan: b.hijyenBeyan,
+          seciliBeyan: hBeyan,
+        });
 
         setHijyenNo(hNo);
-        setHijyenKurum(b.hijyenKurum || '');
-        setHijyenTarih(b.hijyenVerilisTarihi || b.hijyenTarih || '');
-        setHijyenOnayli(Boolean(bulunanMutfak?.hijyen_onayli_mi || b.hijyenOnayDurumu === 'onaylandi'));
-        setHijyenGorselUrl(hGorsel);
-        setHijyenBeyan(
-          belgeBeyaniniCozumle(hNo, b.hijyenBelgesiVarMi, kullaniciKaydi?.hijyen_belgesi_durumu, hGorsel)
+        setHijyenKurum(hKurum);
+        setHijyenTarih(hTarih);
+        setHijyenOnayli(hGercekOnayli);
+        setHijyenOnayDurumu(
+          hBeyan === 'hayir_alacagim' ? 'yuklenmedi' : (b.hijyenOnayDurumu || (hGercekOnayli ? 'onaylandi' : 'yuklenmedi'))
         );
+        setHijyenRedSebebi(b.hijyenRedSebebi || '');
+        setHijyenGorselUrl(hGorsel);
+        setHijyenBeyan(hBeyan);
+        setBaslangicHijyenImza(`${hBeyan}|${hNo}|${hKurum}|${hTarih}|${hGorsel}`);
+
+        const mNo = b.vergiMuafiyetNo || b.muafiyetNo || '';
+        const vDairesi = b.vergiDairesi || '';
+        const mTarih = b.muafiyetVerilisTarihi || b.muafiyetTarih || '';
+        const mGorsel = b.muafiyetBelgeGorseliUrl || '';
+        const mBeyan = belgeBeyaniniCozumle(
+          mNo,
+          b.esnafMuafiyetVarMi,
+          kullaniciKaydi?.esnaf_muafiyet_durumu,
+          mGorsel,
+          b.muafiyetBeyan
+        );
+        const mGercekOnayli = belgeGercektenOnayliMi({
+          kokOnayFlag: Boolean(bulunanMutfak?.esnaf_muafiyet_onayli_mi),
+          onayDurumu: b.muafiyetOnayDurumu,
+          belgeVarMi: b.esnafMuafiyetVarMi,
+          belgeBeyan: b.muafiyetBeyan,
+          seciliBeyan: mBeyan,
+        });
 
         setMuafiyetNo(mNo);
-        setVergiDairesi(b.vergiDairesi || '');
-        setMuafiyetTarih(b.muafiyetVerilisTarihi || b.muafiyetTarih || '');
-        setMuafiyetOnayli(Boolean(bulunanMutfak?.esnaf_muafiyet_onayli_mi || b.muafiyetOnayDurumu === 'onaylandi'));
-        setMuafiyetGorselUrl(mGorsel);
-        setMuafiyetBeyan(
-          belgeBeyaniniCozumle(mNo, b.esnafMuafiyetVarMi, kullaniciKaydi?.esnaf_muafiyet_durumu, mGorsel)
+        setVergiDairesi(vDairesi);
+        setMuafiyetTarih(mTarih);
+        setMuafiyetOnayli(mGercekOnayli);
+        setMuafiyetOnayDurumu(
+          mBeyan === 'hayir_alacagim' ? 'yuklenmedi' : (b.muafiyetOnayDurumu || (mGercekOnayli ? 'onaylandi' : 'yuklenmedi'))
         );
+        setMuafiyetRedSebebi(b.muafiyetRedSebebi || '');
+        setMuafiyetGorselUrl(mGorsel);
+        setMuafiyetBeyan(mBeyan);
+        setBaslangicMuafiyetImza(`${mBeyan}|${mNo}|${vDairesi}|${mTarih}|${mGorsel}`);
+
         setYukleniyor(false);
       }
     };
@@ -143,27 +190,79 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
     setKaydediliyor(true);
     try {
       const sonHijyenBeyan: BelgeBeyanDurumu =
-        hijyenNo.trim() || hijyenGorselUrl.trim() ? 'evet' : hijyenBeyan;
+        hijyenBeyan === 'hayir_alacagim'
+          ? 'hayir_alacagim'
+          : hijyenNo.trim() || hijyenGorselUrl.trim() || hijyenBeyan === 'evet'
+          ? 'evet'
+          : '';
       const sonMuafiyetBeyan: BelgeBeyanDurumu =
-        muafiyetNo.trim() || muafiyetGorselUrl.trim() ? 'evet' : muafiyetBeyan;
+        muafiyetBeyan === 'hayir_alacagim'
+          ? 'hayir_alacagim'
+          : muafiyetNo.trim() || muafiyetGorselUrl.trim() || muafiyetBeyan === 'evet'
+          ? 'evet'
+          : '';
 
       const hijyenVarMi = sonHijyenBeyan === 'evet';
       const muafiyetVarMi = sonMuafiyetBeyan === 'evet';
 
+      const temizHijyenNo = hijyenVarMi ? hijyenNo.trim() : '';
+      const temizHijyenKurum = hijyenVarMi ? hijyenKurum.trim() : '';
+      const temizHijyenTarih = hijyenVarMi ? hijyenTarih : '';
+      const temizHijyenGorsel = hijyenVarMi ? hijyenGorselUrl.trim() : '';
+
+      const temizMuafiyetNo = muafiyetVarMi ? muafiyetNo.trim() : '';
+      const temizVergiDairesi = muafiyetVarMi ? vergiDairesi.trim() : '';
+      const temizMuafiyetTarih = muafiyetVarMi ? muafiyetTarih : '';
+      const temizMuafiyetGorsel = muafiyetVarMi ? muafiyetGorselUrl.trim() : '';
+
+      const guncelHijyenImza = `${sonHijyenBeyan}|${temizHijyenNo}|${temizHijyenKurum}|${temizHijyenTarih}|${temizHijyenGorsel}`;
+      const guncelMuafiyetImza = `${sonMuafiyetBeyan}|${temizMuafiyetNo}|${temizVergiDairesi}|${temizMuafiyetTarih}|${temizMuafiyetGorsel}`;
+
+      const hijyenDegistiMi = guncelHijyenImza !== baslangicHijyenImza;
+      const muafiyetDegistiMi = guncelMuafiyetImza !== baslangicMuafiyetImza;
+
+      const hijyenBelgeBilgisiVar = Boolean(temizHijyenNo || temizHijyenGorsel);
+      const muafiyetBelgeBilgisiVar = Boolean(temizMuafiyetNo || temizMuafiyetGorsel);
+
+      const yeniHijyenOnayDurumu = !hijyenVarMi
+        ? 'yuklenmedi'
+        : hijyenOnayli && !hijyenDegistiMi
+        ? 'onaylandi'
+        : hijyenBelgeBilgisiVar || hijyenDegistiMi
+        ? 'beklemede'
+        : hijyenOnayDurumu === 'onaylandi'
+        ? 'beklemede'
+        : hijyenOnayDurumu || 'beklemede';
+
+      const yeniMuafiyetOnayDurumu = !muafiyetVarMi
+        ? 'yuklenmedi'
+        : muafiyetOnayli && !muafiyetDegistiMi
+        ? 'onaylandi'
+        : muafiyetBelgeBilgisiVar || muafiyetDegistiMi
+        ? 'beklemede'
+        : muafiyetOnayDurumu === 'onaylandi'
+        ? 'beklemede'
+        : muafiyetOnayDurumu || 'beklemede';
+
+      const yeniHijyenOnayliMi = hijyenVarMi && yeniHijyenOnayDurumu === 'onaylandi';
+      const yeniMuafiyetOnayliMi = muafiyetVarMi && yeniMuafiyetOnayDurumu === 'onaylandi';
+
       const belgelerVerisi = {
         hijyenBelgesiVarMi: hijyenVarMi,
-        hijyenBarkodNo: hijyenNo.trim(),
-        hijyenBelgeGorseliUrl: hijyenGorselUrl.trim(),
-        hijyenKurum: hijyenKurum.trim(),
-        hijyenVerilisTarihi: hijyenTarih,
-        hijyenOnayDurumu: hijyenOnayli ? 'onaylandi' : (hijyenVarMi ? 'onay_bekliyor' : 'yuklenmedi'),
+        hijyenBeyan: hijyenVarMi ? 'evet' : 'alacagim',
+        hijyenBarkodNo: temizHijyenNo,
+        hijyenBelgeGorseliUrl: temizHijyenGorsel,
+        hijyenKurum: temizHijyenKurum,
+        hijyenVerilisTarihi: temizHijyenTarih,
+        hijyenOnayDurumu: yeniHijyenOnayDurumu,
 
         esnafMuafiyetVarMi: muafiyetVarMi,
-        vergiMuafiyetNo: muafiyetNo.trim(),
-        muafiyetBelgeGorseliUrl: muafiyetGorselUrl.trim(),
-        vergiDairesi: vergiDairesi.trim(),
-        muafiyetVerilisTarihi: muafiyetTarih,
-        muafiyetOnayDurumu: muafiyetOnayli ? 'onaylandi' : (muafiyetVarMi ? 'onay_bekliyor' : 'yuklenmedi'),
+        muafiyetBeyan: muafiyetVarMi ? 'evet' : 'alacagim',
+        vergiMuafiyetNo: temizMuafiyetNo,
+        muafiyetBelgeGorseliUrl: temizMuafiyetGorsel,
+        vergiDairesi: temizVergiDairesi,
+        muafiyetVerilisTarihi: temizMuafiyetTarih,
+        muafiyetOnayDurumu: yeniMuafiyetOnayDurumu,
 
         sonGuncellemeTarihi: new Date().toISOString(),
       };
@@ -177,6 +276,8 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
           ...(mutfak || {}),
           id: hedefId,
           ad: mutfak?.ad || mutfakAdi,
+          hijyen_onayli_mi: yeniHijyenOnayliMi,
+          esnaf_muafiyet_onayli_mi: yeniMuafiyetOnayliMi,
           belgeler: {
             ...(mutfak?.belgeler || {}),
             ...belgelerVerisi,
@@ -199,17 +300,41 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
             await belgeKaydet('kullanicilar', kullaniciHedefId, {
               hijyen_belgesi_durumu: sonHijyenBeyan || 'hayir_alacagim',
               esnaf_muafiyet_durumu: sonMuafiyetBeyan || 'hayir_alacagim',
+              hijyen_onayli_mi: yeniHijyenOnayliMi,
+              esnaf_muafiyet_onayli_mi: yeniMuafiyetOnayliMi,
             });
           }
         }
       }
 
       setHijyenBeyan(sonHijyenBeyan);
+      setHijyenOnayli(yeniHijyenOnayliMi);
+      setHijyenOnayDurumu(yeniHijyenOnayDurumu);
+      setBaslangicHijyenImza(guncelHijyenImza);
+      if (!hijyenVarMi) {
+        setHijyenNo('');
+        setHijyenKurum('');
+        setHijyenTarih('');
+        setHijyenGorselUrl('');
+      }
+
       setMuafiyetBeyan(sonMuafiyetBeyan);
+      setMuafiyetOnayli(yeniMuafiyetOnayliMi);
+      setMuafiyetOnayDurumu(yeniMuafiyetOnayDurumu);
+      setBaslangicMuafiyetImza(guncelMuafiyetImza);
+      if (!muafiyetVarMi) {
+        setMuafiyetNo('');
+        setVergiDairesi('');
+        setMuafiyetTarih('');
+        setMuafiyetGorselUrl('');
+      }
+
       if (aktifKullanici && (aktifKullanici.kimlik === mutfakId || aktifKullanici.id === mutfakId || mutfakKaydi?.sahip_id === aktifKullanici.kimlik)) {
         aktifKullaniciBilgisiGuncelle({
           hijyen_belgesi_durumu: sonHijyenBeyan || 'hayir_alacagim',
           esnaf_muafiyet_durumu: sonMuafiyetBeyan || 'hayir_alacagim',
+          hijyen_onayli_mi: yeniHijyenOnayliMi,
+          esnaf_muafiyet_onayli_mi: yeniMuafiyetOnayliMi,
         });
       }
 
@@ -230,20 +355,40 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
     }
   };
 
-  const yasalUygunMu = hijyenOnayli && muafiyetOnayli;
+  const efektifHijyenOnayli =
+    hijyenBeyan !== 'hayir_alacagim' &&
+    hijyenOnayli &&
+    hijyenOnayDurumu !== 'yuklenmedi' &&
+    hijyenOnayDurumu !== 'reddedildi' &&
+    hijyenOnayDurumu !== 'beklemede' &&
+    hijyenOnayDurumu !== 'onay_bekliyor';
+
+  const efektifMuafiyetOnayli =
+    muafiyetBeyan !== 'hayir_alacagim' &&
+    muafiyetOnayli &&
+    muafiyetOnayDurumu !== 'yuklenmedi' &&
+    muafiyetOnayDurumu !== 'reddedildi' &&
+    muafiyetOnayDurumu !== 'beklemede' &&
+    muafiyetOnayDurumu !== 'onay_bekliyor';
+
+  const yasalUygunMu = efektifHijyenOnayli && efektifMuafiyetOnayli;
   const hijyenDurum = belgeDurumOzetiGetir(
-    hijyenOnayli,
+    efektifHijyenOnayli,
     hijyenNo,
     hijyenBeyan,
     'e-Devlet Belge Barkod No',
-    hijyenGorselUrl
+    hijyenGorselUrl,
+    hijyenOnayDurumu,
+    hijyenRedSebebi
   );
   const muafiyetDurum = belgeDurumOzetiGetir(
-    muafiyetOnayli,
+    efektifMuafiyetOnayli,
     muafiyetNo,
     muafiyetBeyan,
     'Muafiyet Belge / Sicil No',
-    muafiyetGorselUrl
+    muafiyetGorselUrl,
+    muafiyetOnayDurumu,
+    muafiyetRedSebebi
   );
 
   return (
@@ -323,7 +468,9 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => setHijyenBeyan('evet')}
+                    onClick={() => {
+                      setHijyenBeyan('evet');
+                    }}
                     className={`py-1.5 px-2.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
                       hijyenBeyan === 'evet'
                         ? 'bg-emerald-900/60 border-emerald-500 text-emerald-200'
@@ -334,7 +481,11 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setHijyenBeyan('hayir_alacagim')}
+                    onClick={() => {
+                      setHijyenBeyan('hayir_alacagim');
+                      setHijyenOnayli(false);
+                      setHijyenOnayDurumu('yuklenmedi');
+                    }}
                     className={`py-1.5 px-2.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
                       hijyenBeyan === 'hayir_alacagim'
                         ? 'bg-amber-900/50 border-amber-500 text-amber-200'
@@ -443,7 +594,9 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => setMuafiyetBeyan('evet')}
+                    onClick={() => {
+                      setMuafiyetBeyan('evet');
+                    }}
                     className={`py-1.5 px-2.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
                       muafiyetBeyan === 'evet'
                         ? 'bg-emerald-900/60 border-emerald-500 text-emerald-200'
@@ -454,7 +607,11 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setMuafiyetBeyan('hayir_alacagim')}
+                    onClick={() => {
+                      setMuafiyetBeyan('hayir_alacagim');
+                      setMuafiyetOnayli(false);
+                      setMuafiyetOnayDurumu('yuklenmedi');
+                    }}
                     className={`py-1.5 px-2.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
                       muafiyetBeyan === 'hayir_alacagim'
                         ? 'bg-amber-900/50 border-amber-500 text-amber-200'

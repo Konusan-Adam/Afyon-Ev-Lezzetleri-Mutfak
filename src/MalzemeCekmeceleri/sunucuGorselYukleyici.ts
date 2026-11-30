@@ -61,7 +61,7 @@ export async function sunucuyaGorselYukle(
       const resim = new Image();
 
       resim.onload = () => {
-        const maxBoyut = klasor === 'afisler' ? 1200 : 800;
+        const maxBoyut = klasor === 'afisler' || klasor === 'mutfaklar' ? 1200 : 800;
         let genislik = resim.width;
         let yukseklik = resim.height;
 

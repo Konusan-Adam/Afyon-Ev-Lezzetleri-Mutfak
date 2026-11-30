@@ -6,11 +6,17 @@
  * 2. 193 Sayılı Gelir Vergisi Kanunu Madde 9/10 ve 9/6 (Evde İmal Edilen Malların Satışında Esnaf Muafiyeti)
  */
 
-export type BelgeOnayDurumu = 'onay_bekliyor' | 'onaylandi' | 'reddedildi' | 'yuklenmedi';
+export type BelgeOnayDurumu =
+  | 'beklemede'
+  | 'onay_bekliyor'
+  | 'onaylandi'
+  | 'reddedildi'
+  | 'yuklenmedi';
 
 export interface AsciYasalBelgeleri {
   // 1. Hijyen Belgesi
   hijyenBelgesiVarMi: boolean;
+  hijyenBeyan?: 'evet' | 'alacagim' | 'hayir_alacagim' | string;
   hijyenBarkodNo?: string;
   hijyenBelgeGorseliUrl?: string;
   hijyenVerilisTarihi?: string;
@@ -20,6 +26,7 @@ export interface AsciYasalBelgeleri {
 
   // 2. Esnaf Vergi Muafiyet Belgesi
   esnafMuafiyetVarMi: boolean;
+  muafiyetBeyan?: 'evet' | 'alacagim' | 'hayir_alacagim' | string;
   vergiMuafiyetNo?: string;
   vergiDairesi?: string; // Örn: Afyonkarahisar Kocatepe Vergi Dairesi
   muafiyetBelgeGorseliUrl?: string;
@@ -60,15 +67,51 @@ export function belgeBeyaniniCozumle(
   belgeNo?: string,
   belgelerVarMi?: boolean,
   kullaniciBeyani?: string,
-  gorselUrl?: string
+  gorselUrl?: string,
+  belgeKayitBeyani?: string
 ): BelgeBeyanDurumu {
-  if ((belgeNo && belgeNo.trim() !== '') || (gorselUrl && gorselUrl.trim() !== '')) return 'evet';
-  if (kullaniciBeyani === 'evet' || kullaniciBeyani === 'hayir_alacagim') {
-    return kullaniciBeyani;
+  if (
+    belgelerVarMi === false ||
+    belgeKayitBeyani === 'alacagim' ||
+    belgeKayitBeyani === 'hayir_alacagim'
+  ) {
+    return 'hayir_alacagim';
+  }
+  if ((belgeNo && belgeNo.trim() !== '') || (gorselUrl && gorselUrl.trim() !== '')) {
+    return 'evet';
+  }
+  if (belgeKayitBeyani === 'evet') return 'evet';
+  if (kullaniciBeyani === 'evet' || kullaniciBeyani === 'hayir_alacagim' || kullaniciBeyani === 'alacagim') {
+    return kullaniciBeyani === 'alacagim' ? 'hayir_alacagim' : kullaniciBeyani;
   }
   if (belgelerVarMi === true) return 'evet';
-  if (belgelerVarMi === false) return 'hayir_alacagim';
   return '';
+}
+
+export function belgeGercektenOnayliMi(params: {
+  kokOnayFlag?: boolean;
+  onayDurumu?: string;
+  belgeVarMi?: boolean;
+  belgeBeyan?: string;
+  seciliBeyan?: BelgeBeyanDurumu;
+}): boolean {
+  const { kokOnayFlag, onayDurumu, belgeVarMi, belgeBeyan, seciliBeyan } = params;
+
+  if (
+    seciliBeyan === 'hayir_alacagim' ||
+    belgeVarMi === false ||
+    belgeBeyan === 'alacagim' ||
+    belgeBeyan === 'hayir_alacagim' ||
+    onayDurumu === 'yuklenmedi' ||
+    onayDurumu === 'reddedildi' ||
+    onayDurumu === 'beklemede' ||
+    onayDurumu === 'onay_bekliyor'
+  ) {
+    return false;
+  }
+
+  if (onayDurumu === 'onaylandi') return true;
+  return Boolean(kokOnayFlag && belgeVarMi === true);
 }
 
 export function belgeDurumOzetiGetir(
@@ -76,18 +119,46 @@ export function belgeDurumOzetiGetir(
   belgeNo: string,
   beyan: BelgeBeyanDurumu,
   numaraAdi: string,
-  gorselUrl?: string
+  gorselUrl?: string,
+  onayDurumu?: string,
+  redSebebi?: string
 ): BelgeDurumOzeti {
-  if (onayliMi) {
+  if (beyan === 'hayir_alacagim') {
+    return {
+      rozetMetni: 'Belge Yok (Alacağım)',
+      rozetSinifi: 'bg-rose-950/80 text-rose-300 border-rose-700',
+      bilgiNotu: `Belge Yok (Alacağım) beyanında bulundunuz. Belgenizi aldıktan sonra ${numaraAdi} bilginizi veya fotoğrafını buraya ekleyip kaydediniz.`,
+    };
+  }
+  if (onayDurumu === 'reddedildi') {
+    return {
+      rozetMetni: '✕ Reddedildi',
+      rozetSinifi: 'bg-rose-950/80 text-rose-300 border-rose-700',
+      bilgiNotu: redSebebi
+        ? `Belgeniz Patron Masası tarafından reddedildi: ${redSebebi}`
+        : `Belgeniz Patron Masası tarafından reddedildi. Lütfen geçerli ${numaraAdi} veya belge görselini güncelleyiniz.`,
+    };
+  }
+  if (
+    onayliMi &&
+    onayDurumu !== 'yuklenmedi' &&
+    onayDurumu !== 'beklemede' &&
+    onayDurumu !== 'onay_bekliyor'
+  ) {
     return {
       rozetMetni: '✓ Patron Onaylı',
       rozetSinifi: 'bg-emerald-950/80 text-emerald-300 border-emerald-700',
       bilgiNotu: 'Belgeniz Patron Masası tarafından doğrulanıp onaylanmıştır.',
     };
   }
-  if (belgeNo.trim() !== '' || (gorselUrl && gorselUrl.trim() !== '')) {
+  if (
+    belgeNo.trim() !== '' ||
+    (gorselUrl && gorselUrl.trim() !== '') ||
+    onayDurumu === 'beklemede' ||
+    onayDurumu === 'onay_bekliyor'
+  ) {
     return {
-      rozetMetni: '⏳ İncelemede',
+      rozetMetni: '⏳ Patron Onayı Bekleniyor',
       rozetSinifi: 'bg-sky-950/80 text-sky-300 border-sky-700',
       bilgiNotu: 'Belge bilginiz veya fotoğrafınız kaydedildi. Patron Masası doğrulaması bekleniyor.',
     };
@@ -97,13 +168,6 @@ export function belgeDurumOzetiGetir(
       rozetMetni: 'Var Beyanı — No Girin',
       rozetSinifi: 'bg-amber-950/80 text-amber-300 border-amber-600',
       bilgiNotu: `Kayıtta "Evet, var" beyanında bulundunuz. Doğrulama için ${numaraAdi} bilginizi girip veya fotoğrafını yükleyip kaydediniz.`,
-    };
-  }
-  if (beyan === 'hayir_alacagim') {
-    return {
-      rozetMetni: 'Alacağım Beyanı',
-      rozetSinifi: 'bg-rose-950/80 text-rose-300 border-rose-700',
-      bilgiNotu: `Kayıtta "Hayır, yok (Alacağım)" seçtiniz. Belgenizi aldıktan sonra ${numaraAdi} bilginizi veya fotoğrafını buraya ekleyip kaydediniz.`,
     };
   }
   return {

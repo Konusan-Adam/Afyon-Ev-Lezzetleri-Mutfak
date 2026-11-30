@@ -11,9 +11,11 @@ import {
   Music,
   Mic,
   FileCheck2,
+  Camera,
 } from 'lucide-react';
 import { sesliGeriBildirimTestEt } from '@/src/MalzemeCekmeceleri/Mutfak/MutfakSesliAsistanServisi';
 import { MutfakTeslimatAyarKarti } from './MutfakTeslimatAyarKarti';
+import { MutfakKapakFotografiSekmesi } from './MutfakKapakFotografiSekmesi';
 import { MutfakAfisSekmesi } from './MutfakAfisSekmesi';
 import { MutfakBelgelerSekmesi } from './MutfakBelgelerSekmesi';
 import { MutfakYorumlarSekmesi } from './MutfakYorumlarSekmesi';
@@ -22,7 +24,7 @@ import { MutfakZilSeciciPenceresi } from './MutfakZilSeciciPenceresi';
 import { MutfakZilButonu } from '../Bilesenler/Mutfak/MutfakZilButonu';
 import { SesliAsistanButonu } from '../Bilesenler/Mutfak/SesliAsistanButonu';
 
-export type DukkanBolumu = 'ayarlar' | 'yorumlar' | 'afis' | 'belgeler' | 'sozlesmeler';
+export type DukkanBolumu = 'ayarlar' | 'kapak' | 'afis' | 'yorumlar' | 'belgeler' | 'sozlesmeler';
 
 interface MutfakDukkanimSekmesiProps {
   mutfakId: string;
@@ -129,7 +131,43 @@ export const MutfakDukkanimSekmesi: React.FC<MutfakDukkanimSekmesiProps> = ({
         )}
       </div>
 
-      {/* 2. Mutfak Afişim */}
+      {/* 2. Dükkan Kapak Fotoğrafım (Ayarlanabilir) */}
+      <div className="rounded-2xl bg-[#180A1F] border border-purple-900/60 overflow-hidden">
+        <button
+          type="button"
+          onClick={() => bolumDegistir('kapak')}
+          className="w-full px-4 py-4 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-purple-950/30 transition-colors"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-purple-500/15 border border-purple-400/30 text-purple-300 flex items-center justify-center shrink-0">
+              <Camera className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-white">Dükkan Kapak Fotoğrafım (Ayarlanabilir)</h3>
+              <p className="text-[11px] text-gray-400 truncate">
+                Müşterilerin vitrin kartında göreceği kapak fotoğrafını, odağını ve yakınlığını ayarlayın
+              </p>
+            </div>
+          </div>
+          {acikBolum === 'kapak' ? (
+            <ChevronUp className="w-5 h-5 text-purple-300 shrink-0" />
+          ) : (
+            <ChevronDown className="w-5 h-5 text-purple-300 shrink-0" />
+          )}
+        </button>
+        {acikBolum === 'kapak' && (
+          <div className="px-4 pb-4 pt-3 border-t border-purple-900/40">
+            <MutfakKapakFotografiSekmesi
+              mutfakId={mutfakId}
+              mutfakAdi={mutfakAdi}
+              mutfakKaydi={mutfakKaydi}
+              mutfakAcik={mutfakAcik}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* 3. Mutfak Reklam Afişim (Kampanya Vitrini) */}
       <div className="rounded-2xl bg-[#180A1F] border border-purple-900/60 overflow-hidden">
         <button
           type="button"
@@ -141,9 +179,9 @@ export const MutfakDukkanimSekmesi: React.FC<MutfakDukkanimSekmesiProps> = ({
               <Sparkles className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-sm font-bold text-white">Mutfak Afişim (Kapak Görseli)</h3>
+              <h3 className="text-sm font-bold text-white">Mutfak Reklam Afişim (Kampanya Vitrini)</h3>
               <p className="text-[11px] text-gray-400 truncate">
-                Müşterilerin vitrinde göreceği kapak fotoğrafını düzenleyin
+                Ana sayfa reklam vitrinine Patron onaylı kampanya afişi gönderin
               </p>
             </div>
           </div>

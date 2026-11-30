@@ -72,9 +72,16 @@ function telefonRakamTemizle(tel?: string): string {
   return rakam;
 }
 
-function kayitBuMutfagaAitMi(kayitMutfakId: string | undefined, mutfakId: string): boolean {
-  if (!kayitMutfakId || !mutfakId) return false;
-  return kayitMutfakId === mutfakId;
+function kayitBuMutfagaAitMi(
+  kayitMutfakId: string | undefined,
+  mutfakIdVeyaListe: string | string[]
+): boolean {
+  if (!kayitMutfakId) return false;
+  if (Array.isArray(mutfakIdVeyaListe)) {
+    return mutfakIdVeyaListe.some((id) => Boolean(id) && kayitMutfakId === id);
+  }
+  if (!mutfakIdVeyaListe) return false;
+  return kayitMutfakId === mutfakIdVeyaListe;
 }
 
 function mutfakDokumaniKullaniciyaAitMi(
@@ -123,6 +130,17 @@ export const MutfakPaneli: React.FC = () => {
 
   const kullaniciHamMutfakId = aktifKullanici?.kimlik || aktifKullanici?.id || '';
   const mutfakId = mutfakKaydi?.id || mutfakKaydi?.kimlik || kullaniciHamMutfakId;
+  const gecerliMutfakKimlikleri = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          [mutfakId, mutfakKaydi?.id, mutfakKaydi?.kimlik, kullaniciHamMutfakId].filter(
+            Boolean
+          ) as string[]
+        )
+      ),
+    [mutfakId, mutfakKaydi?.id, mutfakKaydi?.kimlik, kullaniciHamMutfakId]
+  );
 
   const mutfakAdi =
     mutfakKaydi?.mutfak_adi ||
@@ -212,29 +230,36 @@ export const MutfakPaneli: React.FC = () => {
     if (!canliOperasyonYetkiliMi || !canliFirebaseAktifMi() || !mutfakId) return;
 
     const abonelikDurdur = koleksiyonuCanliDinle<Yemek>('yemekler', (tum) => {
-      const buMutfak = tum.filter((y) => kayitBuMutfagaAitMi(y.mutfak_id, mutfakId));
+      const buMutfak = tum.filter((y) =>
+        kayitBuMutfagaAitMi(y.mutfak_id || (y as any).mutfakId, gecerliMutfakKimlikleri)
+      );
       setCanliYemekler(buMutfak);
     });
 
     return () => abonelikDurdur();
-  }, [mutfakId, guncellemeSayaci, canliOperasyonYetkiliMi]);
+  }, [mutfakId, gecerliMutfakKimlikleri, guncellemeSayaci, canliOperasyonYetkiliMi]);
 
   // Tamamlanan siparişleri canlı dinle
   useEffect(() => {
     if (!canliOperasyonYetkiliMi || !canliFirebaseAktifMi() || !mutfakId) return;
 
     const abonelikDurdur = koleksiyonuCanliDinle<any>('tamamlanan_siparisler', (tum) => {
-      const buMutfak = tum.filter((s) => kayitBuMutfagaAitMi(s.mutfak_id, mutfakId));
+      const buMutfak = tum.filter((s) =>
+        kayitBuMutfagaAitMi(s.mutfak_id || s.mutfakId, gecerliMutfakKimlikleri)
+      );
       setTamamlananKoleksiyonSiparisleri(buMutfak);
     });
 
     return () => abonelikDurdur();
-  }, [mutfakId, canliOperasyonYetkiliMi]);
+  }, [mutfakId, gecerliMutfakKimlikleri, canliOperasyonYetkiliMi]);
 
   // Bu mutfağa ait siparişler (çapraz mutfak sızıntısı engellendi)
   const buMutfaginCanliSiparisleri = useMemo(
-    () => canliSiparisler.filter((s) => kayitBuMutfagaAitMi(s.mutfak_id, mutfakId)),
-    [canliSiparisler, mutfakId]
+    () =>
+      canliSiparisler.filter((s) =>
+        kayitBuMutfagaAitMi(s.mutfak_id || (s as any).mutfakId, gecerliMutfakKimlikleri)
+      ),
+    [canliSiparisler, gecerliMutfakKimlikleri]
   );
 
   // Aktif Ocak & Fırın siparişleri (teslim edilmiş ve iptal edilmiş olanlar hariç)
@@ -265,7 +290,7 @@ export const MutfakPaneli: React.FC = () => {
   }, [tamamlananKoleksiyonSiparisleri, buMutfaginCanliSiparisleri]);
 
   // Gerçek toplam ciro & komisyon (iptal edilenler hariç, teslim edilenler DAHİL)
-  const { toplamGecerliCiro, toplamKayitliKomisyon } = useMemo(() => {
+  const { toplamGecerliCiro, toplamKayitliKomisyon, gecerliSiparisListesi } = useMemo(() => {
     const harita = new Map<string, any>();
 
     [...buMutfaginCanliSiparisleri, ...tamamlananKoleksiyonSiparisleri].forEach((s) => {
@@ -284,6 +309,7 @@ export const MutfakPaneli: React.FC = () => {
     return {
       toplamGecerliCiro: Math.round(ciro * 100) / 100,
       toplamKayitliKomisyon: Math.round(komisyon * 100) / 100,
+      gecerliSiparisListesi: Array.from(harita.values()),
     };
   }, [buMutfaginCanliSiparisleri, tamamlananKoleksiyonSiparisleri]);
 
@@ -433,6 +459,8 @@ export const MutfakPaneli: React.FC = () => {
     mutfakKaydi?.adres ||
     `${aktifKullanici?.ilce || 'Merkez'}, Afyonkarahisar`;
   const logoSrc = '/assets/aistudio/image_48081a60_bc73ebae.jpg';
+  const mutfakKapakSrc = gorselUrlGuvenliYap(mutfakKaydi?.gorsel_url) || logoSrc;
+  const mutfakKapakOdak = `${Number(mutfakKaydi?.kapak_konum_x ?? 50)}% ${Number(mutfakKaydi?.kapak_konum_y ?? 50)}%`;
 
   return (
     <div className="w-full min-h-screen bg-[#0C020E] text-gray-200 select-none pb-24 md:pb-16">
@@ -461,9 +489,10 @@ export const MutfakPaneli: React.FC = () => {
         <div className="anasayfa-genislik flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 sm:gap-3 flex-1 min-w-0">
             <img
-              src={logoSrc}
+              src={mutfakKapakSrc}
               alt="Mutfak Logosu"
               className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl object-cover bg-white/10 p-0.5 border border-amber-500/40 shadow-md shrink-0"
+              style={{ objectPosition: mutfakKapakOdak }}
               onError={(e) => {
                 (e.target as HTMLImageElement).src = '/assets/aistudio/image_48081a60_bc73ebae.jpg';
               }}
@@ -1118,6 +1147,8 @@ export const MutfakPaneli: React.FC = () => {
               <MutfakCuzdanSekmesi
                 mutfakId={mutfakId}
                 mutfakAdi={mutfakAdi}
+                mutfakKaydi={mutfakKaydi}
+                gecerliSiparisler={gecerliSiparisListesi}
                 toplamSatisTutari={toplamGecerliCiro}
                 kayitliKomisyonTutari={toplamKayitliKomisyon}
               />

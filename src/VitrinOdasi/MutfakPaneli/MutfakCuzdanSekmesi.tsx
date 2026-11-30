@@ -18,11 +18,17 @@ import {
 import { useCanliHakedisTalepleri } from '@/src/MalzemeCekmeceleri/useCanliHakedisTalepleri';
 import { useKomisyonYonetimi } from '@/src/MalzemeCekmeceleri/useKomisyonYonetimi';
 import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
-import { koleksiyonGetir, belgeKaydet } from '@/src/veritabani/FirebaseKoleksiyonServisi';
+import {
+  koleksiyonGetir,
+  koleksiyonuCanliDinle,
+  belgeKaydet,
+} from '@/src/veritabani/FirebaseKoleksiyonServisi';
 
 interface MutfakCuzdanSekmesiProps {
   mutfakId: string;
   mutfakAdi: string;
+  mutfakKaydi?: any;
+  gecerliSiparisler?: any[];
   toplamSatisTutari: number;
   kayitliKomisyonTutari?: number;
 }
@@ -39,11 +45,15 @@ function mutfakBelgesiEslesirMi(doc: any, mutfakId: string): boolean {
 export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
   mutfakId,
   mutfakAdi,
+  mutfakKaydi,
+  gecerliSiparisler,
   toplamSatisTutari,
   kayitliKomisyonTutari,
 }) => {
   const { talepler, yeniTalepOlustur } = useCanliHakedisTalepleri();
-  const { ayarlar, komisyonHesapla } = useKomisyonYonetimi();
+  const { finansKuraliGetir } = useKomisyonYonetimi();
+
+  const [canliMutfakKaydi, setCanliMutfakKaydi] = useState<any>(mutfakKaydi || null);
 
   // IBAN Bilgileri (Firestore'daki mutfak kaydından yüklenir ve kaydedilir)
   const [hesapSahibi, setHesapSahibi] = useState('');
@@ -60,43 +70,71 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
   const [hataMesaji, setHataMesaji] = useState('');
 
   useEffect(() => {
-    let aktif = true;
-    const yukle = async () => {
-      if (!canliFirebaseAktifMi() || !mutfakId) return;
-      try {
-        const mutfaklar = await koleksiyonGetir<any>('mutfaklar');
-        const mutfak = mutfaklar.find((m) => mutfakBelgesiEslesirMi(m, mutfakId));
-        if (aktif && mutfak) {
-          setHesapSahibi(mutfak.hesap_sahibi || mutfak.banka_bilgileri?.hesap_sahibi || '');
-          setBankaAdi(mutfak.banka_adi || mutfak.banka_bilgileri?.banka_adi || '');
-          setSubeIl(mutfak.sube_il || mutfak.banka_bilgileri?.sube_il || 'Afyonkarahisar Merkez');
-          setIban(mutfak.iban || mutfak.banka_bilgileri?.iban || '');
-        }
-      } catch (err) {
-        console.warn('Banka/IBAN bilgileri okunamadı:', err);
+    if (mutfakKaydi) {
+      setCanliMutfakKaydi(mutfakKaydi);
+    }
+  }, [mutfakKaydi]);
+
+  useEffect(() => {
+    if (!canliFirebaseAktifMi() || !mutfakId) return;
+
+    const abonelikDurdur = koleksiyonuCanliDinle<any>('mutfaklar', (mutfaklar) => {
+      const mutfak = mutfaklar.find((m) => mutfakBelgesiEslesirMi(m, mutfakId));
+      if (mutfak) {
+        setCanliMutfakKaydi(mutfak);
+        setHesapSahibi((onceki) => mutfak.hesap_sahibi || mutfak.banka_bilgileri?.hesap_sahibi || onceki);
+        setBankaAdi((onceki) => mutfak.banka_adi || mutfak.banka_bilgileri?.banka_adi || onceki);
+        setSubeIl((onceki) => mutfak.sube_il || mutfak.banka_bilgileri?.sube_il || onceki || 'Afyonkarahisar Merkez');
+        setIban((onceki) => mutfak.iban || mutfak.banka_bilgileri?.iban || onceki);
       }
-    };
-    yukle();
-    return () => { aktif = false; };
+    });
+
+    return () => abonelikDurdur();
   }, [mutfakId]);
 
-  // Gerçek brüt satış ve dinamik komisyon hesaplama (sahte 8500 fallback yok!)
-  const brutSatis = Math.max(0, Number(toplamSatisTutari) || 0);
-  const mutfakKomisyonAyari = ayarlar.find((a) => a.tip === 'mutfak' && a.hedefId === mutfakId && a.aktif_mi);
-  const genelKomisyonAyari = ayarlar.find((a) => a.tip === 'genel' && a.aktif_mi);
-  const aktifKomisyonAyari = mutfakKomisyonAyari || genelKomisyonAyari;
+  const etkinMutfakKaydi = canliMutfakKaydi || mutfakKaydi;
+  const ekMutfakKimlikleri = [
+    etkinMutfakKaydi?.id,
+    etkinMutfakKaydi?.kimlik,
+    etkinMutfakKaydi?.sahip_id,
+  ].filter(Boolean) as string[];
 
-  const dinamikHesap = komisyonHesapla(mutfakId, brutSatis);
-  const platformKomisyonu =
-    typeof kayitliKomisyonTutari === 'number' && kayitliKomisyonTutari > 0
-      ? Math.round(kayitliKomisyonTutari * 100) / 100
-      : Math.round((dinamikHesap.komisyonTutari + dinamikHesap.platformBedeli) * 100) / 100;
-  const gosterilenOran = aktifKomisyonAyari ? aktifKomisyonAyari.oran : 0;
+  // Süper Admin öncelik sırasıyla canlı komisyon + sabit bedel + giriş ücreti çözümlemesi
+  const finansKurali = finansKuraliGetir(mutfakId, etkinMutfakKaydi, ekMutfakKimlikleri);
+  const brutSatis = Math.max(0, Number(toplamSatisTutari) || 0);
+
+  const platformKomisyonu = (() => {
+    if (Array.isArray(gecerliSiparisler) && gecerliSiparisler.length > 0) {
+      const toplam = gecerliSiparisler.reduce((acc, s) => {
+        const siparisTutari = Math.max(0, Number(s?.toplam_tutar || s?.toplamTutar || s?.tutar || 0));
+        const kayitliYuzde = Number(s?.komisyon_tutari || 0);
+        const yuzdeBedel =
+          kayitliYuzde > 0 ? kayitliYuzde : (siparisTutari * finansKurali.komisyonOrani) / 100;
+        const kayitliSabit = Number(s?.platform_bedeli || 0);
+        const sabitBedel = kayitliSabit > 0 ? kayitliSabit : finansKurali.platformSabitUcret;
+        return acc + yuzdeBedel + sabitBedel;
+      }, 0);
+      return Math.round(toplam * 100) / 100;
+    }
+
+    if (brutSatis <= 0) return 0;
+    if (typeof kayitliKomisyonTutari === 'number' && kayitliKomisyonTutari > 0) {
+      return Math.round((kayitliKomisyonTutari + finansKurali.platformSabitUcret) * 100) / 100;
+    }
+    return (
+      Math.round(
+        (((brutSatis * finansKurali.komisyonOrani) / 100) + finansKurali.platformSabitUcret) * 100
+      ) / 100
+    );
+  })();
+
+  const gosterilenOran = finansKurali.komisyonOrani;
   const toplamHakEdilenNet = Math.max(0, Math.round((brutSatis - platformKomisyonu) * 100) / 100);
 
   // Mutfak talepleri
   const mutfakTalepleri = talepler.filter((t) =>
     t.mutfak_id === mutfakId ||
+    ekMutfakKimlikleri.includes(t.mutfak_id || '') ||
     (VARSAYILAN_MUTFAK_IDLER.includes(mutfakId) && VARSAYILAN_MUTFAK_IDLER.includes(t.mutfak_id || ''))
   );
   const odenenToplam = mutfakTalepleri
@@ -106,7 +144,36 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
     .filter((t) => t.durum === 'beklemede')
     .reduce((acc, t) => acc + (Number(t.tutar) || 0), 0);
 
-  const cekilebilirNetBakiye = Math.max(0, Math.round((toplamHakEdilenNet - odenenToplam - bekleyenToplam) * 100) / 100);
+  // Mutfak giriş ücreti kesintisi
+  const girisUcreti = finansKurali.girisUcreti;
+  const girisUcretiDurumu = finansKurali.girisUcretiDurumu;
+  const girisUcretiKesintisi =
+    girisUcreti > 0 && girisUcretiDurumu === 'hakedisten_kesilecek'
+      ? Math.round(girisUcreti * 100) / 100
+      : 0;
+
+  const cekilebilirNetBakiye = Math.max(
+    0,
+    Math.round(
+      (toplamHakEdilenNet - odenenToplam - bekleyenToplam - girisUcretiKesintisi) * 100
+    ) / 100
+  );
+
+  const girisDurumEtiketi =
+    girisUcretiDurumu === 'hakedisten_kesilecek'
+      ? 'Hakedişten Kesilecek'
+      : girisUcretiDurumu === 'odendi'
+      ? 'Ödendi'
+      : 'Muaf';
+
+  const kuralKaynakEtiketi =
+    finansKurali.kaynak === 'mutfak_ozel_ayar'
+      ? 'Özel Mutfak Oranı'
+      : finansKurali.kaynak === 'mutfak_belgesi'
+      ? 'Mutfak Kaydı Oranı'
+      : finansKurali.kaynak === 'genel_ayar'
+      ? 'Genel Platform Oranı'
+      : 'Varsayılan Oran';
 
   const bankaBilgileriniKaydet = async () => {
     setHataMesaji('');
@@ -219,9 +286,13 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
           <div className="text-2xl font-black text-amber-400 mt-2">
             {cekilebilirNetBakiye.toLocaleString('tr-TR')} ₺
           </div>
-          <p className="text-[10px] text-amber-200/70 mt-1 flex items-center gap-1">
-            <ShieldCheck className="w-3 h-3 text-emerald-400" />
-            <span>Hemen banka hesabına aktarılabilir</span>
+          <p className="text-[10px] text-amber-200/75 mt-1 flex items-center gap-1">
+            <ShieldCheck className="w-3 h-3 text-emerald-400 shrink-0" />
+            <span>
+              {girisUcretiKesintisi > 0
+                ? `Giriş ücreti (-${girisUcretiKesintisi.toLocaleString('tr-TR')} ₺) düşüldü`
+                : 'Hemen banka hesabına aktarılabilir'}
+            </span>
           </p>
         </div>
 
@@ -243,7 +314,7 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
         <div className="p-4 rounded-2xl bg-[#1D0A20] border border-[#3E1646]">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-gray-300">
-              Platform Hizmet Bedeli {gosterilenOran > 0 ? `(%${gosterilenOran})` : ''}
+              Platform Hizmet Bedeli (%{gosterilenOran})
             </span>
             <div className="w-8 h-8 rounded-xl bg-purple-900/40 text-purple-300 flex items-center justify-center">
               <Percent className="w-4 h-4" />
@@ -252,7 +323,12 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
           <div className="text-2xl font-black text-purple-300 mt-2">
             -{platformKomisyonu.toLocaleString('tr-TR')} ₺
           </div>
-          <p className="text-[10px] text-gray-400 mt-1">Sunucu, kurye & müşteri hizmetleri</p>
+          <p className="text-[10px] text-gray-400 mt-1">
+            {kuralKaynakEtiketi}
+            {finansKurali.platformSabitUcret > 0
+              ? ` • +${finansKurali.platformSabitUcret.toLocaleString('tr-TR')} ₺/sipariş`
+              : ''}
+          </p>
         </div>
 
         {/* Bugüne Kadar Ödenen */}
@@ -269,6 +345,48 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
           <p className="text-[10px] text-gray-400 mt-1">
             Bekleyen: <strong className="text-amber-300">{bekleyenToplam.toLocaleString('tr-TR')} ₺</strong>
           </p>
+        </div>
+      </div>
+
+      {/* Mutfak Giriş Ücreti & Hakediş Özeti Kartı */}
+      <div className="p-4 rounded-2xl bg-[#1D0A20] border border-[#3E1646] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <div className="w-9 h-9 rounded-xl bg-purple-900/50 border border-purple-700/50 text-amber-300 flex items-center justify-center shrink-0">
+            <ShieldCheck className="w-4 h-4" />
+          </div>
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs font-bold text-white">Mutfak Giriş Ücreti:</span>
+              <span className="text-sm font-black text-amber-300">
+                {girisUcreti.toLocaleString('tr-TR')} ₺
+              </span>
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                  girisUcretiDurumu === 'hakedisten_kesilecek'
+                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                    : girisUcretiDurumu === 'odendi'
+                    ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                    : 'bg-purple-500/20 text-purple-200 border-purple-500/40'
+                }`}
+              >
+                {girisDurumEtiketi}
+              </span>
+            </div>
+            <p className="text-[11px] text-gray-400">
+              {girisUcretiKesintisi > 0
+                ? `Hakedişten Kesilecek olarak tanımlandığı için çekilebilir bakiyenizden ${girisUcretiKesintisi.toLocaleString('tr-TR')} ₺ düşülmüştür.`
+                : girisUcretiDurumu === 'odendi'
+                ? 'Mutfak giriş ücretiniz ödenmiş görünmektedir; hakedişinizden kesinti yapılmaz.'
+                : 'Mutfağınız giriş ücretinden muaftır; hakedişinizden ek kesinti yapılmaz.'}
+            </p>
+          </div>
+        </div>
+
+        <div className="text-[11px] text-gray-300 bg-[#140616] border border-purple-900/50 rounded-xl px-3 py-2 shrink-0">
+          Net Hakediş: <strong className="text-white">{toplamHakEdilenNet.toLocaleString('tr-TR')} ₺</strong>
+          {girisUcretiKesintisi > 0 && (
+            <span className="text-amber-300"> − {girisUcretiKesintisi.toLocaleString('tr-TR')} ₺ giriş</span>
+          )}
         </div>
       </div>
 

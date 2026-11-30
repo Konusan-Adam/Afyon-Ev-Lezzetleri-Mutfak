@@ -286,7 +286,7 @@ export const MutfakAfisSekmesi: React.FC<MutfakAfisSekmesiProps> = ({
               )}
             </div>
             <p className="text-xs text-gray-400 mt-0.5">
-              Mutfağınız için 1 adet özel kapak/kampanya afişi hazırlayın. Patron onayından sonra vitrinde yayınlanır.
+              Mutfağınız için 1 adet özel reklam/kampanya afişi hazırlayın. Patron onayından sonra ana vitrin reklam alanında yayınlanır.
             </p>
           </div>
         </div>
@@ -393,7 +393,7 @@ export const MutfakAfisSekmesi: React.FC<MutfakAfisSekmesiProps> = ({
           {/* Afiş Görseli Seçimi */}
           <div className="space-y-2.5 pt-1">
             <div className="flex items-center justify-between flex-wrap gap-2">
-              <label className="text-gray-300 font-semibold">Afiş Kapak Görseli (Önerilen: Yatay 16:9) *</label>
+              <label className="text-gray-300 font-semibold">Reklam Afişi Görseli (Önerilen: Yatay 16:9) *</label>
               <div className="flex items-center gap-1 bg-[#120414] p-1 rounded-xl border border-purple-900/60">
                 <button
                   type="button"

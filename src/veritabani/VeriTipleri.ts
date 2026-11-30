@@ -11,6 +11,9 @@ export interface MutfakTipi {
   puan: number;
   degerlendirme_sayisi?: number;
   gorsel_url?: string;
+  kapak_konum_x?: number;
+  kapak_konum_y?: number;
+  kapak_yakinlastirma?: number;
   hijyen_onayli_mi?: boolean;
   esnaf_muafiyet_onayli_mi?: boolean;
   onayli_mi?: boolean;
@@ -22,6 +25,14 @@ export interface MutfakTipi {
   tip?: string;
   calisma_modeli?: 'sube_tedarikcisi' | 'sadece_site_uygulama' | 'her_ikisi' | string;
   askida_mi?: boolean;
+  komisyon_orani?: number;
+  komisyonOrani?: number;
+  platform_sabit_ucret?: number;
+  platformSabitUcret?: number;
+  giris_ucreti?: number;
+  girisUcreti?: number;
+  girisUcretiDurumu?: 'hakedisten_kesilecek' | 'odendi' | 'muaf';
+  giris_ucreti_durumu?: 'hakedisten_kesilecek' | 'odendi' | 'muaf';
 }
 
 export interface YemekTipi {
@@ -188,6 +199,8 @@ export interface Kullanici {
   calisma_modeli?: 'sube_tedarikcisi' | 'sadece_site_uygulama' | 'her_ikisi' | string;
   hijyen_belgesi_durumu?: 'evet' | 'hayir_alacagim' | string;
   esnaf_muafiyet_durumu?: 'evet' | 'hayir_alacagim' | string;
+  hijyen_onayli_mi?: boolean;
+  esnaf_muafiyet_onayli_mi?: boolean;
   onayli_mi?: boolean;
   guvenlik_sorusu?: string;
   guvenlik_cevabi?: string;
@@ -256,6 +269,10 @@ export interface KomisyonAyarTipi {
   hedefId?: string; // Mutfak ID, Kategori ID veya Yemek ID
   oran: number; // Yüzde oranı (örneğin 15 için %15)
   platformSabitUcret?: number; // Ek hizmet bedeli
+  girisUcreti?: number;
+  giris_ucreti?: number;
+  girisUcretiDurumu?: 'hakedisten_kesilecek' | 'odendi' | 'muaf';
+  giris_ucreti_durumu?: 'hakedisten_kesilecek' | 'odendi' | 'muaf';
   aktif_mi: boolean;
   olusturma_tarihi?: string;
   guncellenme_tarihi?: string;
