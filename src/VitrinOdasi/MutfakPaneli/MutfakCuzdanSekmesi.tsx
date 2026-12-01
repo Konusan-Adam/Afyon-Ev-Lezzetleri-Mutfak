@@ -99,17 +99,29 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
     etkinMutfakKaydi?.sahip_id,
   ].filter(Boolean) as string[];
 
+  const siparisUrunTutariBul = (s: any): number => {
+    if (s?.urun_tutari !== undefined && s?.urun_tutari !== null) {
+      return Math.max(0, Number(s.urun_tutari) || 0);
+    }
+    const toplamTutar = Math.max(0, Number(s?.toplam_tutar || s?.toplamTutar || s?.tutar || 0));
+    const teslimatUcreti = Math.max(0, Number(s?.teslimat_ucreti ?? s?.teslimatUcreti ?? 0));
+    return Math.max(0, Math.round((toplamTutar - teslimatUcreti) * 100) / 100);
+  };
+
   // Süper Admin öncelik sırasıyla canlı komisyon + sabit bedel + giriş ücreti çözümlemesi
   const finansKurali = finansKuraliGetir(mutfakId, etkinMutfakKaydi, ekMutfakKimlikleri);
-  const brutSatis = Math.max(0, Number(toplamSatisTutari) || 0);
+  const brutSatis =
+    Array.isArray(gecerliSiparisler) && gecerliSiparisler.length > 0
+      ? Math.round(
+          gecerliSiparisler.reduce((acc, s) => acc + siparisUrunTutariBul(s), 0) * 100
+        ) / 100
+      : Math.max(0, Number(toplamSatisTutari) || 0);
 
   const platformKomisyonu = (() => {
     if (Array.isArray(gecerliSiparisler) && gecerliSiparisler.length > 0) {
       const toplam = gecerliSiparisler.reduce((acc, s) => {
-        const siparisTutari = Math.max(0, Number(s?.toplam_tutar || s?.toplamTutar || s?.tutar || 0));
-        const kayitliYuzde = Number(s?.komisyon_tutari || 0);
-        const yuzdeBedel =
-          kayitliYuzde > 0 ? kayitliYuzde : (siparisTutari * finansKurali.komisyonOrani) / 100;
+        const urunTutari = siparisUrunTutariBul(s);
+        const yuzdeBedel = (urunTutari * finansKurali.komisyonOrani) / 100;
         const kayitliSabit = Number(s?.platform_bedeli || 0);
         const sabitBedel = kayitliSabit > 0 ? kayitliSabit : finansKurali.platformSabitUcret;
         return acc + yuzdeBedel + sabitBedel;
@@ -118,9 +130,6 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
     }
 
     if (brutSatis <= 0) return 0;
-    if (typeof kayitliKomisyonTutari === 'number' && kayitliKomisyonTutari > 0) {
-      return Math.round((kayitliKomisyonTutari + finansKurali.platformSabitUcret) * 100) / 100;
-    }
     return (
       Math.round(
         (((brutSatis * finansKurali.komisyonOrani) / 100) + finansKurali.platformSabitUcret) * 100
@@ -307,7 +316,7 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
           <div className="text-2xl font-black text-white mt-2">
             {brutSatis.toLocaleString('tr-TR')} ₺
           </div>
-          <p className="text-[10px] text-gray-400 mt-1">İptal hariç geçerli siparişlerin toplamı</p>
+          <p className="text-[10px] text-gray-400 mt-1">Kurye teslimat ücreti hariç ürün satışları toplamı</p>
         </div>
 
         {/* Platform Komisyonu */}

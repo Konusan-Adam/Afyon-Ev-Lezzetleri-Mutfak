@@ -302,7 +302,13 @@ export const MutfakPaneli: React.FC = () => {
     let ciro = 0;
     let komisyon = 0;
     harita.forEach((s) => {
-      ciro += Number(s.toplam_tutar || s.toplamTutar || s.tutar || 0);
+      const toplamTutar = Math.max(0, Number(s.toplam_tutar || s.toplamTutar || s.tutar || 0));
+      const teslimatUcreti = Math.max(0, Number(s.teslimat_ucreti ?? s.teslimatUcreti ?? 0));
+      const urunTutari =
+        s.urun_tutari !== undefined && s.urun_tutari !== null
+          ? Math.max(0, Number(s.urun_tutari) || 0)
+          : Math.max(0, Math.round((toplamTutar - teslimatUcreti) * 100) / 100);
+      ciro += urunTutari;
       komisyon += Number(s.komisyon_tutari || 0) + Number(s.platform_bedeli || 0);
     });
 

@@ -30,11 +30,21 @@ export async function veritabaninaSiparisOlustur(
 ): Promise<TestSiparis | null> {
   const kuponIndirimi = Number(girdi.kuponIndirimTutari) || 0;
   
-  // Komisyon Hesaplama
-  let komisyonDetaylari = { komisyonTutari: 0, platformBedeli: 0, netHakedis: girdi.toplamTutar };
+  const teslimatUcreti = Number(girdi.teslimatUcreti) || 0;
+  const urunTutari = Math.max(0, (Number(girdi.toplamTutar) || 0) - teslimatUcreti);
+  
+  // Komisyon Hesaplama (Kurye teslimat ücreti hariç ürün bedeli üzerinden)
+  let komisyonDetaylari = {
+    oran: 10,
+    komisyonTutari: 0,
+    platformBedeli: 0,
+    netHakedis: urunTutari,
+  };
   if (canliFirebaseAktifMi()) {
     const komisyonAyarlari = await koleksiyonGetir<KomisyonAyarTipi>('komisyon_ayarlari');
-    komisyonDetaylari = komisyonHesapla(girdi.toplamTutar, komisyonAyarlari, girdi.mutfakId);
+    komisyonDetaylari = komisyonHesapla(urunTutari, komisyonAyarlari, girdi.mutfakId);
+  } else {
+    komisyonDetaylari = komisyonHesapla(urunTutari, [], girdi.mutfakId);
   }
 
   // 🛡️ Güvenlik Zırhı: Fiyat Manipülasyon Kontrolü (Kupon İndirimi Dahil)
@@ -69,8 +79,10 @@ export async function veritabaninaSiparisOlustur(
     tutar: dogrulama.hesaplananToplam,
     toplamTutar: dogrulama.hesaplananToplam,
     teslimat_ucreti: girdi.teslimatUcreti,
+    urun_tutari: urunTutari,
     kupon_kodu: girdi.kuponKodu || '',
     kupon_indirimi: kuponIndirimi,
+    komisyon_orani: komisyonDetaylari.oran,
     komisyon_tutari: komisyonDetaylari.komisyonTutari,
     platform_bedeli: komisyonDetaylari.platformBedeli,
     net_hakedis: komisyonDetaylari.netHakedis,

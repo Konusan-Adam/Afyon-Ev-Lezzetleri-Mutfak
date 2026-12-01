@@ -3,6 +3,8 @@ import { belgeKaydet, koleksiyonGetir, belgeSil, belgeGetir } from '@/src/verita
 import { yerelSiparisDurumGuncelle } from '@/src/MalzemeCekmeceleri/useMusteriSiparisleri';
 import { patronBildirimiEkle } from '@/src/MalzemeCekmeceleri/PatronBildirimServisi';
 import { hukukiDelilDamgalaVeKaydet } from '@/src/MalzemeCekmeceleri/HukukVeSozlesmeler/hukukiDelilServisi';
+import { komisyonHesapla } from '@/src/MalzemeCekmeceleri/komisyonServisi';
+import { KomisyonAyarTipi } from '@/src/veritabani/VeriTipleri';
 
 export async function mutfakSiparisDurumuGuncelle(
   siparisId: string,
@@ -93,17 +95,61 @@ export async function mutfakSiparisDurumuGuncelle(
         eslesenDocIdler.push(siparisId);
       }
 
-      // 4. Sipariş Tamamlandıysa Taşı
+      // 4. Sipariş Tamamlandıysa Taşı (Kurye ücreti hariç ürün bedeli üzerinden komisyon ve net hakediş hesaplanır)
       if (yeniDurum === 'teslim_edildi') {
+        const komisyonAyarlari = await koleksiyonGetir<KomisyonAyarTipi>('komisyon_ayarlari').catch(() => []);
         for (const hedefId of eslesenDocIdler) {
           const tamSiparis = await belgeGetir<any>('siparisler', hedefId);
           if (tamSiparis) {
-            await belgeKaydet('tamamlanan_siparisler', hedefId, {
+            const toplamTutar = Math.max(0, Number(tamSiparis.toplam_tutar || tamSiparis.toplamTutar || tamSiparis.tutar || 0));
+            const teslimatUcreti = Number(tamSiparis.teslimat_ucreti || 0);
+            const urunTutari = Math.max(0, Math.round((toplamTutar - teslimatUcreti) * 100) / 100);
+
+            // Komisyon ve hakediş kesinlikle urun_tutari üzerinden hesaplanır
+            const komisyonSonuc = komisyonHesapla(
+              urunTutari,
+              komisyonAyarlari || [],
+              tamSiparis.mutfak_id || ''
+            );
+
+            const tamamlananKayit = {
               ...tamSiparis,
               ...guncellenecekVeri,
+              toplam_tutar: toplamTutar,
+              teslimat_ucreti: teslimatUcreti,
+              urun_tutari: urunTutari,
+              komisyon_orani: komisyonSonuc.oran,
+              komisyon_tutari: komisyonSonuc.komisyonTutari,
+              platform_bedeli: komisyonSonuc.platformBedeli,
+              net_hakedis: komisyonSonuc.netHakedis,
               tamamlanma_tarihi: new Date().toISOString()
-            });
+            };
+
+            await belgeKaydet('tamamlanan_siparisler', hedefId, tamamlananKayit);
             await belgeSil('siparisler', hedefId);
+
+            // hakedis_hareketleri kaydını da kurye ücreti hariç net tutarlarla yaz
+            const hareketId = `hakedis_${hedefId}`;
+            await belgeKaydet('hakedis_hareketleri', hareketId, {
+              id: hareketId,
+              siparis_id: hedefId,
+              siparis_kodu: tamSiparis.siparis_kodu || tamSiparis.siparisKodu || siparisKodu || hedefId,
+              mutfak_id: tamSiparis.mutfak_id || '',
+              mutfak_adi: tamSiparis.mutfak_adi || '',
+              islem_turu: 'siparis_hakedis',
+              toplam_tutar: toplamTutar,
+              teslimat_ucreti: teslimatUcreti,
+              urun_tutari: urunTutari,
+              brut_tutar: urunTutari,
+              komisyon_orani: komisyonSonuc.oran,
+              komisyon_tutari: komisyonSonuc.komisyonTutari,
+              platform_bedeli: komisyonSonuc.platformBedeli,
+              net_hakedis: komisyonSonuc.netHakedis,
+              tutar: komisyonSonuc.netHakedis,
+              durum: 'tamamlandi',
+              olusturma_tarihi: new Date().toISOString(),
+              guncellenme_zamani: new Date().toISOString()
+            });
           }
         }
       }
