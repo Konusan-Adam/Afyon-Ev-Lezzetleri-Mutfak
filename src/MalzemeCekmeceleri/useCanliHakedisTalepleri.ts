@@ -70,7 +70,11 @@ export function useCanliHakedisTalepleri() {
   const yeniTalepOlustur = async (yeni: HakedisCekimTalebi): Promise<boolean> => {
     setTalepler(onceki => [yeni, ...onceki]);
     try {
-      await belgeKaydet('hakedis_talepleri', yeni.id, yeni);
+      const kayitBasarili = await belgeKaydet('hakedis_talepleri', yeni.id, yeni);
+      if (!kayitBasarili) {
+        setTalepler(onceki => onceki.filter(t => t.id !== yeni.id));
+        return false;
+      }
       await hukukiDelilDamgalaVeKaydet({
         islemTuru: 'hakedis',
         sozlesmeTuru: 'mutfak_hakedis_talebi',
@@ -97,6 +101,7 @@ export function useCanliHakedisTalepleri() {
       return true;
     } catch (err) {
       console.warn('Yeni hakediş talebi kaydetme hatası:', err);
+      setTalepler(onceki => onceki.filter(t => t.id !== yeni.id));
       return false;
     }
   };

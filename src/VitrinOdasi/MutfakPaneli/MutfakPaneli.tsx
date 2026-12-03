@@ -25,6 +25,7 @@ import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
 import { koleksiyonuCanliDinle, belgeKaydet, koleksiyonGetir } from '@/src/veritabani/FirebaseKoleksiyonServisi';
 import { useMusteriSiparisleri } from '@/src/MalzemeCekmeceleri/useMusteriSiparisleri';
 import { gorselUrlGuvenliYap } from '@/src/MalzemeCekmeceleri/sunucuGorselYukleyici';
+import { gecerliMutfakKapakUrl } from '@/src/MalzemeCekmeceleri/Mutfak/useMutfakKapakFotografi';
 import {
   useMutfakCokluMenuleri,
   cokluMenuStokDegistir,
@@ -61,6 +62,12 @@ import {
   siparisStokIadeUygula,
 } from '@/src/MalzemeCekmeceleri/Mutfak/gunlukStokIslemleri';
 import { MutfakDurumUyariKarti } from './MutfakDurumUyariKarti';
+import { MutfakBelgelerSekmesi } from './MutfakBelgelerSekmesi';
+import { MutfakEksikBelgeUyarisi } from './MutfakEksikBelgeUyarisi';
+import {
+  eksikBelgeDurumuAnalizEt,
+  eksikBelgeHatirlatmaZamaniKaydet,
+} from '@/src/MalzemeCekmeceleri/MutfakYonetimi/BelgelerVeIzinler';
 import { mutfakRoluMu } from '@/src/MalzemeCekmeceleri/Mutfak/mutfakKullaniciSorgusu';
 import { mutfakHesapDurumuKontrolEt } from '@/src/MalzemeCekmeceleri/kullaniciIslemleri';
 
@@ -121,10 +128,13 @@ export const MutfakPaneli: React.FC = () => {
   const [silinecekCokluMenuId, setSilinecekCokluMenuId] = useState<string | null>(null);
   const [stokPlanlayiciAcik, setStokPlanlayiciAcik] = useState(false);
   const [molaModalAcik, setMolaModalAcik] = useState(false);
+  const [kapakGorselHatali, setKapakGorselHatali] = useState(false);
   const [dukkanAcikBolumIstegi, setDukkanAcikBolumIstegi] = useState<{
     bolum: DukkanBolumu;
     tetik: number;
   } | null>(null);
+  const [belgeHatirlatmaTetik, setBelgeHatirlatmaTetik] = useState(0);
+  const kilitliBelgeAlaniRef = useRef<HTMLDivElement>(null);
   const islenenStokSiparisleriRef = useRef<Set<string>>(new Set());
   const iadeEdilenStokSiparisleriRef = useRef<Set<string>>(new Set());
 
@@ -160,6 +170,35 @@ export const MutfakPaneli: React.FC = () => {
   const operasyonKilitliMi = !hesapDurumu.izinli;
   const canliOperasyonYetkiliMi = oturumYetkiliMi && mutfakDurumYuklendiMi && hesapDurumu.izinli;
 
+  const eksikBelgeAnalizi = useMemo(
+    () => eksikBelgeDurumuAnalizEt(mutfakId, mutfakKaydi, aktifKullanici),
+    [mutfakId, mutfakKaydi, aktifKullanici, belgeHatirlatmaTetik]
+  );
+
+  const belgeEkraninaGit = () => {
+    if (operasyonKilitliMi) {
+      kilitliBelgeAlaniRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    setAktifSekme('dukkanim');
+    setDukkanAcikBolumIstegi({ bolum: 'belgeler', tetik: Date.now() });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const eksikBelgeOnGunlukErtele = () => {
+    const yeniIso = eksikBelgeHatirlatmaZamaniKaydet(mutfakId);
+    setBelgeHatirlatmaTetik((n) => n + 1);
+    if (canliFirebaseAktifMi() && mutfakKaydi && (mutfakKaydi.id || mutfakId)) {
+      const hedefId = mutfakKaydi.id || mutfakId;
+      belgeKaydet('mutfaklar', hedefId, {
+        belgeler: {
+          ...(mutfakKaydi.belgeler || {}),
+          sonHatirlatmaTarihi: yeniIso,
+        },
+      }).catch(() => {});
+    }
+  };
+
   const { siparisler: canliSiparisler, yenile: siparisleriYenile } = useMusteriSiparisleri(
     undefined,
     undefined,
@@ -176,9 +215,14 @@ export const MutfakPaneli: React.FC = () => {
       );
       setTumMutfaklar(gecerliMutfaklar);
 
-      const bulunan = gecerliMutfaklar.find((m) =>
-        mutfakDokumaniKullaniciyaAitMi(m, kullaniciHamMutfakId, aktifKullanici?.telefon)
-      );
+      const bulunan =
+        gecerliMutfaklar.find((m) =>
+          Boolean(kullaniciHamMutfakId) &&
+          (m.id === kullaniciHamMutfakId || m.kimlik === kullaniciHamMutfakId || m.sahip_id === kullaniciHamMutfakId)
+        ) ||
+        gecerliMutfaklar.find((m) =>
+          mutfakDokumaniKullaniciyaAitMi(m, kullaniciHamMutfakId, aktifKullanici?.telefon)
+        );
 
       if (bulunan) {
         setMutfakKaydi(bulunan);
@@ -223,6 +267,10 @@ export const MutfakPaneli: React.FC = () => {
     });
     androidZilTercihiniSenkronizeEt();
   }, [canliOperasyonYetkiliMi, mutfakId, mutfakAdi, mutfakAcik, mutfakKaydi?.id, mutfakKaydi?.kimlik, aktifKullanici?.rol]);
+
+  useEffect(() => {
+    setKapakGorselHatali(false);
+  }, [mutfakKaydi?.gorsel_url]);
 
   const [canliYemekler, setCanliYemekler] = useState<Yemek[]>([]);
 
@@ -465,7 +513,7 @@ export const MutfakPaneli: React.FC = () => {
     mutfakKaydi?.adres ||
     `${aktifKullanici?.ilce || 'Merkez'}, Afyonkarahisar`;
   const logoSrc = '/assets/aistudio/image_48081a60_bc73ebae.jpg';
-  const mutfakKapakSrc = gorselUrlGuvenliYap(mutfakKaydi?.gorsel_url) || logoSrc;
+  const mutfakKapakSrc = gorselUrlGuvenliYap(gecerliMutfakKapakUrl(mutfakKaydi?.gorsel_url));
   const mutfakKapakOdak = `${Number(mutfakKaydi?.kapak_konum_x ?? 50)}% ${Number(mutfakKaydi?.kapak_konum_y ?? 50)}%`;
 
   return (
@@ -494,15 +542,19 @@ export const MutfakPaneli: React.FC = () => {
       <header className="bg-[#180A1F] border-b border-[#3E1646] px-3.5 sm:px-4 py-3.5 sticky top-0 z-30 backdrop-blur-md">
         <div className="anasayfa-genislik flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 sm:gap-3 flex-1 min-w-0">
-            <img
-              src={mutfakKapakSrc}
-              alt="Mutfak Logosu"
-              className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl object-cover bg-white/10 p-0.5 border border-amber-500/40 shadow-md shrink-0"
-              style={{ objectPosition: mutfakKapakOdak }}
-              onError={(e) => {
-                (e.target as HTMLImageElement).src = '/assets/aistudio/image_48081a60_bc73ebae.jpg';
-              }}
-            />
+            {mutfakKapakSrc && !kapakGorselHatali ? (
+              <img
+                src={mutfakKapakSrc}
+                alt={mutfakAdi}
+                className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl object-cover bg-white/10 p-0.5 border border-amber-500/40 shadow-md shrink-0"
+                style={{ objectPosition: mutfakKapakOdak }}
+                onError={() => setKapakGorselHatali(true)}
+              />
+            ) : (
+              <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-purple-950/70 border border-amber-500/40 shadow-md shrink-0 flex items-center justify-center text-amber-300">
+                <Store className="w-5 h-5" />
+              </div>
+            )}
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <h1 className="text-white font-black text-sm sm:text-base truncate">
@@ -599,30 +651,55 @@ export const MutfakPaneli: React.FC = () => {
           onayBekliyorMu={onayBekliyorMu}
           askiGerekcesi={mutfakKaydi?.aski_gerekcesi || mutfakKaydi?.askiya_alma_nedeni}
           redGerekcesi={mutfakKaydi?.red_gerekcesi || mutfakKaydi?.red_nedeni}
+          onBelgelerimeGit={onayBekliyorMu || reddedildiMi ? belgeEkraninaGit : undefined}
         />
 
+        {/* Kapanmayan Eksik Belge Uyarısı + 10 Günde Bir Hatırlatma */}
+        {mutfakDurumYuklendiMi && eksikBelgeAnalizi.eksikVarMi && (
+          <MutfakEksikBelgeUyarisi
+            analiz={eksikBelgeAnalizi}
+            onGunlukModalAcik={eksikBelgeAnalizi.onGunlukUyariGerekliMi}
+            onBelgelerimeGit={belgeEkraninaGit}
+            onGunlukModalErtele={eksikBelgeOnGunlukErtele}
+          />
+        )}
+
         {operasyonKilitliMi ? (
-          <div className="bg-[#180A1F] border border-purple-800/60 rounded-2xl p-6 text-center space-y-4">
-            <ShieldCheck className="w-10 h-10 text-amber-400 mx-auto opacity-85" />
-            <div className="space-y-1.5 max-w-md mx-auto">
-              <h2 className="text-base font-extrabold text-white">
-                Operasyon Ekranları Kilitli
-              </h2>
-              <p className="text-xs text-purple-200/80 leading-relaxed">
-                Süper Admin onayınız tamamlanana ve hesabınız aktif duruma geçene kadar canlı siparişlere ve yönetim ekranlarına erişim kapalıdır.
-              </p>
+          <div className="space-y-6">
+            <div className="bg-[#180A1F] border border-purple-800/60 rounded-2xl p-6 text-center space-y-4">
+              <ShieldCheck className="w-10 h-10 text-amber-400 mx-auto opacity-85" />
+              <div className="space-y-1.5 max-w-md mx-auto">
+                <h2 className="text-base font-extrabold text-white">
+                  Operasyon Ekranları Kilitli
+                </h2>
+                <p className="text-xs text-purple-200/80 leading-relaxed">
+                  {onayBekliyorMu || reddedildiMi
+                    ? 'Süper Admin onayınız tamamlanana kadar sipariş ve menü ekranları kapalıdır. Bu süre içinde aşağıdan eksik veya güncel belgelerinizi yükleyebilirsiniz.'
+                    : 'Hesabınız aktif duruma geçene kadar canlı siparişlere ve yönetim ekranlarına erişim kapalıdır.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  androidOturumKapatBildir();
+                  cikisYap();
+                }}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-rose-950/80 hover:bg-rose-900 border border-rose-700/70 text-rose-200 text-xs font-bold cursor-pointer transition-colors"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>Güvenli Çıkış Yap</span>
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                androidOturumKapatBildir();
-                cikisYap();
-              }}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-rose-950/80 hover:bg-rose-900 border border-rose-700/70 text-rose-200 text-xs font-bold cursor-pointer transition-colors"
-            >
-              <LogOut className="w-4 h-4" />
-              <span>Güvenli Çıkış Yap</span>
-            </button>
+
+            {(onayBekliyorMu || reddedildiMi) && (
+              <div ref={kilitliBelgeAlaniRef}>
+                <MutfakBelgelerSekmesi
+                  mutfakId={mutfakId}
+                  mutfakAdi={mutfakAdi}
+                  mutfakKaydi={mutfakKaydi}
+                />
+              </div>
+            )}
           </div>
         ) : (
           <>

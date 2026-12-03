@@ -11,7 +11,7 @@ import {
   yeniDelilKimligiUret,
 } from './hukukiDelilServisi';
 
-const YEREL_SOZLESMELER_ANAHTARI = 'afyon_hukuki_sozlesmeler_v3';
+const YEREL_SOZLESMELER_ANAHTARI = 'afyon_hukuki_sozlesmeler_v4';
 const YEREL_LOGLAR_ANAHTARI = 'afyon_hukuki_onay_loglari_v2';
 const YEREL_CEREZ_ANAHTARI = 'afyon_cerez_tercihleri_v1';
 const SILINEN_SOZLESMELER_ANAHTARI = 'afyon_silinen_sozlesmeler_v1';
@@ -19,31 +19,31 @@ const SILINEN_SOZLESMELER_ANAHTARI = 'afyon_silinen_sozlesmeler_v1';
 export const VARSAYILAN_SOZLESMELER: Record<string, HukukiSozlesme> = {
   mutfak_kayit_sozlesmesi: {
     tur: 'mutfak_kayit_sozlesmesi',
-    baslik: 'Ev Mutfağı & Aşçı İş Ortaklığı ve Hijyen Taahhüt Sözleşmesi',
-    kisaBaslik: 'Mutfak Kayıt Sözleşmesi',
-    versiyon: '1.0.0',
-    guncellenmeTarihi: '2026-10-19',
+    baslik: 'Mutfak Üyelik Sözleşmesi',
+    kisaBaslik: 'Mutfak Üyelik Sözleşmesi',
+    versiyon: '1.1.0',
+    guncellenmeTarihi: '2026-12-03',
     zorunluMu: true,
     konum: 'asci_basvuru',
     silinebilirMi: false,
     icerik: `MADDE 1 - TARAFLAR VE AMAÇ
-İşbu Sözleşme, Afyon Ev Lezzetleri Platformu ile platforma mutfak/aşçı olarak kayıt yaptıran ve ev yapımı yöresel lezzetlerini sunan "Ev Aşçısı / Butik Mutfak" arasında akdedilmiştir.
+İşbu Sözleşme, Afyon Ev Lezzetleri Platformu ile platforma "Ev Mutfağı" veya "Ticari Mutfak / İşletme" olarak üye olan Mutfak İşletmesi ("Mutfak") arasında akdedilmiştir.
 
-MADDE 2 - HİJYEN VE GIDA GÜVENLİĞİ STANDARTLARI
-2.1. Aşçı, pişirdiği tüm yemeklerde hijyen kurallarına, taze ve kaliteli yerel malzemelerin kullanımına tam riayet edeceğini kabul ve taahhüt eder.
-2.2. Yemeklerin paketlenmesinde gıdaya uygun, sızdırmaz ve mühürlü ambalajlar kullanılacak; yemekler hijyen standartlarına uygun olarak kuryeye teslim edilecektir.
-2.3. Aşçı, ilgili yasal hijyen belgesi veya esnaf muafiyet belgesine sahip olduğunu, talep halinde platforma sunacağını beyan eder.
+MADDE 2 - HİJYEN, GIDA GÜVENLİĞİ VE YASAL BELGELER
+2.1. Mutfak, hazırladığı tüm ürünlerde gıda güvenliği, hijyen kuralları ve taze malzeme kullanımına tam riayet edeceğini kabul ve taahhüt eder.
+2.2. Siparişlerin paketlenmesinde gıdaya uygun, sızdırmaz ve temiz ambalajlar kullanılacak; ürünler teslimata hazır şekilde kuryeye teslim edilecektir.
+2.3. Mutfak, statüsüne uygun yasal belgeleri (Ev Mutfağı için MEB Hijyen Belgesi ve Esnaf Vergi Muafiyeti; Ticari Mutfak için Hijyen Belgesi, Vergi Levhası ve İşletme/Gıda Kayıt Belgesi) eksiksiz bulundurmayı, varsa sisteme yüklemeyi ve eksik belge olması halinde en kısa sürede tamamlamayı taahhüt eder.
 
 MADDE 3 - SİPARİŞ KABULÜ VE HAZIRLANMA SÜRELERİ
-3.1. Aşçı, panel üzerinden gelen siparişleri çalışma saatleri dahilinde belirtilen sürede taze olarak hazırlamakla yükümlüdür.
-3.2. Zamanında hazırlanmayan veya kalitesiz ürün tesliminden doğacak müşteri şikayetleri ve iadelerinden ilgili mutfak sorumludur.
+3.1. Mutfak, panel üzerinden kabul ettiği siparişleri belirtilen sürede eksiksiz ve sıcak şekilde hazırlamakla yükümlüdür.
+3.2. Gecikme veya ürün kusurlarından kaynaklanan müşteri şikayetleri ve iade süreçlerinden ilgili Mutfak sorumludur.
 
 MADDE 4 - KOMİSYON, HAKEDİŞ VE ÖDEMELER
-4.1. Platform hizmet bedeli ve komisyon oranları mutfak paneli üzerinden şeffaf olarak gösterilir.
-4.2. Başarıyla tamamlanan siparişlerin hakedişleri, mutfağın talep ettiği IBAN numarasına mutabakat takvimine göre eksiksiz aktarılır.
+4.1. Platform komisyon oranları ve hizmet koşulları Mutfak Paneli üzerinden şeffaf olarak gösterilir.
+4.2. Tamamlanan siparişlere ait net hakedişler, Mutfağın panelde tanımladığı IBAN hesabına çekim talebi doğrultusunda aktarılır.
 
 MADDE 5 - FESİH VE YETKİLİ MAHKEME
-Gıda güvenliğini tehlikeye atan, platform itibarını zedeleyen veya taahhütlerini yerine getirmeyen mutfakların üyeliği derhal askıya alınabilir. İhtilaflarda Afyonkarahisar Mahkemeleri ve İcra Daireleri yetkilidir.`,
+Gıda güvenliğini veya platform kurallarını ihlal eden mutfakların hesabı askıya alınabilir. İhtilaflarda Afyonkarahisar Mahkemeleri ve İcra Daireleri yetkilidir.`,
   },
   kurye_kayit_sozlesmesi: {
     tur: 'kurye_kayit_sozlesmesi',
@@ -138,15 +138,27 @@ MADDE 3 - CAYMA HAKKI İSTİSNASI
 function firestoreSozlesmeleriniHaritayaCevir(
   fbSozlesmeler: HukukiSozlesme[]
 ): Record<string, HukukiSozlesme> {
-  // Tek gerçek kaynak Firestore `sozlesmeler` koleksiyonudur; Süper Admin'den eklenen, güncellenen veya silinen kayıtlar aynen yansır.
+  // Tek gerçek kaynak Firestore `sozlesmeler` koleksiyonudur; eski varsayılan başlık varsa sadeleşmiş ortak başlığa çevrilir.
   const harita: Record<string, HukukiSozlesme> = {};
   fbSozlesmeler.forEach((s) => {
     const turKodu = (s.tur || s.id || '').trim();
     if (!turKodu) return;
+    const eskiVarsayilanBaslikMi =
+      turKodu === 'mutfak_kayit_sozlesmesi' &&
+      typeof s.baslik === 'string' &&
+      s.baslik.includes('Ev Mutfağı & Aşçı İş Ortaklığı');
     harita[turKodu] = {
       ...s,
       tur: turKodu,
-      kisaBaslik: s.kisaBaslik || s.baslik || turKodu,
+      baslik: eskiVarsayilanBaslikMi
+        ? VARSAYILAN_SOZLESMELER.mutfak_kayit_sozlesmesi.baslik
+        : s.baslik,
+      kisaBaslik: eskiVarsayilanBaslikMi
+        ? VARSAYILAN_SOZLESMELER.mutfak_kayit_sozlesmesi.kisaBaslik
+        : s.kisaBaslik || s.baslik || turKodu,
+      icerik: eskiVarsayilanBaslikMi
+        ? VARSAYILAN_SOZLESMELER.mutfak_kayit_sozlesmesi.icerik
+        : s.icerik,
       versiyon: s.versiyon || '1.0.0',
       zorunluMu: s.zorunluMu !== false,
     };
@@ -155,10 +167,16 @@ function firestoreSozlesmeleriniHaritayaCevir(
 }
 
 export function mutfakKayitSozlesmeleriniFiltrele(
-  harita: Record<string, HukukiSozlesme>
+  harita: Record<string, HukukiSozlesme>,
+  mutfakTuru?: 'ev_mutfagi' | 'ticari_restoran'
 ): HukukiSozlesme[] {
   const mutfakKonumlari = new Set(['asci_basvuru', 'mutfak', 'tumu', 'her_ikisi']);
-  const mutfakRolleri = new Set(['mutfak', 'ev_mutfagi', 'ticari_restoran', 'asci_basvuru', 'tumu']);
+  const genelMutfakRolleri = new Set(['mutfak', 'asci_basvuru', 'tumu']);
+  const seciliRoller = new Set(
+    mutfakTuru
+      ? [...genelMutfakRolleri, mutfakTuru]
+      : [...genelMutfakRolleri, 'ev_mutfagi', 'ticari_restoran']
+  );
 
   const uygunlar = Object.values(harita).filter((s) => {
     if (s.aktifMi === false) return false;
@@ -168,7 +186,7 @@ export function mutfakKayitSozlesmeleriniFiltrele(
     const paneller = Array.isArray(s.hedefPaneller) ? s.hedefPaneller : [];
     if (roller.length > 0 || paneller.length > 0) {
       return (
-        roller.some((r) => mutfakRolleri.has(String(r).toLowerCase())) ||
+        roller.some((r) => seciliRoller.has(String(r).toLowerCase())) ||
         paneller.some((p) => mutfakKonumlari.has(String(p).toLowerCase()))
       );
     }

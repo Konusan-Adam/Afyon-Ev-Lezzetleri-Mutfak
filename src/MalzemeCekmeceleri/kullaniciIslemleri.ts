@@ -46,7 +46,9 @@ export async function veritabaninaKullaniciKaydet(
     adres?: string;
     calisma_modeli?: string;
     hijyen_belgesi_durumu?: string;
+    hijyen_belge_gorsel_url?: string;
     esnaf_muafiyet_durumu?: string;
+    ikinci_belge_gorsel_url?: string;
     belgeler?: any;
     sozlesme_onayli?: boolean;
     kvkk_onayli?: boolean;
@@ -82,16 +84,26 @@ export async function veritabaninaKullaniciKaydet(
   const kimlikId = standartTelefon ? `mutfak_${duzgunTelefon}` : `usr_${Date.now()}`;
   const simdiIso = new Date().toISOString();
 
+  const ticariMi = yeniKullanici.rol === 'ticari_restoran';
+  const hijyenGorsel = (yeniKullanici.hijyen_belge_gorsel_url || '').trim();
+  const ikinciGorsel = (yeniKullanici.ikinci_belge_gorsel_url || '').trim();
   const hijyenVarMi = yeniKullanici.hijyen_belgesi_durumu === 'evet';
   const muafiyetVarMi = yeniKullanici.esnaf_muafiyet_durumu === 'evet';
 
   const basvuruBelgeleri = yeniKullanici.belgeler || {
+    belgeTipi: ticariMi ? 'ticari_isletme' : 'ev_mutfagi',
     hijyenBelgesiVarMi: hijyenVarMi,
     hijyenBeyan: hijyenVarMi ? 'evet' : 'alacagim',
-    hijyenOnayDurumu: hijyenVarMi ? 'beklemede' : 'yuklenmedi',
+    hijyenBelgeGorseliUrl: hijyenVarMi ? hijyenGorsel : '',
+    hijyenOnayDurumu: hijyenVarMi && hijyenGorsel ? 'beklemede' : 'yuklenmedi',
     esnafMuafiyetVarMi: muafiyetVarMi,
     muafiyetBeyan: muafiyetVarMi ? 'evet' : 'alacagim',
-    muafiyetOnayDurumu: muafiyetVarMi ? 'beklemede' : 'yuklenmedi',
+    muafiyetBelgeGorseliUrl: muafiyetVarMi ? ikinciGorsel : '',
+    ...(ticariMi ? { vergiLevhasiGorseliUrl: muafiyetVarMi ? ikinciGorsel : '' } : {}),
+    muafiyetOnayDurumu: muafiyetVarMi && ikinciGorsel ? 'beklemede' : 'yuklenmedi',
+    ...((!hijyenVarMi || !hijyenGorsel || !muafiyetVarMi || !ikinciGorsel)
+      ? { sonHatirlatmaTarihi: simdiIso }
+      : {}),
     sonGuncellemeTarihi: simdiIso,
   };
 
@@ -203,7 +215,10 @@ export async function veritabaninaKullaniciKaydet(
     }
 
     if (yeniKullanici.hijyen_belgesi_durumu || yeniKullanici.esnaf_muafiyet_durumu) {
-      const beyanMetni = `Mutfak Basvuru Beyani | Isletme: ${kullaniciKaydi.isletme_adi} | Calisma Modeli: ${kullaniciKaydi.calisma_modeli} | Hijyen Belgesi: ${kullaniciKaydi.hijyen_belgesi_durumu} | Esnaf Muafiyeti: ${kullaniciKaydi.esnaf_muafiyet_durumu}`;
+      const turEtiketi = yeniKullanici.rol === 'ticari_restoran' ? 'Ticari Mutfak' : 'Ev Mutfağı';
+      const ikinciBelgeEtiketi =
+        yeniKullanici.rol === 'ticari_restoran' ? 'Vergi Levhasi / Isletme Belgesi' : 'Esnaf Muafiyeti';
+      const beyanMetni = `Mutfak Basvuru Beyani | Tur: ${turEtiketi} | Isletme: ${kullaniciKaydi.isletme_adi} | Hijyen Belgesi: ${kullaniciKaydi.hijyen_belgesi_durumu} | ${ikinciBelgeEtiketi}: ${kullaniciKaydi.esnaf_muafiyet_durumu}`;
       damgaGorevleri.push(
         hukukiDelilDamgalaVeKaydet({
           sozlesmeTuru: 'hijyen_esnaf_muafiyet_onayi',
@@ -216,7 +231,7 @@ export async function veritabaninaKullaniciKaydet(
           islemTuru: 'kayit',
           onaylandiMi: true,
           ekDetay: {
-            calismaModeli: kullaniciKaydi.calisma_modeli,
+            mutfakTuru: yeniKullanici.rol,
             hijyenBelgesiDurumu: kullaniciKaydi.hijyen_belgesi_durumu,
             esnafMuafiyetDurumu: kullaniciKaydi.esnaf_muafiyet_durumu,
           },
@@ -235,16 +250,11 @@ export async function veritabaninaKullaniciKaydet(
   if (yeniKullanici.rol === 'musteri') {
     patronBildirimiEkle('yeni_musteri', 'Yeni Müşteri Kaydı', `${kullaniciKaydi.ad_soyad} (${kullaniciKaydi.telefon}) sisteme üye oldu.`);
   } else if (yeniKullanici.rol === 'ev_mutfagi' || yeniKullanici.rol === 'ticari_restoran') {
-    const modelEtiketi =
-      kullaniciKaydi.calisma_modeli === 'her_ikisi'
-        ? 'Her İkisi de (Şube + Site/Uygulama)'
-        : kullaniciKaydi.calisma_modeli === 'sube_tedarikcisi'
-        ? 'Şube Tedarikçisi'
-        : 'Sadece Site/Uygulama';
+    const turEtiketi = yeniKullanici.rol === 'ticari_restoran' ? 'Ticari Mutfak' : 'Ev Mutfağı';
     patronBildirimiEkle(
       'yeni_mutfak',
-      'Yeni Mutfak Başvurusu ⚠️',
-      `${kullaniciKaydi.isletme_adi || kullaniciKaydi.ad_soyad} (${modelEtiketi}) mutfak kaydı oluşturdu. Onay bekliyor.`,
+      `Yeni ${turEtiketi} Başvurusu ⚠️`,
+      `${kullaniciKaydi.isletme_adi || kullaniciKaydi.ad_soyad} (${turEtiketi}) mutfak kaydı oluşturdu. Onay bekliyor.`,
       kimlikId
     );
     if (!hijyenVarMi || !muafiyetVarMi) {
@@ -276,7 +286,12 @@ export async function veritabaninaKullaniciKaydet(
           kimlik: kimlikId,
           ad: mutfakIsmi,
           mutfak_adi: mutfakIsmi,
-          aciklama: 'Afyonkarahisar anne eliyle taze pişirilen sıcak ev lezzetleri.',
+          rol: yeniKullanici.rol,
+          mutfak_turu: yeniKullanici.rol,
+          aciklama:
+            yeniKullanici.rol === 'ticari_restoran'
+              ? 'Afyonkarahisar lezzetlerini taze ve özenle hazırlayan ticari mutfak / restoran.'
+              : 'Afyonkarahisar anne eliyle taze pişirilen sıcak ev lezzetleri.',
           adres: tamAdres,
           ilce: yeniKullanici.ilce || 'Merkez',
           mahalle: `${yeniKullanici.ilce || 'Merkez'}, Afyonkarahisar`,
@@ -287,7 +302,7 @@ export async function veritabaninaKullaniciKaydet(
           calisma_saatleri: '09:00 - 21:00',
           acik_mi: false,
           puan: 5.0,
-          gorsel_url: '/assets/aistudio/image_48081a60_bc73ebae.jpg',
+          gorsel_url: '',
           sahip_id: kimlikId,
           aktif: false,
           onayli_mi: false,
@@ -368,6 +383,10 @@ export function mutfakHesapDurumuKontrolEt(
   return { izinli: true };
 }
 
+export function mutfakGirisIzinliMi(durum: HesapDurumSonucu): boolean {
+  return durum.izinli || durum.sebep === 'onaysiz' || durum.sebep === 'reddedildi';
+}
+
 export async function veritabanindanKullaniciGirisYaptirDetayli(
   telefon: string,
   sifre: string
@@ -405,7 +424,7 @@ export async function veritabanindanKullaniciGirisYaptirDetayli(
           ? await belgeGetir<any>('mutfaklar', mutfakBelgeId).catch(() => null)
           : null;
         const durum = mutfakHesapDurumuKontrolEt(bulunan, mutfakDoc);
-        if (!durum.izinli) {
+        if (!mutfakGirisIzinliMi(durum)) {
           return { kullanici: null, hataMesaji: durum.hataMesaji };
         }
 
@@ -431,7 +450,7 @@ export async function veritabanindanKullaniciGirisYaptirDetayli(
   const yerelKullanici = testKullaniciDogrula(standartTelefon, girilenSifre) as Kullanici | null;
   if (yerelKullanici) {
     const durum = mutfakHesapDurumuKontrolEt(yerelKullanici);
-    if (!durum.izinli) {
+    if (!mutfakGirisIzinliMi(durum)) {
       return { kullanici: null, hataMesaji: durum.hataMesaji };
     }
   }

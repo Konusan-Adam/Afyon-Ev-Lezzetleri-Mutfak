@@ -3,6 +3,7 @@ import { Kullanici, KullaniciRolu } from '@/src/veritabani/VeriTipleri';
 import type { HukukiSozlesme } from '@/src/MalzemeCekmeceleri/HukukVeSozlesmeler/tipler';
 import {
   MutfakGirisSonucu,
+  mutfakGirisIzinliMi,
   mutfakHesapDurumuKontrolEt,
   veritabaninaKullaniciKaydet,
   veritabanindanKullaniciGirisYaptirDetayli,
@@ -39,7 +40,9 @@ interface KullaniciHafizaTipi {
     adres?: string;
     calisma_modeli?: string;
     hijyen_belgesi_durumu?: string;
+    hijyen_belge_gorsel_url?: string;
     esnaf_muafiyet_durumu?: string;
+    ikinci_belge_gorsel_url?: string;
     sifre?: string;
     guvenlik_sorusu?: string;
     guvenlik_cevabi?: string;
@@ -64,7 +67,7 @@ export const KullaniciSaglayici: React.FC<{ children: React.ReactNode }> = ({ ch
       if (!kayitliOturum) return null;
       const parsed = JSON.parse(kayitliOturum);
       const durum = mutfakHesapDurumuKontrolEt(parsed);
-      if (!parsed || !durum.izinli) {
+      if (!parsed || !mutfakGirisIzinliMi(durum)) {
         localStorage.removeItem('afyon_oturum_kullanici');
         return null;
       }
@@ -153,7 +156,9 @@ export const KullaniciSaglayici: React.FC<{ children: React.ReactNode }> = ({ ch
     adres?: string;
     calisma_modeli?: string;
     hijyen_belgesi_durumu?: string;
+    hijyen_belge_gorsel_url?: string;
     esnaf_muafiyet_durumu?: string;
+    ikinci_belge_gorsel_url?: string;
     sifre?: string;
     guvenlik_sorusu?: string;
     guvenlik_cevabi?: string;

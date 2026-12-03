@@ -7,6 +7,7 @@ import {
   Loader2,
   RotateCcw,
   Save,
+  Trash2,
   UploadCloud,
 } from 'lucide-react';
 import { sunucuyaGorselYukle } from '@/src/MalzemeCekmeceleri/sunucuGorselYukleyici';
@@ -20,7 +21,6 @@ import {
 } from '@/src/MalzemeCekmeceleri/Mutfak/AfisGorselBoyutAnalizi';
 import {
   useMutfakKapakFotografi,
-  VARSAYILAN_KAPAK_GORSELI,
 } from '@/src/MalzemeCekmeceleri/Mutfak/useMutfakKapakFotografi';
 import { KapakOnizlemeKarti } from './KapakOnizlemeKarti';
 import { KapakAyarKontrolCubugu } from './KapakAyarKontrolCubugu';
@@ -43,9 +43,7 @@ export const MutfakKapakFotografiSekmesi: React.FC<MutfakKapakFotografiSekmesiPr
     mutfakKaydi
   );
 
-  const [gorselUrl, setGorselUrl] = useState(
-    mevcutAyarlar.gorsel_url || VARSAYILAN_KAPAK_GORSELI
-  );
+  const [gorselUrl, setGorselUrl] = useState(mevcutAyarlar.gorsel_url);
   const [konumX, setKonumX] = useState(mevcutAyarlar.kapak_konum_x);
   const [konumY, setKonumY] = useState(mevcutAyarlar.kapak_konum_y);
   const [yakinlastirma, setYakinlastirma] = useState(mevcutAyarlar.kapak_yakinlastirma);
@@ -63,9 +61,11 @@ export const MutfakKapakFotografiSekmesi: React.FC<MutfakKapakFotografiSekmesiPr
   const [basariMesaji, setBasariMesaji] = useState<string | null>(null);
   const [hataMesaji, setHataMesaji] = useState<string | null>(null);
   const dosyaInputRef = useRef<HTMLInputElement>(null);
+  const kaydedilmemisSecimRef = useRef(false);
 
   useEffect(() => {
-    setGorselUrl(mevcutAyarlar.gorsel_url || VARSAYILAN_KAPAK_GORSELI);
+    if (kaydedilmemisSecimRef.current) return;
+    setGorselUrl(mevcutAyarlar.gorsel_url);
     setKonumX(mevcutAyarlar.kapak_konum_x);
     setKonumY(mevcutAyarlar.kapak_konum_y);
     setYakinlastirma(mevcutAyarlar.kapak_yakinlastirma);
@@ -96,6 +96,7 @@ export const MutfakKapakFotografiSekmesi: React.FC<MutfakKapakFotografiSekmesiPr
       }
       const sonuc = await sunucuyaGorselYukle(dosya, 'mutfaklar');
       if (sonuc.basarili && sonuc.url) {
+        kaydedilmemisSecimRef.current = true;
         setGorselUrl(sonuc.url);
         setKonumX(50);
         setKonumY(50);
@@ -120,6 +121,7 @@ export const MutfakKapakFotografiSekmesi: React.FC<MutfakKapakFotografiSekmesiPr
     }
     setHataMesaji(null);
     setBoyutAnalizi(null);
+    kaydedilmemisSecimRef.current = true;
     setGorselUrl(temiz);
     setKonumX(50);
     setKonumY(50);
@@ -144,6 +146,7 @@ export const MutfakKapakFotografiSekmesi: React.FC<MutfakKapakFotografiSekmesiPr
     });
 
     if (ok) {
+      kaydedilmemisSecimRef.current = false;
       setOrijinalKonum({ x: konumX, y: konumY, z: yakinlastirma });
       setAyarlamaModu(false);
       setBasariMesaji(mesajMetni);
@@ -153,21 +156,28 @@ export const MutfakKapakFotografiSekmesi: React.FC<MutfakKapakFotografiSekmesiPr
     }
   };
 
-  const varsayilanaDon = async () => {
-    setGorselUrl(VARSAYILAN_KAPAK_GORSELI);
+  const kapakKaldir = async () => {
+    setHataMesaji(null);
+    setBasariMesaji(null);
+    kaydedilmemisSecimRef.current = false;
+    setGorselUrl('');
     setKonumX(50);
     setKonumY(50);
     setYakinlastirma(1);
     setBoyutAnalizi(null);
     setAyarlamaModu(false);
-    await kapakKaydet({
-      gorsel_url: VARSAYILAN_KAPAK_GORSELI,
+    const ok = await kapakKaydet({
+      gorsel_url: '',
       kapak_konum_x: 50,
       kapak_konum_y: 50,
       kapak_yakinlastirma: 1,
     });
-    setBasariMesaji('Varsayılan mutfak kapak görseline dönüldü.');
-    setTimeout(() => setBasariMesaji(null), 3000);
+    if (ok) {
+      setBasariMesaji('Dükkan kapak fotoğrafı kaldırıldı.');
+      setTimeout(() => setBasariMesaji(null), 3000);
+    } else {
+      setHataMesaji('Kapak fotoğrafı kaldırılamadı. Lütfen tekrar deneyin.');
+    }
   };
 
   const mutfakKonumu =
@@ -283,15 +293,22 @@ export const MutfakKapakFotografiSekmesi: React.FC<MutfakKapakFotografiSekmesiPr
           <AfisBoyutBilgiKutusu analiz={boyutAnalizi} />
 
           <div className="pt-2 flex items-center justify-between gap-2 flex-wrap border-t border-purple-900/40">
-            <button
-              type="button"
-              disabled={kaydediliyor}
-              onClick={varsayilanaDon}
-              className="px-3 py-2 rounded-xl bg-purple-950/70 hover:bg-purple-900 text-purple-200 border border-purple-800/60 font-bold flex items-center gap-1.5 cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Varsayılana Dön</span>
-            </button>
+            {gorselUrl ? (
+              <button
+                type="button"
+                disabled={kaydediliyor}
+                onClick={kapakKaldir}
+                className="px-3 py-2 rounded-xl bg-rose-950/60 hover:bg-rose-900/70 text-rose-200 border border-rose-800/60 font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Fotoğrafı Kaldır</span>
+              </button>
+            ) : (
+              <span className="text-[11px] text-gray-400 flex items-center gap-1">
+                <RotateCcw className="w-3 h-3 text-purple-400" />
+                <span>Henüz görsel yüklenmedi</span>
+              </span>
+            )}
 
             <button
               type="button"

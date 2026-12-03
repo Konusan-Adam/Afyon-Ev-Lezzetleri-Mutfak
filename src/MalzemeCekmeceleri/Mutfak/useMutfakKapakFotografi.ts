@@ -9,7 +9,15 @@ export interface MutfakKapakAyarlari {
   kapak_yakinlastirma: number;
 }
 
-export const VARSAYILAN_KAPAK_GORSELI = '/assets/aistudio/image_48081a60_bc73ebae.jpg';
+const ESKI_UYGULAMA_LOGOSU = '/assets/aistudio/image_48081a60_bc73ebae.jpg';
+
+export function gecerliMutfakKapakUrl(url: unknown): string {
+  const temiz = String(url || '').trim();
+  if (!temiz || temiz === ESKI_UYGULAMA_LOGOSU || temiz.endsWith(ESKI_UYGULAMA_LOGOSU)) {
+    return '';
+  }
+  return temiz;
+}
 
 export function sinirlaYuzde(deger: unknown, varsayilan = 50): number {
   const sayi = Number(deger);
@@ -25,7 +33,7 @@ export function sinirlaYakinlastirma(deger: unknown, varsayilan = 1): number {
 
 export function mutfakKaydindanKapakOku(mutfakKaydi: any): MutfakKapakAyarlari {
   return {
-    gorsel_url: String(mutfakKaydi?.gorsel_url || '').trim(),
+    gorsel_url: gecerliMutfakKapakUrl(mutfakKaydi?.gorsel_url),
     kapak_konum_x: sinirlaYuzde(mutfakKaydi?.kapak_konum_x, 50),
     kapak_konum_y: sinirlaYuzde(mutfakKaydi?.kapak_konum_y, 50),
     kapak_yakinlastirma: sinirlaYakinlastirma(mutfakKaydi?.kapak_yakinlastirma, 1),
@@ -54,7 +62,7 @@ export function useMutfakKapakFotografi(mutfakId: string, mutfakKaydi: any) {
     setKaydediliyor(true);
 
     const guncelVeri: MutfakKapakAyarlari = {
-      gorsel_url: girdi.gorsel_url.trim() || VARSAYILAN_KAPAK_GORSELI,
+      gorsel_url: gecerliMutfakKapakUrl(girdi.gorsel_url),
       kapak_konum_x: sinirlaYuzde(girdi.kapak_konum_x, 50),
       kapak_konum_y: sinirlaYuzde(girdi.kapak_konum_y, 50),
       kapak_yakinlastirma: sinirlaYakinlastirma(girdi.kapak_yakinlastirma, 1),

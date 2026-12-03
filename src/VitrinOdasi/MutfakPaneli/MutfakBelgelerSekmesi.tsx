@@ -135,7 +135,7 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
         const mNo = b.vergiMuafiyetNo || b.muafiyetNo || '';
         const vDairesi = b.vergiDairesi || '';
         const mTarih = b.muafiyetVerilisTarihi || b.muafiyetTarih || '';
-        const mGorsel = b.muafiyetBelgeGorseliUrl || '';
+        const mGorsel = b.muafiyetBelgeGorseliUrl || b.vergiLevhasiGorseliUrl || '';
         const mBeyan = belgeBeyaniniCozumle(
           mNo,
           b.esnafMuafiyetVarMi,
@@ -247,7 +247,10 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
       const yeniHijyenOnayliMi = hijyenVarMi && yeniHijyenOnayDurumu === 'onaylandi';
       const yeniMuafiyetOnayliMi = muafiyetVarMi && yeniMuafiyetOnayDurumu === 'onaylandi';
 
+      const ticariKayitMi =
+        (mutfakKaydi?.rol || mutfakKaydi?.mutfak_turu || aktifKullanici?.rol) === 'ticari_restoran';
       const belgelerVerisi = {
+        belgeTipi: ticariKayitMi ? 'ticari_isletme' : 'ev_mutfagi',
         hijyenBelgesiVarMi: hijyenVarMi,
         hijyenBeyan: hijyenVarMi ? 'evet' : 'alacagim',
         hijyenBarkodNo: temizHijyenNo,
@@ -260,6 +263,7 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
         muafiyetBeyan: muafiyetVarMi ? 'evet' : 'alacagim',
         vergiMuafiyetNo: temizMuafiyetNo,
         muafiyetBelgeGorseliUrl: temizMuafiyetGorsel,
+        ...(ticariKayitMi ? { vergiLevhasiGorseliUrl: temizMuafiyetGorsel } : {}),
         vergiDairesi: temizVergiDairesi,
         muafiyetVerilisTarihi: temizMuafiyetTarih,
         muafiyetOnayDurumu: yeniMuafiyetOnayDurumu,
@@ -371,6 +375,8 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
     muafiyetOnayDurumu !== 'beklemede' &&
     muafiyetOnayDurumu !== 'onay_bekliyor';
 
+  const ticariMi =
+    (mutfakKaydi?.rol || mutfakKaydi?.mutfak_turu || aktifKullanici?.rol) === 'ticari_restoran';
   const yasalUygunMu = efektifHijyenOnayli && efektifMuafiyetOnayli;
   const hijyenDurum = belgeDurumOzetiGetir(
     efektifHijyenOnayli,
@@ -385,7 +391,7 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
     efektifMuafiyetOnayli,
     muafiyetNo,
     muafiyetBeyan,
-    'Muafiyet Belge / Sicil No',
+    ticariMi ? 'Vergi Kimlik / İşletme Kayıt No' : 'Muafiyet Belge / Sicil No',
     muafiyetGorselUrl,
     muafiyetOnayDurumu,
     muafiyetRedSebebi
@@ -566,13 +572,15 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
             </div>
           </div>
 
-          {/* 2. KART: GVK Esnaf Vergi Muafiyet Belgesi */}
+          {/* 2. KART: Ev Mutfağı için Esnaf Vergi Muafiyeti / Ticari Mutfak için Vergi Levhası & İşletme Belgesi */}
           <div className="p-5 rounded-2xl bg-[#180A1F] border border-[#3E1646] space-y-4 shadow-lg flex flex-col justify-between">
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2 border-b border-purple-950 pb-3 flex-wrap">
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="w-5 h-5 text-amber-400 shrink-0" />
-                  <h4 className="font-bold text-white text-xs sm:text-sm">GVK 9/10 Esnaf Vergi Muafiyeti</h4>
+                  <h4 className="font-bold text-white text-xs sm:text-sm">
+                    {ticariMi ? 'Vergi Levhası / İşletme Belgesi' : 'GVK 9/10 Esnaf Vergi Muafiyeti'}
+                  </h4>
                 </div>
                 <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${muafiyetDurum.rozetSinifi}`}>
                   {muafiyetDurum.rozetMetni}
@@ -618,16 +626,20 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
                         : 'bg-[#180A1F] border-purple-800/50 text-gray-400 hover:text-white'
                     }`}
                   >
-                    ⏳ Hayır, yok (Alacağım)
+                    {ticariMi ? '⏳ Eksik / Tamamlayacağım' : '⏳ Hayır, yok (Alacağım)'}
                   </button>
                 </div>
               </div>
 
               <div className="text-[11px] text-gray-300 bg-purple-950/30 p-2.5 rounded-xl border border-purple-900/40 leading-relaxed">
-                <p className="font-semibold text-[#DDAF53]">{RESMI_BELGE_REHBERI.esnafMuafiyeti.kanun}</p>
-                <p className="mt-1 text-gray-400">{RESMI_BELGE_REHBERI.esnafMuafiyeti.nasilAlinir}</p>
+                <p className="font-semibold text-[#DDAF53]">
+                  {ticariMi ? RESMI_BELGE_REHBERI.ticariIsletme.kanun : RESMI_BELGE_REHBERI.esnafMuafiyeti.kanun}
+                </p>
+                <p className="mt-1 text-gray-400">
+                  {ticariMi ? RESMI_BELGE_REHBERI.ticariIsletme.nasilAlinir : RESMI_BELGE_REHBERI.esnafMuafiyeti.nasilAlinir}
+                </p>
                 <a
-                  href={RESMI_BELGE_REHBERI.esnafMuafiyeti.eDevletLink}
+                  href={ticariMi ? RESMI_BELGE_REHBERI.ticariIsletme.eDevletLink : RESMI_BELGE_REHBERI.esnafMuafiyeti.eDevletLink}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="mt-2 text-amber-300 hover:text-white flex items-center gap-1 font-bold underline cursor-pointer"
@@ -639,7 +651,9 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
 
               <div className="space-y-2 pt-1">
                 <div>
-                  <label className="block text-[11px] font-semibold text-gray-300 mb-1">Muafiyet Belge / Sicil No</label>
+                  <label className="block text-[11px] font-semibold text-gray-300 mb-1">
+                    {ticariMi ? 'Vergi Kimlik No / İşletme Kayıt No' : 'Muafiyet Belge / Sicil No'}
+                  </label>
                   <input
                     type="text"
                     value={muafiyetNo}
@@ -648,13 +662,15 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
                       setMuafiyetNo(val);
                       if (val.trim()) setMuafiyetBeyan('evet');
                     }}
-                    placeholder="Örn: GVK-03-2026-..."
+                    placeholder={ticariMi ? 'Örn: 1234567890 / TR-03-...' : 'Örn: GVK-03-2026-...'}
                     className="w-full bg-[#240C28] border border-purple-800/50 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-amber-400"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-gray-300 mb-1">Bağlı Olunan Vergi Dairesi</label>
+                  <label className="block text-[11px] font-semibold text-gray-300 mb-1">
+                    {ticariMi ? 'Bağlı Olunan Vergi Dairesi / Belediye' : 'Bağlı Olunan Vergi Dairesi'}
+                  </label>
                   <input
                     type="text"
                     value={vergiDairesi}
@@ -675,7 +691,7 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
                 </div>
 
                 <BelgeGorselYuklemeKutusu
-                  etiket="Esnaf Muafiyet Belgesi Fotoğrafı"
+                  etiket={ticariMi ? 'Vergi Levhası / İşletme Belgesi Fotoğrafı' : 'Esnaf Muafiyet Belgesi Fotoğrafı'}
                   gorselUrl={muafiyetGorselUrl}
                   onGorselDegistir={(url) => {
                     setMuafiyetGorselUrl(url);
@@ -688,7 +704,11 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
 
             <div className="pt-2 text-[10px] text-gray-400 flex items-center gap-1.5">
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span>Ev hanımları için şirket kurmadan yasal satış sağlar.</span>
+              <span>
+                {ticariMi
+                  ? 'Ticari işletmelerin yasal satış ve faturalandırma uyumluluğu için zorunludur.'
+                  : 'Ev hanımları için şirket kurmadan yasal satış sağlar.'}
+              </span>
             </div>
           </div>
         </div>

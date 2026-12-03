@@ -1,87 +1,45 @@
 import React from 'react';
+import { BelgeGorselYuklemeKutusu } from './BelgeGorselYuklemeKutusu';
 
-export type CalismaModeliSecimi = 'sube_tedarikcisi' | 'sadece_site_uygulama' | 'her_ikisi' | '';
+export type MutfakTuruSecimi = 'ev_mutfagi' | 'ticari_restoran';
 export type BelgeDurumSecimi = 'evet' | 'hayir_alacagim' | '';
 
 interface MutfakCalismaVeBelgeSecimiProps {
-  calismaModeli: CalismaModeliSecimi;
-  calismaModeliDegistir: (deger: CalismaModeliSecimi) => void;
+  mutfakTuru: MutfakTuruSecimi;
   hijyenBelgesi: BelgeDurumSecimi;
   hijyenBelgesiDegistir: (deger: BelgeDurumSecimi) => void;
+  hijyenGorselUrl: string;
+  hijyenGorselUrlDegistir: (url: string) => void;
   esnafMuafiyet: BelgeDurumSecimi;
   esnafMuafiyetDegistir: (deger: BelgeDurumSecimi) => void;
+  ikinciBelgeGorselUrl: string;
+  ikinciBelgeGorselUrlDegistir: (url: string) => void;
+  onBelgeHata?: (mesaj: string) => void;
 }
 
-const CALISMA_MODELLERI: { deger: Exclude<CalismaModeliSecimi, ''>; baslik: string; ozet: string }[] = [
-  {
-    deger: 'sube_tedarikcisi',
-    baslik: 'Şube Tedarikçisi',
-    ozet: 'Her gün düzenli üretim yapabilirim.',
-  },
-  {
-    deger: 'sadece_site_uygulama',
-    baslik: 'Sadece Site / Uygulama',
-    ozet: 'Müsait olduğum gün ve saatlerde üretim yapabilirim.',
-  },
-  {
-    deger: 'her_ikisi',
-    baslik: 'Her İkisi de',
-    ozet: 'Hem şubeye düzenli üretim hem site/uygulama satışı yapabilirim.',
-  },
-];
-
 export const MutfakCalismaVeBelgeSecimi: React.FC<MutfakCalismaVeBelgeSecimiProps> = ({
-  calismaModeli,
-  calismaModeliDegistir,
+  mutfakTuru,
   hijyenBelgesi,
   hijyenBelgesiDegistir,
+  hijyenGorselUrl,
+  hijyenGorselUrlDegistir,
   esnafMuafiyet,
   esnafMuafiyetDegistir,
+  ikinciBelgeGorselUrl,
+  ikinciBelgeGorselUrlDegistir,
+  onBelgeHata,
 }) => {
+  const ticariMi = mutfakTuru === 'ticari_restoran';
+
   return (
     <div className="p-3 rounded-2xl bg-[#110417] border border-purple-800/60 space-y-3">
-      {/* 1. Çalışma Modeli */}
-      <div className="space-y-1.5">
-        <p className="text-xs font-bold text-white">
-          Çalışma Modeli <span className="text-amber-400">*</span>
-        </p>
-        <div className="grid grid-cols-1 gap-1.5">
-          {CALISMA_MODELLERI.map((secenek) => {
-            const secili = calismaModeli === secenek.deger;
-            return (
-              <label
-                key={secenek.deger}
-                className={`flex items-start gap-2.5 px-3 py-2 rounded-xl border text-xs cursor-pointer transition-colors ${
-                  secili
-                    ? 'bg-purple-900/40 border-amber-400/70 text-white'
-                    : 'bg-[#16071D] border-purple-900/50 text-gray-300 hover:border-purple-700'
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="calismaModeli"
-                  value={secenek.deger}
-                  checked={secili}
-                  onChange={() => calismaModeliDegistir(secenek.deger)}
-                  className="mt-0.5 w-4 h-4 accent-amber-400 cursor-pointer shrink-0"
-                  required
-                />
-                <span className="leading-snug">
-                  <strong className="text-white">{secenek.baslik}:</strong> {secenek.ozet}
-                </span>
-              </label>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 2 & 3. Hijyen ve Esnaf Muafiyet Belgeleri (Yan yana kompakt) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-purple-900/50">
-        <div className="space-y-1.5">
+      {/* Hijyen ve Resmi Faaliyet Belgeleri */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="space-y-2">
           <p className="text-[11px] font-bold text-white leading-tight">
             Hijyen Belgesi <span className="text-amber-400">*</span>
             <span className="block text-[10px] font-normal text-gray-400">
-              Yoksa açılışa kadar alınmalıdır
+              Varsa yükleyin, yoksa 10 günde bir hatırlatılır
             </span>
           </p>
           <div className="grid grid-cols-2 gap-1.5">
@@ -101,7 +59,7 @@ export const MutfakCalismaVeBelgeSecimi: React.FC<MutfakCalismaVeBelgeSecimiProp
                 className="w-3.5 h-3.5 accent-amber-400 cursor-pointer shrink-0"
                 required
               />
-              <span>Var</span>
+              <span>Var (Yükle)</span>
             </label>
             <label
               className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl border text-[11px] font-semibold cursor-pointer transition-colors ${
@@ -115,20 +73,33 @@ export const MutfakCalismaVeBelgeSecimi: React.FC<MutfakCalismaVeBelgeSecimiProp
                 name="hijyenBelgesi"
                 value="hayir_alacagim"
                 checked={hijyenBelgesi === 'hayir_alacagim'}
-                onChange={() => hijyenBelgesiDegistir('hayir_alacagim')}
+                onChange={() => {
+                  hijyenBelgesiDegistir('hayir_alacagim');
+                  hijyenGorselUrlDegistir('');
+                }}
                 className="w-3.5 h-3.5 accent-amber-400 cursor-pointer shrink-0"
                 required
               />
-              <span>Alacağım</span>
+              <span>Yok / Alacağım</span>
             </label>
           </div>
+
+          {hijyenBelgesi === 'evet' && (
+            <BelgeGorselYuklemeKutusu
+              etiket="Hijyen Belgesi Fotoğrafı *"
+              gorselUrl={hijyenGorselUrl}
+              onGorselDegistir={hijyenGorselUrlDegistir}
+              onHata={onBelgeHata}
+            />
+          )}
         </div>
 
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           <p className="text-[11px] font-bold text-white leading-tight">
-            Esnaf Muafiyeti <span className="text-amber-400">*</span>
+            {ticariMi ? 'Vergi Levhası / İşletme Belgesi' : 'Esnaf Muafiyeti'}{' '}
+            <span className="text-amber-400">*</span>
             <span className="block text-[10px] font-normal text-gray-400">
-              Vergi dairesinden ücretsiz alınır
+              {ticariMi ? 'Resmi ticari faaliyet belgesi' : 'Vergi dairesinden ücretsiz alınır'}
             </span>
           </p>
           <div className="grid grid-cols-2 gap-1.5">
@@ -148,7 +119,7 @@ export const MutfakCalismaVeBelgeSecimi: React.FC<MutfakCalismaVeBelgeSecimiProp
                 className="w-3.5 h-3.5 accent-amber-400 cursor-pointer shrink-0"
                 required
               />
-              <span>Var</span>
+              <span>Var (Yükle)</span>
             </label>
             <label
               className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl border text-[11px] font-semibold cursor-pointer transition-colors ${
@@ -162,13 +133,29 @@ export const MutfakCalismaVeBelgeSecimi: React.FC<MutfakCalismaVeBelgeSecimiProp
                 name="esnafMuafiyet"
                 value="hayir_alacagim"
                 checked={esnafMuafiyet === 'hayir_alacagim'}
-                onChange={() => esnafMuafiyetDegistir('hayir_alacagim')}
+                onChange={() => {
+                  esnafMuafiyetDegistir('hayir_alacagim');
+                  ikinciBelgeGorselUrlDegistir('');
+                }}
                 className="w-3.5 h-3.5 accent-amber-400 cursor-pointer shrink-0"
                 required
               />
-              <span>Alacağım</span>
+              <span>{ticariMi ? 'Eksik / Sonra' : 'Yok / Alacağım'}</span>
             </label>
           </div>
+
+          {esnafMuafiyet === 'evet' && (
+            <BelgeGorselYuklemeKutusu
+              etiket={
+                ticariMi
+                  ? 'Vergi Levhası / İşletme Belgesi *'
+                  : 'Esnaf Muafiyet Belgesi Fotoğrafı *'
+              }
+              gorselUrl={ikinciBelgeGorselUrl}
+              onGorselDegistir={ikinciBelgeGorselUrlDegistir}
+              onHata={onBelgeHata}
+            />
+          )}
         </div>
       </div>
     </div>

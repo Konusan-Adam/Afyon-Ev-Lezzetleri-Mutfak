@@ -457,6 +457,27 @@ function guvenliZamanMs(veri: any): number {
       </div>
 
       {/* Butonlar & Durum Aksiyonları (Mutfak & Eldiven Dostu Geniş Dokunmatik Alanlar) */}
+      {durum === 'teslim_edildi' && (
+        <div className="mt-3 p-3 rounded-xl bg-[#0f2419] border border-emerald-500/40 text-xs space-y-1.5 shadow-sm">
+          <div className="flex items-center justify-between font-bold">
+            <span className="text-emerald-300 flex items-center gap-1.5">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+              <span>Mutfak Net Hakediş Kazancı:</span>
+            </span>
+            <span className="text-base font-black text-amber-400">
+              {Number(siparis.net_hakedis ?? Math.max(0, (siparis.urun_tutari !== undefined ? Number(siparis.urun_tutari) : (toplamTutar - Number(siparis.teslimat_ucreti || 0))) * 0.9)).toLocaleString('tr-TR')} ₺
+            </span>
+          </div>
+          <div className="flex items-center justify-between text-[11px] text-gray-300 pt-1.5 border-t border-emerald-900/40 flex-wrap gap-2">
+            <span>Ürün Satışı: <strong className="text-white">{siparis.urun_tutari !== undefined ? siparis.urun_tutari : Math.max(0, toplamTutar - Number(siparis.teslimat_ucreti || 0))} ₺</strong></span>
+            <span>Komisyon (%{siparis.komisyon_orani || 10}): <strong className="text-purple-300">-{siparis.komisyon_tutari || Math.round((siparis.urun_tutari !== undefined ? Number(siparis.urun_tutari) : (toplamTutar - Number(siparis.teslimat_ucreti || 0))) * 0.1)} ₺</strong></span>
+            {Number(siparis.teslimat_ucreti || 0) > 0 && (
+              <span className="text-gray-400">Kurye (Hariç): {siparis.teslimat_ucreti} ₺</span>
+            )}
+          </div>
+        </div>
+      )}
+
       {(durum === 'iptal' || durum === 'teslim_edildi') ? (
         (siparis.durum_aciklamasi || siparis.durumAciklamasi || siparis.tamamlanma_tarihi) && (
           <div className="pt-2 flex items-center justify-between gap-2 text-xs text-gray-400 border-t border-purple-900/30">

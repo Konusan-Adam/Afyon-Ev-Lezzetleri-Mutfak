@@ -15,6 +15,7 @@ const IZINLI_GORSEL_KLASORLERI = new Set([
   'yemekler',
   'afisler',
   'logolar',
+  'mutfaklar',
   'belgeler',
   'coklu_menuler',
   'genel',

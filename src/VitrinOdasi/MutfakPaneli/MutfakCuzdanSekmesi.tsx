@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useCanliHakedisTalepleri } from '@/src/MalzemeCekmeceleri/useCanliHakedisTalepleri';
 import { useKomisyonYonetimi } from '@/src/MalzemeCekmeceleri/useKomisyonYonetimi';
+import { useHakedisLimitleri } from '@/src/MalzemeCekmeceleri/useHakedisLimitleri';
 import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
 import {
   koleksiyonGetir,
@@ -52,11 +53,13 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
 }) => {
   const { talepler, yeniTalepOlustur } = useCanliHakedisTalepleri();
   const { finansKuraliGetir } = useKomisyonYonetimi();
+  const { mutfakAltLimit } = useHakedisLimitleri();
 
   const [canliMutfakKaydi, setCanliMutfakKaydi] = useState<any>(mutfakKaydi || null);
 
   // IBAN Bilgileri (Firestore'daki mutfak kaydından yüklenir ve kaydedilir)
   const [hesapSahibi, setHesapSahibi] = useState('');
+  const [tcknVkn, setTcknVkn] = useState('');
   const [bankaAdi, setBankaAdi] = useState('');
   const [subeIl, setSubeIl] = useState('Afyonkarahisar Merkez');
   const [iban, setIban] = useState('');
@@ -83,6 +86,14 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
       if (mutfak) {
         setCanliMutfakKaydi(mutfak);
         setHesapSahibi((onceki) => mutfak.hesap_sahibi || mutfak.banka_bilgileri?.hesap_sahibi || onceki);
+        setTcknVkn(
+          (onceki) =>
+            mutfak.tckn_vkn ||
+            mutfak.banka_bilgileri?.tckn_vkn ||
+            mutfak.belgeler?.tcKimlikNo ||
+            mutfak.belgeler?.vergiMuafiyetNo ||
+            onceki
+        );
         setBankaAdi((onceki) => mutfak.banka_adi || mutfak.banka_bilgileri?.banka_adi || onceki);
         setSubeIl((onceki) => mutfak.sube_il || mutfak.banka_bilgileri?.sube_il || onceki || 'Afyonkarahisar Merkez');
         setIban((onceki) => mutfak.iban || mutfak.banka_bilgileri?.iban || onceki);
@@ -167,6 +178,11 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
       (toplamHakEdilenNet - odenenToplam - bekleyenToplam - girisUcretiKesintisi) * 100
     ) / 100
   );
+  const cekimAltSinirKilidi =
+    cekilebilirNetBakiye <= 0 || cekilebilirNetBakiye < mutfakAltLimit;
+  const altSiniraKalanTutar = cekimAltSinirKilidi
+    ? Math.max(0, Math.round((mutfakAltLimit - cekilebilirNetBakiye) * 100) / 100)
+    : 0;
 
   const girisDurumEtiketi =
     girisUcretiDurumu === 'hakedisten_kesilecek'
@@ -189,8 +205,13 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
     setIbanMesaji(null);
 
     const temizIban = iban.replace(/\s+/g, '').toUpperCase();
-    if (!hesapSahibi.trim() || !bankaAdi.trim() || !temizIban) {
-      setHataMesaji('Lütfen hesap sahibi, banka adı ve IBAN alanlarını eksiksiz doldurunuz.');
+    const temizTcknVkn = tcknVkn.replace(/\D/g, '');
+    if (!hesapSahibi.trim() || !bankaAdi.trim() || !temizIban || !temizTcknVkn) {
+      setHataMesaji('Lütfen hesap sahibi, TCKN / VKN, banka adı ve IBAN alanlarını eksiksiz doldurunuz.');
+      return;
+    }
+    if (!/^\d{10,11}$/.test(temizTcknVkn)) {
+      setHataMesaji('TCKN 11 hane, VKN 10 hane rakamlardan oluşmalıdır.');
       return;
     }
     if (!/^TR\d{24}$/.test(temizIban)) {
@@ -200,6 +221,7 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
 
     const formatliIban = temizIban.replace(/(.{4})/g, '$1 ').trim();
     setIban(formatliIban);
+    setTcknVkn(temizTcknVkn);
 
     if (canliFirebaseAktifMi() && mutfakId) {
       setIbanKaydediliyor(true);
@@ -212,11 +234,13 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
           ...(mutfak || {}),
           id: hedefId,
           hesap_sahibi: hesapSahibi.trim(),
+          tckn_vkn: temizTcknVkn,
           banka_adi: bankaAdi.trim(),
           sube_il: subeIl.trim() || 'Afyonkarahisar Merkez',
           iban: formatliIban,
           banka_bilgileri: {
             hesap_sahibi: hesapSahibi.trim(),
+            tckn_vkn: temizTcknVkn,
             banka_adi: bankaAdi.trim(),
             sube_il: subeIl.trim() || 'Afyonkarahisar Merkez',
             iban: formatliIban,
@@ -241,39 +265,56 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
     e.preventDefault();
     setHataMesaji('');
 
-    if (!cekimTutari || Number(cekimTutari) <= 0) {
+    const girilenTutar = Number(cekimTutari);
+    if (!cekimTutari || !Number.isFinite(girilenTutar) || girilenTutar <= 0) {
       setHataMesaji('Lütfen geçerli bir çekim tutarı yazınız.');
       return;
     }
-    if (Number(cekimTutari) < 500) {
-      setHataMesaji("Minimum para çekim tutarı 500 ₺'dir.");
+    if (girilenTutar < mutfakAltLimit) {
+      setHataMesaji(`Minimum para çekim tutarı ${mutfakAltLimit.toLocaleString('tr-TR')} ₺'dir.`);
       return;
     }
-    if (Number(cekimTutari) > cekilebilirNetBakiye) {
-      setHataMesaji(`Çekilebilir bakiyenizden (${cekilebilirNetBakiye} ₺) fazla tutar talep edemezsiniz.`);
+    if (cekimAltSinirKilidi) {
+      setHataMesaji(`Çekilebilir bakiyeniz minimum alt sınırın (${mutfakAltLimit.toLocaleString('tr-TR')} ₺) altındadır.`);
+      return;
+    }
+    if (girilenTutar > cekilebilirNetBakiye) {
+      setHataMesaji(`Çekilebilir bakiyenizden (${cekilebilirNetBakiye.toLocaleString('tr-TR')} ₺) fazla tutar talep edemezsiniz.`);
       return;
     }
 
     const temizIban = iban.replace(/\s+/g, '').toUpperCase();
-    if (!/^TR\d{24}$/.test(temizIban) || !hesapSahibi.trim() || !bankaAdi.trim()) {
-      setHataMesaji('Lütfen önce geçerli bir Hesap Sahibi, Banka Adı ve 26 haneli TR IBAN kaydediniz.');
+    const temizTcknVkn = tcknVkn.replace(/\D/g, '');
+    if (
+      !/^TR\d{24}$/.test(temizIban) ||
+      !hesapSahibi.trim() ||
+      !bankaAdi.trim() ||
+      !/^\d{10,11}$/.test(temizTcknVkn)
+    ) {
+      setHataMesaji('Lütfen önce geçerli bir Hesap Sahibi, TCKN/VKN (10-11 hane), Banka Adı ve 26 haneli TR IBAN kaydediniz.');
       setIbanDuzenlemeModu(true);
       return;
     }
 
-    await yeniTalepOlustur({
+    const basarili = await yeniTalepOlustur({
       id: `hak-${Date.now()}`,
       rol_tipi: 'mutfak',
       mutfak_id: mutfakId,
       mutfak_adi: mutfakAdi,
-      tutar: Number(cekimTutari),
+      tutar: girilenTutar,
       iban: iban.trim(),
       hesap_sahibi: hesapSahibi.trim(),
+      tckn_vkn: temizTcknVkn,
       banka_adi: bankaAdi.trim(),
       durum: 'beklemede',
       talep_tarihi: new Date().toLocaleString('tr-TR'),
       aciklama: `${mutfakAdi} (${subeIl || 'Merkez'}) çekim talebi`
     });
+
+    if (!basarili) {
+      setHataMesaji('Çekim talebi kaydedilemedi. Lütfen tekrar deneyin.');
+      return;
+    }
 
     setCekimTutari('');
     setIslemBasarili(true);
@@ -282,8 +323,8 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
 
   return (
     <div className="space-y-6 animate-fadeIn text-white">
-      {/* 4 Ana Finansal Özet Kartı */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+      {/* 5 Ana Finansal Özet Kartı */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
         {/* Çekilebilir Bakiye */}
         <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-500/20 via-[#260C2B] to-[#180A1F] border border-amber-500/40 relative overflow-hidden">
           <div className="flex items-center justify-between">
@@ -303,6 +344,16 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
                 : 'Hemen banka hesabına aktarılabilir'}
             </span>
           </p>
+          <div className="mt-2 pt-2 border-t border-amber-500/25 flex items-center justify-between text-[10px] gap-1.5 flex-wrap">
+            <span className="text-amber-200/90 font-semibold">
+              Alt Sınır: <strong className="text-white">{mutfakAltLimit.toLocaleString('tr-TR')} ₺</strong>
+            </span>
+            {cekimAltSinirKilidi && (
+              <span className="text-amber-300 font-bold">
+                Kalan: {altSiniraKalanTutar.toLocaleString('tr-TR')} ₺
+              </span>
+            )}
+          </div>
         </div>
 
         {/* Toplam Brüt Satış */}
@@ -323,7 +374,7 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
         <div className="p-4 rounded-2xl bg-[#1D0A20] border border-[#3E1646]">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-gray-300">
-              Platform Hizmet Bedeli (%{gosterilenOran})
+              Platform Komisyonu (%{gosterilenOran})
             </span>
             <div className="w-8 h-8 rounded-xl bg-purple-900/40 text-purple-300 flex items-center justify-center">
               <Percent className="w-4 h-4" />
@@ -338,6 +389,20 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
               ? ` • +${finansKurali.platformSabitUcret.toLocaleString('tr-TR')} ₺/sipariş`
               : ''}
           </p>
+        </div>
+
+        {/* Net Hakediş (Brüt - Komisyon) */}
+        <div className="p-4 rounded-2xl bg-[#1D0A20] border border-emerald-500/40">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-emerald-300">Net Hakediş</span>
+            <div className="w-8 h-8 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+              <CheckCircle2 className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="text-2xl font-black text-emerald-400 mt-2">
+            {toplamHakEdilenNet.toLocaleString('tr-TR')} ₺
+          </div>
+          <p className="text-[10px] text-gray-400 mt-1">Komisyon düşülmüş mutfak kazancı</p>
         </div>
 
         {/* Bugüne Kadar Ödenen */}
@@ -431,15 +496,29 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
 
             {ibanDuzenlemeModu ? (
               <div className="space-y-2.5 pt-1 text-xs">
-                <div>
-                  <label className="text-gray-400 block text-[10px] mb-1">Hesap Sahibi (Ad Soyad)</label>
-                  <input
-                    type="text"
-                    value={hesapSahibi}
-                    onChange={(e) => setHesapSahibi(e.target.value)}
-                    placeholder="Örn: Fatma Yılmaz"
-                    className="w-full bg-[#120614] border border-purple-900 rounded-xl px-3 py-2 text-white outline-none focus:border-amber-400"
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-gray-400 block text-[10px] mb-1">Hesap Sahibi (Ad Soyad)</label>
+                    <input
+                      type="text"
+                      value={hesapSahibi}
+                      onChange={(e) => setHesapSahibi(e.target.value)}
+                      placeholder="Örn: Fatma Yılmaz"
+                      className="w-full bg-[#120614] border border-purple-900 rounded-xl px-3 py-2 text-white outline-none focus:border-amber-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-gray-400 block text-[10px] mb-1">TCKN / VKN (10-11 Hane)</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={11}
+                      value={tcknVkn}
+                      onChange={(e) => setTcknVkn(e.target.value.replace(/\D/g, ''))}
+                      placeholder="11 haneli TCKN veya 10 haneli VKN"
+                      className="w-full bg-[#120614] border border-purple-900 rounded-xl px-3 py-2 font-mono text-white outline-none focus:border-amber-400"
+                    />
+                  </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
@@ -490,6 +569,12 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
                   <span className="font-bold text-white">{hesapSahibi || '-'}</span>
                 </div>
                 <div className="flex items-center justify-between text-xs">
+                  <span className="text-gray-400">TCKN / VKN:</span>
+                  <span className={`font-mono font-semibold ${tcknVkn ? 'text-purple-200' : 'text-amber-300'}`}>
+                    {tcknVkn || 'Eksik (Düzenle)'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-xs">
                   <span className="text-gray-400">Banka / Şube:</span>
                   <span className="font-semibold text-purple-200">{bankaAdi || '-'} ({subeIl})</span>
                 </div>
@@ -514,11 +599,29 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
 
           {/* Çekim Talebi Oluşturma Formu */}
           <form onSubmit={talepGonder} className="p-4 rounded-2xl bg-[#1D0A20] border border-[#3E1646] space-y-3">
-            <div className="flex items-center gap-2">
-              <div className="w-6 h-6 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center">
-                <ArrowUpRight className="w-3.5 h-3.5" />
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2">
+                <div className="w-6 h-6 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center">
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </div>
+                <h4 className="text-xs font-bold text-white">Banka Hesabıma Para Aktar</h4>
               </div>
-              <h4 className="text-xs font-bold text-white">Banka Hesabıma Para Aktar</h4>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-purple-950/80 border border-purple-700/60 text-amber-300">
+                Alt Sınır: {mutfakAltLimit.toLocaleString('tr-TR')} ₺
+              </span>
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-[#140616] border border-purple-900/50 text-[11px] flex items-center justify-between gap-2 flex-wrap">
+              <span className="text-gray-300">
+                Güncel Çekim Alt Sınırı: <strong className="text-white">{mutfakAltLimit.toLocaleString('tr-TR')} ₺</strong>
+              </span>
+              {cekimAltSinirKilidi ? (
+                <span className="text-amber-300 font-bold">
+                  Sınıra kalan: {altSiniraKalanTutar.toLocaleString('tr-TR')} ₺
+                </span>
+              ) : (
+                <span className="text-emerald-400 font-bold">Çekim sınırına ulaşıldı</span>
+              )}
             </div>
 
             {islemBasarili && (
@@ -550,14 +653,14 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
               <div className="relative">
                 <input
                   type="number"
-                  min="500"
+                  min={mutfakAltLimit}
                   max={cekilebilirNetBakiye}
                   value={cekimTutari}
                   onChange={(e) => {
                     setCekimTutari(e.target.value ? Number(e.target.value) : '');
                     setHataMesaji('');
                   }}
-                  placeholder="Min. 500 ₺"
+                  placeholder={`Min. ${mutfakAltLimit.toLocaleString('tr-TR')} ₺`}
                   className="w-full bg-[#120614] border border-purple-900 rounded-xl px-3 py-2.5 text-white font-bold text-sm outline-none focus:border-amber-400 pl-8"
                 />
                 <span className="absolute left-3 top-2.5 text-amber-400 font-bold">₺</span>
@@ -566,15 +669,19 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
 
             <button
               type="submit"
-              disabled={cekilebilirNetBakiye < 500}
+              disabled={cekimAltSinirKilidi}
               className={`w-full py-2.5 rounded-xl font-extrabold text-xs flex items-center justify-center gap-2 transition-all shadow-lg ${
-                cekilebilirNetBakiye >= 500
+                !cekimAltSinirKilidi
                   ? 'bg-amber-500 hover:bg-amber-400 text-purple-950 shadow-amber-500/20 cursor-pointer'
                   : 'bg-gray-800 text-gray-500 cursor-not-allowed border border-gray-700'
               }`}
             >
               <Send className="w-3.5 h-3.5" />
-              <span>{cekilebilirNetBakiye < 500 ? 'Minimum Çekim Tutarı 500 ₺' : 'Hakediş Çekim Talebi Oluştur'}</span>
+              <span>
+                {cekimAltSinirKilidi
+                  ? `Minimum Çekim Tutarı ${mutfakAltLimit.toLocaleString('tr-TR')} ₺`
+                  : 'Hakediş Çekim Talebi Oluştur'}
+              </span>
             </button>
           </form>
         </div>
@@ -594,7 +701,9 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
               <div className="flex-1 flex flex-col items-center justify-center text-center p-8 text-gray-400">
                 <Wallet className="w-10 h-10 text-purple-800 mb-2" />
                 <p className="text-xs font-bold text-white">Henüz çekim talebi oluşturulmadı.</p>
-                <p className="text-[11px] mt-0.5">Bakiyeniz 500 ₺'ye ulaştığında banka hesabınıza çekim yapabilirsiniz.</p>
+                <p className="text-[11px] mt-0.5">
+                  Bakiyeniz {mutfakAltLimit.toLocaleString('tr-TR')} ₺'ye ulaştığında banka hesabınıza çekim yapabilirsiniz.
+                </p>
               </div>
             ) : (
               <div className="space-y-2.5 overflow-y-auto max-h-[380px] pr-1">

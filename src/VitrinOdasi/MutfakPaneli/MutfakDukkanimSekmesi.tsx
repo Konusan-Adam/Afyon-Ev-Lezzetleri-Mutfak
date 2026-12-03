@@ -210,7 +210,11 @@ export const MutfakDukkanimSekmesi: React.FC<MutfakDukkanimSekmesiProps> = ({
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-sm font-bold text-white">Hijyen & Esnaf Muafiyet Belgelerim</h3>
+              <h3 className="text-sm font-bold text-white">
+                {(mutfakKaydi?.rol || mutfakKaydi?.mutfak_turu) === 'ticari_restoran'
+                  ? 'Hijyen & İşletme Belgelerim'
+                  : 'Hijyen & Esnaf Muafiyet Belgelerim'}
+              </h3>
               <p className="text-[11px] text-gray-400 truncate">
                 Resmi izinler, belge yükleme ve onay durumu
               </p>
