@@ -199,10 +199,10 @@ export const MutfakKapakFotografiSekmesi: React.FC<MutfakKapakFotografiSekmesiPr
         </div>
         <div className="text-xs space-y-0.5">
           <p className="font-bold text-white">
-            Dükkan Vitrin Kartı Kapak Fotoğrafı (Anında Yayınlanır)
+            Mutfak Kapak Görseli (Doğrudan Müşteri Vitrininde Yayınlanır)
           </p>
           <p className="text-gray-400 leading-relaxed">
-            Müşterilerin mutfak listesinde ve profilinizde göreceği dükkan kapağını yükleyin; görseli sürükleyip yakınlaştırarak odak noktasını ayarlayın.
+            Müşterilerin mutfak listesinde ve profilinizde göreceği kapak görseli doğrudan mutfak kaydınıza yazılır; görseli sürükleyip yakınlaştırarak odak noktasını ayarlayın.
           </p>
         </div>
       </div>

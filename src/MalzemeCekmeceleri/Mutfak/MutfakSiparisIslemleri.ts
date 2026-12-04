@@ -3,7 +3,10 @@ import { belgeKaydet, koleksiyonGetir, belgeSil, belgeGetir } from '@/src/verita
 import { yerelSiparisDurumGuncelle } from '@/src/MalzemeCekmeceleri/useMusteriSiparisleri';
 import { patronBildirimiEkle } from '@/src/MalzemeCekmeceleri/PatronBildirimServisi';
 import { hukukiDelilDamgalaVeKaydet } from '@/src/MalzemeCekmeceleri/HukukVeSozlesmeler/hukukiDelilServisi';
-import { komisyonHesapla } from '@/src/MalzemeCekmeceleri/komisyonServisi';
+import {
+  hakedisHareketiYazVeyaGuncelle,
+  siparisHakedisHesapla,
+} from '@/src/MalzemeCekmeceleri/HakedisServisi';
 import { KomisyonAyarTipi } from '@/src/veritabani/VeriTipleri';
 
 export async function mutfakSiparisDurumuGuncelle(
@@ -95,33 +98,42 @@ export async function mutfakSiparisDurumuGuncelle(
         eslesenDocIdler.push(siparisId);
       }
 
-      // 4. Sipariş Tamamlandıysa Taşı (Kurye ücreti hariç ürün bedeli üzerinden komisyon ve net hakediş hesaplanır)
+      // 4. Sipariş Tamamlandıysa Taşı & Hakediş Tahakkuku Yaz (Kurye ücreti hariç urun_tutari üzerinden)
       if (yeniDurum === 'teslim_edildi') {
         const komisyonAyarlari = await koleksiyonGetir<KomisyonAyarTipi>('komisyon_ayarlari').catch(() => []);
         for (const hedefId of eslesenDocIdler) {
           const tamSiparis = await belgeGetir<any>('siparisler', hedefId);
           if (tamSiparis) {
-            const toplamTutar = Math.max(0, Number(tamSiparis.toplam_tutar || tamSiparis.toplamTutar || tamSiparis.tutar || 0));
-            const teslimatUcreti = Math.max(0, Number(tamSiparis.teslimat_ucreti ?? tamSiparis.teslimatUcreti ?? 0));
-            const urunTutari = Math.max(0, Math.round((toplamTutar - teslimatUcreti) * 100) / 100);
-
-            // Komisyon ve hakediş kesinlikle urun_tutari üzerinden hesaplanır
-            const komisyonSonuc = komisyonHesapla(
-              urunTutari,
+            const mutfakKaydi = tamSiparis.mutfak_id
+              ? await belgeGetir<any>('mutfaklar', tamSiparis.mutfak_id).catch(() => null)
+              : null;
+            const hakedisKaydi = await hakedisHareketiYazVeyaGuncelle(
+              tamSiparis,
               komisyonAyarlari || [],
-              tamSiparis.mutfak_id || ''
+              mutfakKaydi
             );
+            const hakedisHesap = hakedisKaydi
+              ? {
+                  toplamTutar: hakedisKaydi.toplam_tutar,
+                  teslimatUcreti: hakedisKaydi.teslimat_ucreti,
+                  urunTutari: hakedisKaydi.urun_tutari,
+                  komisyonOrani: hakedisKaydi.komisyon_orani,
+                  komisyonTutari: hakedisKaydi.komisyon_tutari,
+                  platformBedeli: hakedisKaydi.platform_bedeli,
+                  netHakedis: hakedisKaydi.net_hakedis,
+                }
+              : siparisHakedisHesapla(tamSiparis, komisyonAyarlari || [], mutfakKaydi);
 
             const tamamlananKayit = {
               ...tamSiparis,
               ...guncellenecekVeri,
-              toplam_tutar: toplamTutar,
-              teslimat_ucreti: teslimatUcreti,
-              urun_tutari: urunTutari,
-              komisyon_orani: komisyonSonuc.oran,
-              komisyon_tutari: komisyonSonuc.komisyonTutari,
-              platform_bedeli: komisyonSonuc.platformBedeli,
-              net_hakedis: komisyonSonuc.netHakedis,
+              toplam_tutar: hakedisHesap.toplamTutar,
+              teslimat_ucreti: hakedisHesap.teslimatUcreti,
+              urun_tutari: hakedisHesap.urunTutari,
+              komisyon_orani: hakedisHesap.komisyonOrani,
+              komisyon_tutari: hakedisHesap.komisyonTutari,
+              platform_bedeli: hakedisHesap.platformBedeli,
+              net_hakedis: hakedisHesap.netHakedis,
               tamamlanma_tarihi: new Date().toISOString()
             };
 

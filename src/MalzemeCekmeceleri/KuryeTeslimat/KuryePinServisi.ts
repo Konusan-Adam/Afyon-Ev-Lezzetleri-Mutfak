@@ -2,6 +2,7 @@ import { belgeKaydet, koleksiyonGetir } from '@/src/veritabani/FirebaseKoleksiyo
 import { patronBildirimiEkle } from '@/src/MalzemeCekmeceleri/PatronBildirimServisi';
 import { yerelSiparisDurumGuncelle, yerelSiparisleriGetir } from '@/src/MalzemeCekmeceleri/useMusteriSiparisleri';
 import { kuryeTeslimZiliCal } from '@/src/MalzemeCekmeceleri/KuryeTeslimZili';
+import { hakedisHareketiYazVeyaGuncelle } from '@/src/MalzemeCekmeceleri/HakedisServisi';
 
 export async function kuryePaketiUzerineAl(
   siparisId: string,
@@ -231,11 +232,24 @@ export async function kuryePinDogrulaVeTeslimEt(
       return { basarili: false, mesaj: 'Hatalı PIN kodu! Lütfen müşterinin ekranındaki 4 haneli PIN kodunu kontrol ediniz.' };
     }
 
+    const hakedisKaydi = await hakedisHareketiYazVeyaGuncelle(siparis).catch(() => null);
+
     const guncelVeri = {
       asama: 'teslim_edildi',
       durum: 'teslim_edildi',
       durum_aciklamasi: 'Sipariş başarıyla teslim edildi. Afiyet olsun!',
       durumAciklamasi: 'Sipariş başarıyla teslim edildi. Afiyet olsun!',
+      ...(hakedisKaydi
+        ? {
+            toplam_tutar: hakedisKaydi.toplam_tutar,
+            teslimat_ucreti: hakedisKaydi.teslimat_ucreti,
+            urun_tutari: hakedisKaydi.urun_tutari,
+            komisyon_orani: hakedisKaydi.komisyon_orani,
+            komisyon_tutari: hakedisKaydi.komisyon_tutari,
+            platform_bedeli: hakedisKaydi.platform_bedeli,
+            net_hakedis: hakedisKaydi.net_hakedis,
+          }
+        : {}),
       teslimTarihi: new Date().toISOString(),
       sonGuncelleme: new Date().toLocaleTimeString('tr-TR')
     };

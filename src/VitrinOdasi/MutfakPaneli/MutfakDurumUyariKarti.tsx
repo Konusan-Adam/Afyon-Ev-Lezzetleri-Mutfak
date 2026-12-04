@@ -10,6 +10,7 @@ interface MutfakDurumUyariKartiProps {
   kacirilanSiparisSayisi?: number;
   kacirilanSiparisTutari?: number;
   onBelgelerimeGit?: () => void;
+  onKacirilanTaleplereGit?: () => void;
 }
 
 export const MutfakDurumUyariKarti: React.FC<MutfakDurumUyariKartiProps> = ({
@@ -21,6 +22,7 @@ export const MutfakDurumUyariKarti: React.FC<MutfakDurumUyariKartiProps> = ({
   kacirilanSiparisSayisi = 0,
   kacirilanSiparisTutari = 0,
   onBelgelerimeGit,
+  onKacirilanTaleplereGit,
 }) => {
   if (!askidaMi && !reddedildiMi && !onayBekliyorMu) {
     return null;
@@ -69,10 +71,21 @@ export const MutfakDurumUyariKarti: React.FC<MutfakDurumUyariKartiProps> = ({
                 'Başvurunuzda eksik veya güncellenmesi gereken evrak/adres bilgisi bulunmaktadır.'}
             </p>
             {kacirilanSiparisSayisi > 0 && (
-              <p className="text-[11px] font-bold text-amber-300 tabular-nums">
-                Kaçırılan sipariş: {kacirilanSiparisSayisi} adet
-                {kacirilanSiparisTutari > 0 ? ` (${kacirilanSiparisTutari} ₺)` : ''}
-              </p>
+              <div className="flex items-center gap-2 pt-1">
+                <span className="text-[11px] font-bold text-amber-300 tabular-nums">
+                  Kaçırılan sipariş: {kacirilanSiparisSayisi} adet
+                  {kacirilanSiparisTutari > 0 ? ` (${kacirilanSiparisTutari} ₺)` : ''}
+                </span>
+                {onKacirilanTaleplereGit && (
+                  <button
+                    type="button"
+                    onClick={onKacirilanTaleplereGit}
+                    className="text-[11px] underline font-black text-amber-300 hover:text-white cursor-pointer"
+                  >
+                    Talepleri İncele →
+                  </button>
+                )}
+              </div>
             )}
           </div>
         </div>
@@ -102,10 +115,21 @@ export const MutfakDurumUyariKarti: React.FC<MutfakDurumUyariKartiProps> = ({
             Başvurunuz Süper Admin tarafından incelenmektedir. Onay tamamlanana kadar operasyon ekranları ve canlı sipariş akışı kapalı tutulmaktadır.
           </p>
           {kacirilanSiparisSayisi > 0 && (
-            <p className="text-[11px] font-bold text-amber-300 tabular-nums">
-              Eksik evrak/onay süresinde kaçırılan sipariş: {kacirilanSiparisSayisi} adet
-              {kacirilanSiparisTutari > 0 ? ` (${kacirilanSiparisTutari} ₺)` : ''}
-            </p>
+            <div className="flex items-center gap-2 pt-1">
+              <span className="text-[11px] font-bold text-amber-300 tabular-nums">
+                Eksik evrak/onay süresinde kaçırılan sipariş: {kacirilanSiparisSayisi} adet
+                {kacirilanSiparisTutari > 0 ? ` (${kacirilanSiparisTutari} ₺)` : ''}
+              </span>
+              {onKacirilanTaleplereGit && (
+                <button
+                  type="button"
+                  onClick={onKacirilanTaleplereGit}
+                  className="text-[11px] underline font-black text-amber-300 hover:text-white cursor-pointer"
+                >
+                  Talepleri İncele →
+                </button>
+              )}
+            </div>
           )}
         </div>
       </div>

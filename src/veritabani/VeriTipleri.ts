@@ -278,3 +278,27 @@ export interface KomisyonAyarTipi {
   guncellenme_tarihi?: string;
 }
 
+export interface KacirilanSiparisKalemiTipi {
+  id?: string;
+  ad: string;
+  adet: number;
+  birim_fiyat?: number;
+  toplam_fiyat?: number;
+  birim?: string;
+  gorsel_url?: string;
+}
+
+export interface KacirilanSiparisTipi {
+  id: string;
+  mutfak_id: string;
+  mutfak_adi?: string;
+  sepet_tutari: number;
+  toplam_tutar?: number;
+  musteri_adi_maskeli: string;
+  musteri_telefon_maskeli: string;
+  teslimat_mahalle: string;
+  kalemler: KacirilanSiparisKalemiTipi[];
+  sebep?: string;
+  olusturma_tarihi: string;
+}
+

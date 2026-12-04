@@ -45,17 +45,20 @@ export async function cokluMenuKaydet(
   menu: CokluMenuTipi,
   yeniKayitMi: boolean
 ): Promise<boolean> {
-  const duzenliKalemler = (menu.kalemler || []).map((k, indeks) => ({
-    id: k.id || `kalem_${Date.now()}_${indeks}`,
-    sira: indeks,
-    ad: String(k.ad || '').trim(),
-    aciklama: String(k.aciklama || '').trim(),
-    fiyat: Math.max(0, Number(k.fiyat) || 0),
-    gorsel_url: String(k.gorsel_url || '').trim(),
-    not_izinli_mi: k.not_izinli_mi !== false,
-    varsayilan_secili: k.varsayilan_secili !== false,
-    zorunlu_mu: Boolean(k.zorunlu_mu),
-  }));
+  const duzenliKalemler = (menu.kalemler || [])
+    .map((k, indeks) => ({
+      id: k.id || `kalem_${Date.now()}_${indeks}`,
+      sira: indeks,
+      ad: String(k.ad || (k as any).baslik || (k as any).yemek_adi || '').trim(),
+      aciklama: String(k.aciklama || '').trim(),
+      fiyat: Math.max(0, Number(k.fiyat) || 0),
+      gorsel_url: String(k.gorsel_url || '').trim(),
+      not_izinli_mi: k.not_izinli_mi !== false,
+      varsayilan_secili: k.varsayilan_secili !== false,
+      zorunlu_mu: Boolean(k.zorunlu_mu),
+    }))
+    .filter((k) => k.ad !== '')
+    .map((k, indeks) => ({ ...k, sira: indeks }));
 
   const kapakGorselleri = duzenliKalemler
     .map((k) => k.gorsel_url)

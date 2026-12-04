@@ -13,6 +13,7 @@ interface MutfakEksikBelgeUyarisiProps {
   ucGunlukModalAcik: boolean;
   onBelgelerimeGit: () => void;
   onUcGunlukModalErtele: () => void;
+  onKacirilanTaleplereGit?: () => void;
 }
 
 export const MutfakEksikBelgeUyarisi: React.FC<MutfakEksikBelgeUyarisiProps> = ({
@@ -21,6 +22,7 @@ export const MutfakEksikBelgeUyarisi: React.FC<MutfakEksikBelgeUyarisiProps> = (
   ucGunlukModalAcik,
   onBelgelerimeGit,
   onUcGunlukModalErtele,
+  onKacirilanTaleplereGit,
 }) => {
   const zilCalindiRef = useRef(false);
 
@@ -89,9 +91,20 @@ export const MutfakEksikBelgeUyarisi: React.FC<MutfakEksikBelgeUyarisiProps> = (
                 {kacirilanTutar > 0 ? ` (${kacirilanTutar} ₺)` : ''}
               </span>
             </div>
-            <span className="text-[11px] text-rose-200">
-              Belgeler tamamlanınca müşteriler sipariş verebilir.
-            </span>
+            <div className="flex items-center gap-3">
+              {onKacirilanTaleplereGit && (
+                <button
+                  type="button"
+                  onClick={onKacirilanTaleplereGit}
+                  className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-black text-[11px] border border-amber-400/40 cursor-pointer transition-colors"
+                >
+                  Talepleri İncele →
+                </button>
+              )}
+              <span className="text-[11px] text-rose-200 hidden sm:inline">
+                Belgeler tamamlanınca müşteriler sipariş verebilir.
+              </span>
+            </div>
           </div>
         )}
       </div>

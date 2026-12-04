@@ -124,7 +124,12 @@ export function useMutfakKapakFotografi(
 
     const mutfaklar = await koleksiyonGetir<any>('mutfaklar');
     const eslesen = mutfaklar.find(
-      (m) => m.id === mutfakId || m.kimlik === mutfakId || m.sahip_id === mutfakId
+      (m) =>
+        m.id === mutfakId ||
+        m.kimlik === mutfakId ||
+        m.sahip_id === mutfakId ||
+        (aktifKullanici?.kimlik && (m.id === aktifKullanici.kimlik || m.sahip_id === aktifKullanici.kimlik)) ||
+        (aktifKullanici?.telefon && m.telefon === aktifKullanici.telefon)
     );
     return eslesen?.id || eslesen?.kimlik || mutfakId;
   };

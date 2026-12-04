@@ -24,6 +24,7 @@ import {
   koleksiyonuCanliDinle,
   belgeKaydet,
 } from '@/src/veritabani/FirebaseKoleksiyonServisi';
+import { siparisTutarBilesenleriniCoz } from '@/src/MalzemeCekmeceleri/HakedisServisi';
 
 interface MutfakCuzdanSekmesiProps {
   mutfakId: string;
@@ -56,6 +57,7 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
   const { mutfakAltLimit } = useHakedisLimitleri();
 
   const [canliMutfakKaydi, setCanliMutfakKaydi] = useState<any>(mutfakKaydi || null);
+  const [hakedisHareketleri, setHakedisHareketleri] = useState<any[]>([]);
 
   // IBAN Bilgileri (Firestore'daki mutfak kaydından yüklenir ve kaydedilir)
   const [hesapSahibi, setHesapSahibi] = useState('');
@@ -103,6 +105,16 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
     return () => abonelikDurdur();
   }, [mutfakId]);
 
+  useEffect(() => {
+    if (!canliFirebaseAktifMi() || !mutfakId) return;
+
+    const abonelikDurdur = koleksiyonuCanliDinle<any>('hakedis_hareketleri', (liste) => {
+      setHakedisHareketleri(Array.isArray(liste) ? liste : []);
+    });
+
+    return () => abonelikDurdur();
+  }, [mutfakId]);
+
   const etkinMutfakKaydi = canliMutfakKaydi || mutfakKaydi;
   const ekMutfakKimlikleri = [
     etkinMutfakKaydi?.id,
@@ -110,46 +122,120 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
     etkinMutfakKaydi?.sahip_id,
   ].filter(Boolean) as string[];
 
-  const siparisUrunTutariBul = (s: any): number => {
-    if (s?.urun_tutari !== undefined && s?.urun_tutari !== null) {
-      return Math.max(0, Number(s.urun_tutari) || 0);
-    }
-    const toplamTutar = Math.max(0, Number(s?.toplam_tutar || s?.toplamTutar || s?.tutar || 0));
-    const teslimatUcreti = Math.max(0, Number(s?.teslimat_ucreti ?? s?.teslimatUcreti ?? 0));
-    return Math.max(0, Math.round((toplamTutar - teslimatUcreti) * 100) / 100);
+  const hakedisMutfagaAitMi = (kayitMutfakId?: string): boolean => {
+    if (!kayitMutfakId) return false;
+    if (kayitMutfakId === mutfakId || ekMutfakKimlikleri.includes(kayitMutfakId)) return true;
+    return (
+      VARSAYILAN_MUTFAK_IDLER.includes(mutfakId) &&
+      VARSAYILAN_MUTFAK_IDLER.includes(kayitMutfakId)
+    );
   };
 
   // Süper Admin öncelik sırasıyla canlı komisyon + sabit bedel + giriş ücreti çözümlemesi
   const finansKurali = finansKuraliGetir(mutfakId, etkinMutfakKaydi, ekMutfakKimlikleri);
-  const brutSatis =
-    Array.isArray(gecerliSiparisler) && gecerliSiparisler.length > 0
-      ? Math.round(
-          gecerliSiparisler.reduce((acc, s) => acc + siparisUrunTutariBul(s), 0) * 100
-        ) / 100
-      : Math.max(0, Number(toplamSatisTutari) || 0);
 
-  const platformKomisyonu = (() => {
-    if (Array.isArray(gecerliSiparisler) && gecerliSiparisler.length > 0) {
-      const toplam = gecerliSiparisler.reduce((acc, s) => {
-        const urunTutari = siparisUrunTutariBul(s);
-        const yuzdeBedel = (urunTutari * finansKurali.komisyonOrani) / 100;
-        const kayitliSabit = Number(s?.platform_bedeli || 0);
-        const sabitBedel = kayitliSabit > 0 ? kayitliSabit : finansKurali.platformSabitUcret;
-        return acc + yuzdeBedel + sabitBedel;
-      }, 0);
-      return Math.round(toplam * 100) / 100;
+  const mutfakHakedisHaritasi = (() => {
+    const harita = new Map<string, any>();
+    hakedisHareketleri.forEach((h) => {
+      if (!hakedisMutfagaAitMi(h?.mutfak_id)) return;
+      const anahtar = String(h?.siparis_id || h?.id || h?.siparis_kodu || '').trim();
+      if (anahtar) harita.set(anahtar, h);
+    });
+    return harita;
+  })();
+
+  const { brutSatis, platformKomisyonu, toplamHakEdilenNet } = (() => {
+    const hasSiparis = Array.isArray(gecerliSiparisler) && gecerliSiparisler.length > 0;
+    const hasHakedis = mutfakHakedisHaritasi.size > 0;
+
+    if (!hasSiparis && !hasHakedis) {
+      const brut = Math.max(0, Number(toplamSatisTutari) || 0);
+      const komisyon =
+        kayitliKomisyonTutari !== undefined && Number.isFinite(kayitliKomisyonTutari)
+          ? Math.max(0, Number(kayitliKomisyonTutari) || 0)
+          : brut > 0
+          ? Math.round((((brut * finansKurali.komisyonOrani) / 100) + finansKurali.platformSabitUcret) * 100) / 100
+          : 0;
+      const net = Math.max(0, Math.round((brut - komisyon) * 100) / 100);
+      return { brutSatis: brut, platformKomisyonu: komisyon, toplamHakEdilenNet: net };
     }
 
-    if (brutSatis <= 0) return 0;
-    return (
-      Math.round(
-        (((brutSatis * finansKurali.komisyonOrani) / 100) + finansKurali.platformSabitUcret) * 100
-      ) / 100
-    );
+    const islenenSiparisAnahtarlari = new Set<string>();
+    let toplamUrun = 0;
+    let toplamKomisyon = 0;
+    let toplamNet = 0;
+
+    (gecerliSiparisler || []).forEach((s) => {
+      const sId = String(s?.id || '').trim();
+      const sKod = String(s?.siparis_kodu || s?.siparisKodu || '').trim();
+      const eslesenHakedis =
+        (sId && mutfakHakedisHaritasi.get(sId)) ||
+        (sKod && mutfakHakedisHaritasi.get(sKod)) ||
+        null;
+
+      if (sId) islenenSiparisAnahtarlari.add(sId);
+      if (sKod) islenenSiparisAnahtarlari.add(sKod);
+      if (eslesenHakedis?.siparis_id) islenenSiparisAnahtarlari.add(String(eslesenHakedis.siparis_id));
+
+      if (eslesenHakedis) {
+        const urun = Math.max(0, Number(eslesenHakedis.urun_tutari ?? 0));
+        const komisyonVePlatform =
+          Math.max(0, Number(eslesenHakedis.komisyon_tutari ?? 0)) +
+          Math.max(0, Number(eslesenHakedis.platform_bedeli ?? 0));
+        const net =
+          eslesenHakedis.net_hakedis !== undefined
+            ? Number(eslesenHakedis.net_hakedis)
+            : Math.round((urun - komisyonVePlatform) * 100) / 100;
+        toplamUrun += urun;
+        toplamKomisyon += komisyonVePlatform;
+        toplamNet += net;
+        return;
+      }
+
+      const { urunTutari } = siparisTutarBilesenleriniCoz(s);
+      const yuzdeBedel =
+        s?.komisyon_tutari !== undefined && s?.komisyon_tutari !== null
+          ? Math.max(0, Number(s.komisyon_tutari) || 0)
+          : Math.round(((urunTutari * finansKurali.komisyonOrani) / 100) * 100) / 100;
+      const sabitBedel =
+        s?.platform_bedeli !== undefined && s?.platform_bedeli !== null
+          ? Math.max(0, Number(s.platform_bedeli) || 0)
+          : Math.round(finansKurali.platformSabitUcret * 100) / 100;
+      const net =
+        s?.net_hakedis !== undefined && s?.net_hakedis !== null
+          ? Number(s.net_hakedis)
+          : Math.round((urunTutari - yuzdeBedel - sabitBedel) * 100) / 100;
+
+      toplamUrun += urunTutari;
+      toplamKomisyon += yuzdeBedel + sabitBedel;
+      toplamNet += net;
+    });
+
+    // Sipariş listesinde olmayan tahakkuk etmiş hakediş hareketlerini de ekle
+    mutfakHakedisHaritasi.forEach((h, anahtar) => {
+      if (islenenSiparisAnahtarlari.has(anahtar)) return;
+      if (h?.siparis_kodu && islenenSiparisAnahtarlari.has(String(h.siparis_kodu))) return;
+      const urun = Math.max(0, Number(h.urun_tutari ?? 0));
+      const komisyonVePlatform =
+        Math.max(0, Number(h.komisyon_tutari ?? 0)) +
+        Math.max(0, Number(h.platform_bedeli ?? 0));
+      const net =
+        h.net_hakedis !== undefined
+          ? Number(h.net_hakedis)
+          : Math.round((urun - komisyonVePlatform) * 100) / 100;
+      toplamUrun += urun;
+      toplamKomisyon += komisyonVePlatform;
+      toplamNet += net;
+    });
+
+    return {
+      brutSatis: Math.round(toplamUrun * 100) / 100,
+      platformKomisyonu: Math.round(toplamKomisyon * 100) / 100,
+      toplamHakEdilenNet: Math.max(0, Math.round(toplamNet * 100) / 100),
+    };
   })();
 
   const gosterilenOran = finansKurali.komisyonOrani;
-  const toplamHakEdilenNet = Math.max(0, Math.round((brutSatis - platformKomisyonu) * 100) / 100);
 
   // Mutfak talepleri
   const mutfakTalepleri = talepler.filter((t) =>

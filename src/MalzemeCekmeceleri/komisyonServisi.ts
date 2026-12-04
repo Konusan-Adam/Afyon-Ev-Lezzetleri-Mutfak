@@ -108,20 +108,27 @@ export function mutfakFinansKuraliCoz(
 }
 
 export const komisyonHesapla = (
-  toplamTutar: number,
+  tutar: number,
   ayarlar: KomisyonAyarTipi[],
   mutfakId: string,
-  mutfakKaydi?: any
+  mutfakKaydi?: any,
+  teslimatUcreti: number = 0
 ) => {
   const kural = mutfakFinansKuraliCoz(ayarlar, mutfakId, mutfakKaydi);
-  const komisyonTutari = (toplamTutar * kural.komisyonOrani) / 100;
-  const platformBedeli = kural.platformSabitUcret;
-  const netHakedis = toplamTutar - komisyonTutari - platformBedeli;
+  const gecerliTeslimat = Math.max(0, Number(teslimatUcreti) || 0);
+  const urunTutari = Math.max(
+    0,
+    Math.round((Math.max(0, Number(tutar) || 0) - gecerliTeslimat) * 100) / 100
+  );
+  const komisyonTutari = Math.round(((urunTutari * kural.komisyonOrani) / 100) * 100) / 100;
+  const platformBedeli = Math.round(kural.platformSabitUcret * 100) / 100;
+  const netHakedis = Math.round((urunTutari - komisyonTutari - platformBedeli) * 100) / 100;
 
   return {
     oran: kural.komisyonOrani,
-    komisyonTutari: Math.round(komisyonTutari * 100) / 100,
-    platformBedeli: Math.round(platformBedeli * 100) / 100,
-    netHakedis: Math.round(netHakedis * 100) / 100,
+    urunTutari,
+    komisyonTutari,
+    platformBedeli,
+    netHakedis,
   };
 };

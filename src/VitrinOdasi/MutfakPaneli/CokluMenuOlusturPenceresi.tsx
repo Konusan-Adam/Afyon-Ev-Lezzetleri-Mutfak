@@ -47,7 +47,15 @@ export const CokluMenuOlusturPenceresi: React.FC<CokluMenuOlusturPenceresiProps>
   );
   const [kalemler, setKalemler] = useState<CokluMenuKalemiTipi[]>(
     duzenlenecekMenu?.kalemler?.length
-      ? duzenlenecekMenu.kalemler
+      ? duzenlenecekMenu.kalemler.map((k, indeks) => ({
+          ...k,
+          id: k.id || `kalem_${Date.now()}_${indeks}`,
+          sira: indeks,
+          ad: String(k.ad || (k as any).baslik || (k as any).yemek_adi || ''),
+          aciklama: String(k.aciklama || ''),
+          fiyat: Number(k.fiyat) || 0,
+          gorsel_url: String(k.gorsel_url || ''),
+        }))
       : [bosKalemOlustur(0), bosKalemOlustur(1)]
   );
 
@@ -111,7 +119,7 @@ export const CokluMenuOlusturPenceresi: React.FC<CokluMenuOlusturPenceresiProps>
       setHata(
         fiyatTipi === 'kalem_toplam'
           ? 'Kalem toplam fiyatı 0 ₺ olamaz; lütfen çeşitlere fiyat giriniz.'
-          : 'Lütfen geçerli bir toplam paket fiyatı giriniz.'
+          : 'Lütfen geçerli bir toplam menü fiyatı giriniz.'
       );
       return;
     }
@@ -222,14 +230,14 @@ export const CokluMenuOlusturPenceresi: React.FC<CokluMenuOlusturPenceresiProps>
                 onChange={(e) => setFiyatTipi(e.target.value as 'paket' | 'kalem_toplam')}
                 className="w-full bg-[#130713] border border-purple-900/70 rounded-xl px-3 py-2.5 text-white focus:border-amber-400 outline-none font-semibold"
               >
-                <option value="paket">Sabit Paket Fiyatı</option>
+                <option value="paket">Sabit Menü Fiyatı</option>
                 <option value="kalem_toplam">Çeşit Fiyatlarının Toplamı ({kalemlerToplami} ₺)</option>
               </select>
             </div>
 
             {fiyatTipi === 'paket' ? (
               <div>
-                <label className="block text-gray-300 font-semibold mb-1">Toplam Paket Fiyatı (₺) *</label>
+                <label className="block text-gray-300 font-semibold mb-1">Toplam Menü Fiyatı (₺) *</label>
                 <input
                   type="number"
                   min="1"

@@ -140,7 +140,7 @@ export const CokluMenuKalemSatiri: React.FC<CokluMenuKalemSatiriProps> = ({
                   onChange={(e) =>
                     onDegistir({ ...kalem, fiyat: e.target.value ? Number(e.target.value) : 0 })
                   }
-                  placeholder={paketFiyatModu ? 'Dahil / 0 ₺' : 'Fiyat (₺)'}
+                  placeholder={paketFiyatModu ? 'Menüye Dahil / 0 ₺' : 'Fiyat (₺)'}
                   className="w-full bg-[#1C0722] border border-purple-900/70 rounded-xl px-3 py-2 pr-7 text-xs text-amber-300 font-bold placeholder-gray-500 focus:border-amber-400 outline-none"
                 />
                 <span className="absolute right-2.5 top-2 text-[11px] text-amber-400 font-bold">₺</span>
