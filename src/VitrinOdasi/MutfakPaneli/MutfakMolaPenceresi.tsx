@@ -15,19 +15,28 @@ export const MutfakMolaPenceresi: React.FC<MutfakMolaPenceresiProps> = ({
   onKapat,
 }) => {
   const [secilenSureDk, setSecilenSureDk] = useState<number>(30);
+  const [ozelDakikaGirdisi, setOzelDakikaGirdisi] = useState<string>('30');
   const [kaydediliyor, setKaydediliyor] = useState(false);
 
   const hedefMutfakId = mutfakKaydi?.id || mutfakKaydi?.kimlik || mutfakId;
+  const gecerliSureDk = Math.max(1, Math.min(240, Number(secilenSureDk) || 15));
+
+  const sureSec = (dk: number) => {
+    const sinirli = Math.max(1, Math.min(240, Math.round(dk)));
+    setSecilenSureDk(sinirli);
+    setOzelDakikaGirdisi(String(sinirli));
+  };
 
   const molaBaslat = async () => {
     setKaydediliyor(true);
-    const bitisZamani = new Date(Date.now() + secilenSureDk * 60 * 1000).toISOString();
+    const bitisZamani = new Date(Date.now() + gecerliSureDk * 60 * 1000).toISOString();
 
     if (canliFirebaseAktifMi() && hedefMutfakId) {
       try {
         await belgeKaydet('mutfaklar', hedefMutfakId, {
           mola_durumu: true,
           mola_bitis_zamani: bitisZamani,
+          mola_suresi_dk: gecerliSureDk,
           acik_mi: false,
         });
       } catch (err) {
@@ -70,7 +79,7 @@ export const MutfakMolaPenceresi: React.FC<MutfakMolaPenceresiProps> = ({
             </div>
             <div>
               <h3 className="font-black text-sm text-white">Mutfak Dinlenme / Mola Modu</h3>
-              <p className="text-[11px] text-purple-300">Geçici olarak sipariş alımını durdurun</p>
+              <p className="text-[11px] text-purple-300">Süre dolunca dükkan otomatik açılır ve alarm çalar</p>
             </div>
           </div>
           <button type="button" onClick={onKapat} className="text-gray-400 hover:text-white cursor-pointer">
@@ -86,11 +95,11 @@ export const MutfakMolaPenceresi: React.FC<MutfakMolaPenceresiProps> = ({
               <div>
                 <h4 className="font-black text-amber-300 text-sm">Mutfağınız Şu An Molada!</h4>
                 <p className="text-xs text-amber-200/80 mt-1">
-                  Vitrinde &ldquo;Mutfak dinlenmede&rdquo; olarak görünüyorsunuz. Yeni sipariş alımı durdurulmuştur.
+                  Vitrinde &ldquo;Mutfak dinlenmede&rdquo; olarak görünüyorsunuz. Süre dolduğunda dükkan otomatik açılıp alarm çalacaktır.
                 </p>
                 {mutfakKaydi?.mola_bitis_zamani && (
-                  <p className="text-[11px] text-purple-300 mt-2 font-mono">
-                    Tahmini Bitiş: {new Date(mutfakKaydi.mola_bitis_zamani).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}
+                  <p className="text-[11px] text-purple-300 mt-2 font-mono tabular-nums">
+                    Otomatik Açılış: {new Date(mutfakKaydi.mola_bitis_zamani).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}
                   </p>
                 )}
               </div>
@@ -106,24 +115,47 @@ export const MutfakMolaPenceresi: React.FC<MutfakMolaPenceresiProps> = ({
           ) : (
             <div className="space-y-4">
               <p className="text-gray-300 leading-relaxed">
-                Tencereyi tazelemek, fırını temizlemek veya kısa bir dinlenme arası vermek istediğinizde mola başlatabilirsiniz. Mola süresince dükkanınız kapalı konuma geçer.
+                Girdiğiniz dakika tamamlandığında mutfağınız otomatik olarak siparişe açılır ve onaylayana kadar durmayan hatırlatma alarmı çalar.
               </p>
 
-              <div className="grid grid-cols-3 gap-2">
-                {[15, 30, 60].map((dk) => (
+              <div className="grid grid-cols-4 gap-2">
+                {[10, 15, 30, 60].map((dk) => (
                   <button
                     key={dk}
                     type="button"
-                    onClick={() => setSecilenSureDk(dk)}
-                    className={`py-3 rounded-2xl font-black text-xs border transition-all cursor-pointer ${
-                      secilenSureDk === dk
+                    onClick={() => sureSec(dk)}
+                    className={`py-2.5 rounded-xl font-black text-xs border transition-all cursor-pointer tabular-nums ${
+                      gecerliSureDk === dk
                         ? 'bg-amber-500 text-purple-950 border-amber-400 shadow-md'
                         : 'bg-[#130617] border-purple-900/60 text-purple-200 hover:border-purple-700'
                     }`}
                   >
-                    {dk >= 60 ? `${dk / 60} Saat` : `${dk} Dakika`}
+                    {dk >= 60 ? `${dk / 60} Saat` : `${dk} Dk`}
                   </button>
                 ))}
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-purple-200 mb-1">
+                  Özel Mola Süresi (Dakika: 1 - 240)
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min={1}
+                    max={240}
+                    value={ozelDakikaGirdisi}
+                    onChange={(e) => {
+                      setOzelDakikaGirdisi(e.target.value);
+                      const sayi = parseInt(e.target.value, 10);
+                      if (Number.isFinite(sayi) && sayi >= 1) {
+                        setSecilenSureDk(Math.min(240, sayi));
+                      }
+                    }}
+                    className="w-full bg-[#130617] border border-purple-900/70 rounded-xl px-3 py-2 text-white font-mono tabular-nums focus:outline-none focus:border-amber-400"
+                  />
+                  <span className="text-xs font-bold text-purple-300 shrink-0">dakika</span>
+                </div>
               </div>
 
               <button
@@ -137,7 +169,12 @@ export const MutfakMolaPenceresi: React.FC<MutfakMolaPenceresiProps> = ({
                 ) : (
                   <>
                     <Coffee className="w-4 h-4" />
-                    <span>{secilenSureDk >= 60 ? `${secilenSureDk / 60} Saat` : `${secilenSureDk} Dk`} Mola Başlat</span>
+                    <span className="tabular-nums">
+                      {gecerliSureDk >= 60 && gecerliSureDk % 60 === 0
+                        ? `${gecerliSureDk / 60} Saat`
+                        : `${gecerliSureDk} Dk`}{' '}
+                      Mola Başlat
+                    </span>
                   </>
                 )}
               </button>

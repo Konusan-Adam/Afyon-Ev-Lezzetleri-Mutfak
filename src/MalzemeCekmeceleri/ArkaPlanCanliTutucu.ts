@@ -1,13 +1,15 @@
 // Arka Plan Canlı Tutucu (Android RAM & LMK Koruması)
 // Uygulama simge durumuna alındığında işletim sisteminin uygulamayı öldürmesini engeller.
 
+import { androidKopruMevcutMu } from './Mutfak/AndroidKopruServisi';
+
 let sesMerkezi: any = null;
 let sessizOsilator: any = null;
 let kalpAtisiZamanlayici: any = null;
 let aktifMi = false;
 
 export const arkaPlanCanliTutucuBaslat = () => {
-  if (typeof window === 'undefined' || aktifMi) return;
+  if (typeof window === 'undefined' || aktifMi || androidKopruMevcutMu()) return;
   aktifMi = true;
 
   try {

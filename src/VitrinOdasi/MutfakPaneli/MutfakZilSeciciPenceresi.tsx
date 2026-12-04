@@ -15,6 +15,7 @@ import {
   HAZIR_ZIL_SESLERI,
   OzelZilDosyasi,
   ZilSesKimligi,
+  androidZilTercihiniSenkronizeEt,
   ozelZilDosyasiniGetir,
   ozelZilDosyasiniSil,
   ozelZilDosyasiKaydet,
@@ -56,6 +57,7 @@ export const MutfakZilSeciciPenceresi: React.FC<MutfakZilSeciciPenceresiProps> =
   useEffect(() => {
     if (!acik) {
       mutfakZiliDurdur();
+      androidZilTercihiniSenkronizeEt();
       setOnizlenenKimlik(null);
       setKesintisizTestAcik(false);
       return;

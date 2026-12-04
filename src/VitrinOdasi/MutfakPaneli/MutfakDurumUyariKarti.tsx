@@ -7,6 +7,8 @@ interface MutfakDurumUyariKartiProps {
   onayBekliyorMu: boolean;
   askiGerekcesi?: string;
   redGerekcesi?: string;
+  kacirilanSiparisSayisi?: number;
+  kacirilanSiparisTutari?: number;
   onBelgelerimeGit?: () => void;
 }
 
@@ -16,6 +18,8 @@ export const MutfakDurumUyariKarti: React.FC<MutfakDurumUyariKartiProps> = ({
   onayBekliyorMu,
   askiGerekcesi,
   redGerekcesi,
+  kacirilanSiparisSayisi = 0,
+  kacirilanSiparisTutari = 0,
   onBelgelerimeGit,
 }) => {
   if (!askidaMi && !reddedildiMi && !onayBekliyorMu) {
@@ -64,6 +68,12 @@ export const MutfakDurumUyariKarti: React.FC<MutfakDurumUyariKartiProps> = ({
               {redGerekcesi ||
                 'Başvurunuzda eksik veya güncellenmesi gereken evrak/adres bilgisi bulunmaktadır.'}
             </p>
+            {kacirilanSiparisSayisi > 0 && (
+              <p className="text-[11px] font-bold text-amber-300 tabular-nums">
+                Kaçırılan sipariş: {kacirilanSiparisSayisi} adet
+                {kacirilanSiparisTutari > 0 ? ` (${kacirilanSiparisTutari} ₺)` : ''}
+              </p>
+            )}
           </div>
         </div>
         {onBelgelerimeGit && (
@@ -91,6 +101,12 @@ export const MutfakDurumUyariKarti: React.FC<MutfakDurumUyariKartiProps> = ({
           <p className="text-xs text-amber-200/80 leading-relaxed">
             Başvurunuz Süper Admin tarafından incelenmektedir. Onay tamamlanana kadar operasyon ekranları ve canlı sipariş akışı kapalı tutulmaktadır.
           </p>
+          {kacirilanSiparisSayisi > 0 && (
+            <p className="text-[11px] font-bold text-amber-300 tabular-nums">
+              Eksik evrak/onay süresinde kaçırılan sipariş: {kacirilanSiparisSayisi} adet
+              {kacirilanSiparisTutari > 0 ? ` (${kacirilanSiparisTutari} ₺)` : ''}
+            </p>
+          )}
         </div>
       </div>
       {onBelgelerimeGit && (

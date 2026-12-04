@@ -1,9 +1,11 @@
 /**
- * 🦁 Afyon Ev Lezzetleri — Ev Aşçısı Yasal Belgeler ve İzinler Modülü
- * 
+ * Afyon Ev Lezzetleri — Ev Mutfağı & Ticari Mutfak Yasal Belgeler ve İzinler Modülü
+ *
  * Yasal Dayanaklar:
  * 1. 1593 Sayılı Umumi Hıfzıssıhha Kanunu & Hijyen Eğitimi Yönetmeliği (MEB / Halk Eğitim)
  * 2. 193 Sayılı Gelir Vergisi Kanunu Madde 9/10 ve 9/6 (Evde İmal Edilen Malların Satışında Esnaf Muafiyeti)
+ * 3. 5996 Sayılı Veteriner Hizmetleri, Bitki Sağlığı, Gıda ve Yem Kanunu (Gıda İşletme Kayıt Belgesi)
+ * 4. 213 Sayılı VUK (Vergi Levhası) & İşyeri Açma ve Çalışma Ruhsatlarına İlişkin Yönetmelik
  */
 
 export type BelgeOnayDurumu =
@@ -14,27 +16,40 @@ export type BelgeOnayDurumu =
   | 'yuklenmedi';
 
 export interface AsciYasalBelgeleri {
-  // 1. Hijyen Belgesi
   hijyenBelgesiVarMi: boolean;
   hijyenBeyan?: 'evet' | 'alacagim' | 'hayir_alacagim' | string;
   hijyenBarkodNo?: string;
   hijyenBelgeGorseliUrl?: string;
   hijyenVerilisTarihi?: string;
-  hijyenKurum?: string; // Örn: Afyonkarahisar Halk Eğitimi Merkezi
+  hijyenKurum?: string;
   hijyenOnayDurumu: BelgeOnayDurumu;
   hijyenRedSebebi?: string;
 
-  // 2. Esnaf Vergi Muafiyet Belgesi
   esnafMuafiyetVarMi: boolean;
   muafiyetBeyan?: 'evet' | 'alacagim' | 'hayir_alacagim' | string;
   vergiMuafiyetNo?: string;
-  vergiDairesi?: string; // Örn: Afyonkarahisar Kocatepe Vergi Dairesi
+  vergiDairesi?: string;
   muafiyetBelgeGorseliUrl?: string;
+  vergiLevhasiGorseliUrl?: string;
   muafiyetVerilisTarihi?: string;
   muafiyetOnayDurumu: BelgeOnayDurumu;
   muafiyetRedSebebi?: string;
 
-  // 3. Genel Uyumluluk
+  isletmeKayitNo?: string;
+  isletmeKayitGorseliUrl?: string;
+  isletmeKayitOnayDurumu?: BelgeOnayDurumu;
+  isletmeKayitRedSebebi?: string;
+
+  calismaRuhsatiNo?: string;
+  calismaRuhsatiGorseliUrl?: string;
+  calismaRuhsatiOnayDurumu?: BelgeOnayDurumu;
+  calismaRuhsatiRedSebebi?: string;
+
+  yetkiliKimlikNo?: string;
+  yetkiliBelgeGorseliUrl?: string;
+  yetkiliBelgeOnayDurumu?: BelgeOnayDurumu;
+  yetkiliBelgeRedSebebi?: string;
+
   sonGuncellemeTarihi: string;
 }
 
@@ -42,24 +57,51 @@ export const RESMI_BELGE_REHBERI = {
   hijyen: {
     baslik: 'MEB Onaylı Hijyen Eğitimi Belgesi',
     kanun: '1593 Sayılı Umumi Hıfzıssıhha Kanunu & Hijyen Eğitimi Yönetmeliği',
-    nasilAlinir: 'Afyonkarahisar Merkez ve İlçe Halk Eğitimi Merkezlerinden veya e-Yaygın sistemi üzerinden 8 saatlik eğitimi tamamlayarak e-Devlet onaylı barkodlu belgenizi hemen alabilirsiniz.',
+    nasilAlinir:
+      'Afyonkarahisar Merkez ve İlçe Halk Eğitimi Merkezlerinden veya e-Yaygın sistemi üzerinden eğitimi tamamlayarak e-Devlet onaylı barkodlu belgenizi hemen alabilirsiniz.',
     eDevletLink: 'https://www.turkiye.gov.tr/meb-sertifika-bilgileri-sorgulama',
     zorunluMu: true,
   },
   esnafMuafiyeti: {
     baslik: 'Evden Satış Esnaf Vergi Muafiyet Belgesi',
     kanun: '193 Sayılı Gelir Vergisi Kanunu 9. Madde (6 ve 10 Nolu Bentler)',
-    nasilAlinir: 'İnteraktif Vergi Dairesi (ivd.gib.gov.tr) veya e-Devlet üzerinden hiçbir harç veya vergi ödemeden "Evde İmal Edilen Malların İnternetten Satışına İlişkin Esnaf Muafiyeti Belgesi" talebinde bulunup anında alabilirsiniz.',
+    nasilAlinir:
+      'İnteraktif Vergi Dairesi (ivd.gib.gov.tr) veya e-Devlet üzerinden "Evde İmal Edilen Malların İnternetten Satışına İlişkin Esnaf Muafiyeti Belgesi" talebinde bulunup anında alabilirsiniz.',
     eDevletLink: 'https://dijital.gib.gov.tr',
     zorunluMu: true,
   },
   ticariIsletme: {
-    baslik: 'Vergi Levhası / İşletme & Gıda Kayıt Belgesi',
-    kanun: '213 Sayılı VUK (Vergi Levhası) & 5996 Sayılı Gıda İşletme Kayıt / İşyeri Ruhsatı',
-    nasilAlinir: 'Dijital Vergi Dairesi (ivd.gib.gov.tr) üzerinden güncel barkodlu Vergi Levhanızı veya İşletme Kayıt / Çalışma Ruhsatınızın fotoğrafını yükleyip vergi numaranızı giriniz.',
+    baslik: 'Vergi Levhası',
+    kanun: '213 Sayılı Vergi Usul Kanunu (VUK)',
+    nasilAlinir:
+      'Dijital Vergi Dairesi (ivd.gib.gov.tr) üzerinden güncel barkodlu Vergi Levhanızı indirip fotoğrafını yükleyiniz ve vergi numaranızı giriniz.',
     eDevletLink: 'https://dijital.gib.gov.tr',
     zorunluMu: true,
-  }
+  },
+  gidaIsletmeKayit: {
+    baslik: 'Tarım Bakanlığı Gıda İşletme Kayıt Belgesi',
+    kanun: '5996 Sayılı Veteriner Hizmetleri, Bitki Sağlığı, Gıda ve Yem Kanunu',
+    nasilAlinir:
+      'Bağlı bulunduğunuz İl veya İlçe Tarım ve Orman Müdürlüğü’ne başvurarak hem ev mutfakları hem de ticari restoranlar için Gıda İşletme Kayıt Belgesi alabilirsiniz.',
+    eDevletLink: 'https://www.turkiye.gov.tr/tarim-ve-orman-bakanligi-gida-isletme-kayit',
+    zorunluMu: true,
+  },
+  calismaRuhsati: {
+    baslik: 'İşyeri Açma ve Çalışma Ruhsatı',
+    kanun: 'İşyeri Açma ve Çalışma Ruhsatlarına İlişkin Yönetmelik',
+    nasilAlinir:
+      'Bağlı bulunduğunuz Belediyeden işletmenize ait İşyeri Açma ve Çalışma Ruhsatının fotoğrafını ve ruhsat numarasını ekleyiniz.',
+    eDevletLink: 'https://www.turkiye.gov.tr',
+    zorunluMu: true,
+  },
+  yetkiliKimlikImza: {
+    baslik: 'Yetkili Kimlik & İmza Sirküleri / Beyannamesi',
+    kanun: 'Ticari İşletme Yetkili Doğrulaması',
+    nasilAlinir:
+      'Şirket yetkilisi kimlik ön yüzü ile şahıs işletmelerinde imza beyannamesi, şirketlerde imza sirküleri görselini yükleyiniz.',
+    eDevletLink: 'https://www.turkiye.gov.tr',
+    zorunluMu: true,
+  },
 };
 
 export type BelgeBeyanDurumu = 'evet' | 'hayir_alacagim' | '';
@@ -88,7 +130,11 @@ export function belgeBeyaniniCozumle(
     return 'evet';
   }
   if (belgeKayitBeyani === 'evet') return 'evet';
-  if (kullaniciBeyani === 'evet' || kullaniciBeyani === 'hayir_alacagim' || kullaniciBeyani === 'alacagim') {
+  if (
+    kullaniciBeyani === 'evet' ||
+    kullaniciBeyani === 'hayir_alacagim' ||
+    kullaniciBeyani === 'alacagim'
+  ) {
     return kullaniciBeyani === 'alacagim' ? 'hayir_alacagim' : kullaniciBeyani;
   }
   if (belgelerVarMi === true) return 'evet';
@@ -184,17 +230,28 @@ export function belgeDurumOzetiGetir(
   };
 }
 
-export const EKSIK_BELGE_HATIRLATMA_ARALIGI_MS = 10 * 24 * 60 * 60 * 1000;
+// 3 günde bir zil + bildirim aralığı
+export const EKSIK_BELGE_HATIRLATMA_ARALIGI_MS = 3 * 24 * 60 * 60 * 1000;
 
 export interface EksikBelgeAnalizi {
   ticariMi: boolean;
   hijyenEksik: boolean;
   ikinciBelgeEksik: boolean;
+  isletmeKayitEksik: boolean;
+  calismaRuhsatiEksik: boolean;
+  yetkiliBelgeEksik: boolean;
   eksikBelgeler: string[];
   eksikVarMi: boolean;
+  ucGunlukUyariGerekliMi: boolean;
   onGunlukUyariGerekliMi: boolean;
   sonHatirlatmaZamaniMs: number | null;
   kalanGun: number;
+}
+
+export interface KacirilanSiparisOzeti {
+  sayi: number;
+  toplamTutar: number;
+  sonTarih?: string;
 }
 
 function tarihMsCoz(deger?: unknown): number | null {
@@ -276,11 +333,42 @@ export function eksikBelgeDurumuAnalizEt(
         b.muafiyetBeyan === 'alacagim' ||
         b.muafiyetBeyan === 'hayir_alacagim'));
 
+  const isletmeKayitBilgiVar = Boolean(
+    (typeof b.isletmeKayitGorseliUrl === 'string' && b.isletmeKayitGorseliUrl.trim()) ||
+      (typeof b.isletmeKayitNo === 'string' && b.isletmeKayitNo.trim())
+  );
+  const isletmeKayitOnayli = b.isletmeKayitOnayDurumu === 'onaylandi';
+  const isletmeKayitReddedildi = b.isletmeKayitOnayDurumu === 'reddedildi';
+  const isletmeKayitEksik =
+    isletmeKayitReddedildi || (!isletmeKayitOnayli && !isletmeKayitBilgiVar);
+
+  const calismaRuhsatiBilgiVar = Boolean(
+    (typeof b.calismaRuhsatiGorseliUrl === 'string' && b.calismaRuhsatiGorseliUrl.trim()) ||
+      (typeof b.calismaRuhsatiNo === 'string' && b.calismaRuhsatiNo.trim())
+  );
+  const calismaRuhsatiOnayli = b.calismaRuhsatiOnayDurumu === 'onaylandi';
+  const calismaRuhsatiReddedildi = b.calismaRuhsatiOnayDurumu === 'reddedildi';
+  const calismaRuhsatiEksik =
+    ticariMi &&
+    (calismaRuhsatiReddedildi || (!calismaRuhsatiOnayli && !calismaRuhsatiBilgiVar));
+
+  const yetkiliBilgiVar = Boolean(
+    (typeof b.yetkiliBelgeGorseliUrl === 'string' && b.yetkiliBelgeGorseliUrl.trim()) ||
+      (typeof b.yetkiliKimlikNo === 'string' && b.yetkiliKimlikNo.trim())
+  );
+  const yetkiliOnayli = b.yetkiliBelgeOnayDurumu === 'onaylandi';
+  const yetkiliReddedildi = b.yetkiliBelgeOnayDurumu === 'reddedildi';
+  const yetkiliBelgeEksik =
+    ticariMi && (yetkiliReddedildi || (!yetkiliOnayli && !yetkiliBilgiVar));
+
   const eksikBelgeler: string[] = [];
   if (hijyenEksik) eksikBelgeler.push('MEB Hijyen Belgesi');
   if (ikinciBelgeEksik) {
-    eksikBelgeler.push(ticariMi ? 'Vergi Levhası / İşletme Belgesi' : 'Esnaf Vergi Muafiyet Belgesi');
+    eksikBelgeler.push(ticariMi ? 'Vergi Levhası' : 'Esnaf Vergi Muafiyet Belgesi');
   }
+  if (isletmeKayitEksik) eksikBelgeler.push('Tarım Bakanlığı Gıda İşletme Kayıt Belgesi');
+  if (calismaRuhsatiEksik) eksikBelgeler.push('İşyeri Açma ve Çalışma Ruhsatı');
+  if (yetkiliBelgeEksik) eksikBelgeler.push('Yetkili Kimlik / İmza Beyannamesi');
 
   const eksikVarMi = eksikBelgeler.length > 0;
   if (!eksikVarMi) {
@@ -288,8 +376,12 @@ export function eksikBelgeDurumuAnalizEt(
       ticariMi,
       hijyenEksik: false,
       ikinciBelgeEksik: false,
+      isletmeKayitEksik: false,
+      calismaRuhsatiEksik: false,
+      yetkiliBelgeEksik: false,
       eksikBelgeler: [],
       eksikVarMi: false,
+      ucGunlukUyariGerekliMi: false,
       onGunlukUyariGerekliMi: false,
       sonHatirlatmaZamaniMs: null,
       kalanGun: 0,
@@ -301,7 +393,7 @@ export function eksikBelgeDurumuAnalizEt(
   const referansMs = kayitliHatirlatmaMs ?? olusturmaMs;
   const simdi = Date.now();
   const gecenMs = referansMs ? Math.max(0, simdi - referansMs) : EKSIK_BELGE_HATIRLATMA_ARALIGI_MS;
-  const onGunlukUyariGerekliMi = gecenMs >= EKSIK_BELGE_HATIRLATMA_ARALIGI_MS;
+  const ucGunlukUyariGerekliMi = gecenMs >= EKSIK_BELGE_HATIRLATMA_ARALIGI_MS;
   const kalanMs = Math.max(0, EKSIK_BELGE_HATIRLATMA_ARALIGI_MS - gecenMs);
   const kalanGun = Math.ceil(kalanMs / (24 * 60 * 60 * 1000));
 
@@ -309,11 +401,39 @@ export function eksikBelgeDurumuAnalizEt(
     ticariMi,
     hijyenEksik,
     ikinciBelgeEksik,
+    isletmeKayitEksik,
+    calismaRuhsatiEksik,
+    yetkiliBelgeEksik,
     eksikBelgeler,
     eksikVarMi: true,
-    onGunlukUyariGerekliMi,
+    ucGunlukUyariGerekliMi,
+    onGunlukUyariGerekliMi: ucGunlukUyariGerekliMi,
     sonHatirlatmaZamaniMs: referansMs,
     kalanGun,
   };
 }
 
+export function kacirilanSiparisOzetGetir(
+  mutfakKaydi?: any,
+  koleksiyonKayitlari?: any[]
+): KacirilanSiparisOzeti {
+  const dokSayi = Number(mutfakKaydi?.kacirilan_siparis_sayisi || 0);
+  const dokTutar = Number(mutfakKaydi?.kacirilan_siparis_tutari || 0);
+  const liste = Array.isArray(koleksiyonKayitlari) ? koleksiyonKayitlari : [];
+  const listeTutar = liste.reduce(
+    (acc, k) => acc + Number(k?.toplam_tutar || k?.tutar || k?.sepet_tutari || 0),
+    0
+  );
+  const sayi = Math.max(dokSayi, liste.length);
+  const toplamTutar = Math.max(dokTutar, listeTutar);
+  const sonTarih =
+    mutfakKaydi?.son_kacirilan_siparis_tarihi ||
+    liste[0]?.olusturma_tarihi ||
+    undefined;
+
+  return {
+    sayi: Number.isFinite(sayi) ? sayi : 0,
+    toplamTutar: Number.isFinite(toplamTutar) ? Math.round(toplamTutar) : 0,
+    sonTarih,
+  };
+}

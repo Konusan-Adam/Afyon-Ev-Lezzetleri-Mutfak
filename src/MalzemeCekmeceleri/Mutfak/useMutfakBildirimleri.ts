@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
 import { koleksiyonuCanliDinle } from '@/src/veritabani/FirebaseKoleksiyonServisi';
 import { mutfakZiliCal, mutfakZiliDurdur } from './MutfakZilServisi';
-import { androidZilSustur } from './AndroidKopruServisi';
+import { androidKopruMevcutMu, androidZilSustur } from './AndroidKopruServisi';
 import { mutfakTeslimZiliCal } from '@/src/MalzemeCekmeceleri/MutfakTeslimZili';
 import { sekmeAlarmiDurdur } from '@/src/MalzemeCekmeceleri/SekmeAlarmi';
 import {
@@ -114,7 +114,9 @@ export function useMutfakBildirimleri(
         `#${kod} nolu yeni sipariş geldi (${tutar} ₺). Tencere menünüze eklendi.`,
         { kesintisiz: true }
       );
-      yeniSiparisSesliAnonsYap(kod, musteri, tutar);
+      if (!androidKopruMevcutMu()) {
+        yeniSiparisSesliAnonsYap(kod, musteri, tutar);
+      }
 
       // Ekranda canlı uyarı göster
       setYeniSiparisUyarisi({

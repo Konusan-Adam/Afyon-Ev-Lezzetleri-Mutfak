@@ -9,8 +9,17 @@ export interface AfyonMutfakAndroidArayuzu {
   oturumKapat?: () => void;
   zilSustur?: () => void;
   zilCal?: (baslik: string, detay: string, kesintisiz: boolean, sureSn: number) => void;
+  zilCalKimlikle?: (
+    baslik: string,
+    detay: string,
+    kesintisiz: boolean,
+    sureSn: number,
+    kimlik: string
+  ) => void;
   zilAyarla?: (seciliKimlik: string, sesSeviyesi: number, ozelSesVeriUrl: string) => void;
   pilOptimizasyonuIste?: () => void;
+  tamEkranIzniVarMi?: () => boolean;
+  tamEkranIzniIste?: () => void;
   uygulamaSurumu?: () => string;
   apkGuncelleIndirVeKur?: (indirmeUrl: string) => void;
 }
@@ -84,15 +93,29 @@ export function androidZilCal(
   baslik: string,
   detay: string,
   kesintisiz = true,
-  sureSn = 5
+  sureSn = 5,
+  ozelKimlik?: string
 ) {
   if (typeof window === 'undefined') return;
   try {
+    const temizBaslik = baslik || '🚨 YENİ MUTFAK SİPARİŞİ!';
+    const temizDetay = detay || 'Yeni sipariş geldi — Hemen onaylayın!';
+    const guvenliSure = Math.max(2, Math.round(sureSn));
+    if (ozelKimlik && window.AfyonMutfakAndroid?.zilCalKimlikle) {
+      window.AfyonMutfakAndroid.zilCalKimlikle(
+        temizBaslik,
+        temizDetay,
+        kesintisiz,
+        guvenliSure,
+        ozelKimlik
+      );
+      return;
+    }
     window.AfyonMutfakAndroid?.zilCal?.(
-      baslik || '🚨 YENİ MUTFAK SİPARİŞİ!',
-      detay || 'Yeni sipariş geldi — Hemen onaylayın!',
+      temizBaslik,
+      temizDetay,
       kesintisiz,
-      Math.max(2, Math.round(sureSn))
+      guvenliSure
     );
   } catch {}
 }
@@ -109,5 +132,22 @@ export function androidZilAyarla(
       Math.max(0.2, Math.min(1, Number(sesSeviyesi) || 0.9)),
       ozelSesVeriUrl || ''
     );
+  } catch {}
+}
+
+export function androidTamEkranIzniVarMi(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    if (window.AfyonMutfakAndroid?.tamEkranIzniVarMi) {
+      return Boolean(window.AfyonMutfakAndroid.tamEkranIzniVarMi());
+    }
+  } catch {}
+  return true;
+}
+
+export function androidTamEkranIzniIste(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.AfyonMutfakAndroid?.tamEkranIzniIste?.();
   } catch {}
 }

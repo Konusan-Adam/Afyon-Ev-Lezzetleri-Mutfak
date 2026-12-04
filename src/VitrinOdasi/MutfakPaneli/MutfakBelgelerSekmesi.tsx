@@ -23,6 +23,7 @@ import { patronBildirimiEkle } from '@/src/MalzemeCekmeceleri/PatronBildirimServ
 import { kullaniciHafizasiKullan } from '@/src/OrtakHavuz/KullaniciHafizasi';
 import { mutfakRoluMu } from '@/src/MalzemeCekmeceleri/Mutfak/mutfakKullaniciSorgusu';
 import { BelgeGorselYuklemeKutusu } from './BelgeGorselYuklemeKutusu';
+import { EkYasalBelgeKarti } from './EkYasalBelgeKarti';
 
 interface MutfakBelgelerSekmesiProps {
   mutfakId: string;
@@ -65,6 +66,24 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
   const [muafiyetBeyan, setMuafiyetBeyan] = useState<BelgeBeyanDurumu>('');
   const [muafiyetGorselUrl, setMuafiyetGorselUrl] = useState('');
   const [baslangicMuafiyetImza, setBaslangicMuafiyetImza] = useState('');
+
+  const [isletmeKayitNo, setIsletmeKayitNo] = useState('');
+  const [isletmeKayitGorselUrl, setIsletmeKayitGorselUrl] = useState('');
+  const [isletmeKayitOnayDurumu, setIsletmeKayitOnayDurumu] = useState('yuklenmedi');
+  const [isletmeKayitRedSebebi, setIsletmeKayitRedSebebi] = useState('');
+  const [baslangicIsletmeKayitImza, setBaslangicIsletmeKayitImza] = useState('');
+
+  const [calismaRuhsatiNo, setCalismaRuhsatiNo] = useState('');
+  const [calismaRuhsatiGorselUrl, setCalismaRuhsatiGorselUrl] = useState('');
+  const [calismaRuhsatiOnayDurumu, setCalismaRuhsatiOnayDurumu] = useState('yuklenmedi');
+  const [calismaRuhsatiRedSebebi, setCalismaRuhsatiRedSebebi] = useState('');
+  const [baslangicRuhsatImza, setBaslangicRuhsatImza] = useState('');
+
+  const [yetkiliKimlikNo, setYetkiliKimlikNo] = useState('');
+  const [yetkiliBelgeGorselUrl, setYetkiliBelgeGorselUrl] = useState('');
+  const [yetkiliBelgeOnayDurumu, setYetkiliBelgeOnayDurumu] = useState('yuklenmedi');
+  const [yetkiliBelgeRedSebebi, setYetkiliBelgeRedSebebi] = useState('');
+  const [baslangicYetkiliImza, setBaslangicYetkiliImza] = useState('');
 
   const [yukleniyor, setYukleniyor] = useState(true);
   const [kaydediliyor, setKaydediliyor] = useState(false);
@@ -163,6 +182,30 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
         setMuafiyetBeyan(mBeyan);
         setBaslangicMuafiyetImza(`${mBeyan}|${mNo}|${vDairesi}|${mTarih}|${mGorsel}`);
 
+        const ikNo = b.isletmeKayitNo || '';
+        const ikGorsel = b.isletmeKayitGorseliUrl || '';
+        setIsletmeKayitNo(ikNo);
+        setIsletmeKayitGorselUrl(ikGorsel);
+        setIsletmeKayitOnayDurumu(b.isletmeKayitOnayDurumu || (ikNo || ikGorsel ? 'beklemede' : 'yuklenmedi'));
+        setIsletmeKayitRedSebebi(b.isletmeKayitRedSebebi || '');
+        setBaslangicIsletmeKayitImza(`${ikNo}|${ikGorsel}`);
+
+        const crNo = b.calismaRuhsatiNo || '';
+        const crGorsel = b.calismaRuhsatiGorseliUrl || '';
+        setCalismaRuhsatiNo(crNo);
+        setCalismaRuhsatiGorselUrl(crGorsel);
+        setCalismaRuhsatiOnayDurumu(b.calismaRuhsatiOnayDurumu || (crNo || crGorsel ? 'beklemede' : 'yuklenmedi'));
+        setCalismaRuhsatiRedSebebi(b.calismaRuhsatiRedSebebi || '');
+        setBaslangicRuhsatImza(`${crNo}|${crGorsel}`);
+
+        const ykNo = b.yetkiliKimlikNo || '';
+        const ykGorsel = b.yetkiliBelgeGorseliUrl || '';
+        setYetkiliKimlikNo(ykNo);
+        setYetkiliBelgeGorselUrl(ykGorsel);
+        setYetkiliBelgeOnayDurumu(b.yetkiliBelgeOnayDurumu || (ykNo || ykGorsel ? 'beklemede' : 'yuklenmedi'));
+        setYetkiliBelgeRedSebebi(b.yetkiliBelgeRedSebebi || '');
+        setBaslangicYetkiliImza(`${ykNo}|${ykGorsel}`);
+
         setYukleniyor(false);
       }
     };
@@ -180,6 +223,12 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
       !muafiyetNo.trim() &&
       !hijyenGorselUrl.trim() &&
       !muafiyetGorselUrl.trim() &&
+      !isletmeKayitNo.trim() &&
+      !isletmeKayitGorselUrl.trim() &&
+      !calismaRuhsatiNo.trim() &&
+      !calismaRuhsatiGorselUrl.trim() &&
+      !yetkiliKimlikNo.trim() &&
+      !yetkiliBelgeGorselUrl.trim() &&
       !hijyenBeyan &&
       !muafiyetBeyan
     ) {
@@ -215,11 +264,24 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
       const temizMuafiyetTarih = muafiyetVarMi ? muafiyetTarih : '';
       const temizMuafiyetGorsel = muafiyetVarMi ? muafiyetGorselUrl.trim() : '';
 
+      const temizIsletmeKayitNo = isletmeKayitNo.trim();
+      const temizIsletmeKayitGorsel = isletmeKayitGorselUrl.trim();
+      const temizCalismaRuhsatiNo = calismaRuhsatiNo.trim();
+      const temizCalismaRuhsatiGorsel = calismaRuhsatiGorselUrl.trim();
+      const temizYetkiliKimlikNo = yetkiliKimlikNo.trim();
+      const temizYetkiliBelgeGorsel = yetkiliBelgeGorselUrl.trim();
+
       const guncelHijyenImza = `${sonHijyenBeyan}|${temizHijyenNo}|${temizHijyenKurum}|${temizHijyenTarih}|${temizHijyenGorsel}`;
       const guncelMuafiyetImza = `${sonMuafiyetBeyan}|${temizMuafiyetNo}|${temizVergiDairesi}|${temizMuafiyetTarih}|${temizMuafiyetGorsel}`;
+      const guncelIsletmeKayitImza = `${temizIsletmeKayitNo}|${temizIsletmeKayitGorsel}`;
+      const guncelRuhsatImza = `${temizCalismaRuhsatiNo}|${temizCalismaRuhsatiGorsel}`;
+      const guncelYetkiliImza = `${temizYetkiliKimlikNo}|${temizYetkiliBelgeGorsel}`;
 
       const hijyenDegistiMi = guncelHijyenImza !== baslangicHijyenImza;
       const muafiyetDegistiMi = guncelMuafiyetImza !== baslangicMuafiyetImza;
+      const isletmeDegistiMi = guncelIsletmeKayitImza !== baslangicIsletmeKayitImza;
+      const ruhsatDegistiMi = guncelRuhsatImza !== baslangicRuhsatImza;
+      const yetkiliDegistiMi = guncelYetkiliImza !== baslangicYetkiliImza;
 
       const hijyenBelgeBilgisiVar = Boolean(temizHijyenNo || temizHijyenGorsel);
       const muafiyetBelgeBilgisiVar = Boolean(temizMuafiyetNo || temizMuafiyetGorsel);
@@ -244,6 +306,27 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
         ? 'beklemede'
         : muafiyetOnayDurumu || 'beklemede';
 
+      const yeniIsletmeKayitOnayDurumu =
+        !temizIsletmeKayitNo && !temizIsletmeKayitGorsel
+          ? 'yuklenmedi'
+          : isletmeKayitOnayDurumu === 'onaylandi' && !isletmeDegistiMi
+          ? 'onaylandi'
+          : 'beklemede';
+
+      const yeniCalismaRuhsatiOnayDurumu =
+        !temizCalismaRuhsatiNo && !temizCalismaRuhsatiGorsel
+          ? 'yuklenmedi'
+          : calismaRuhsatiOnayDurumu === 'onaylandi' && !ruhsatDegistiMi
+          ? 'onaylandi'
+          : 'beklemede';
+
+      const yeniYetkiliBelgeOnayDurumu =
+        !temizYetkiliKimlikNo && !temizYetkiliBelgeGorsel
+          ? 'yuklenmedi'
+          : yetkiliBelgeOnayDurumu === 'onaylandi' && !yetkiliDegistiMi
+          ? 'onaylandi'
+          : 'beklemede';
+
       const yeniHijyenOnayliMi = hijyenVarMi && yeniHijyenOnayDurumu === 'onaylandi';
       const yeniMuafiyetOnayliMi = muafiyetVarMi && yeniMuafiyetOnayDurumu === 'onaylandi';
 
@@ -267,6 +350,18 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
         vergiDairesi: temizVergiDairesi,
         muafiyetVerilisTarihi: temizMuafiyetTarih,
         muafiyetOnayDurumu: yeniMuafiyetOnayDurumu,
+
+        isletmeKayitNo: temizIsletmeKayitNo,
+        isletmeKayitGorseliUrl: temizIsletmeKayitGorsel,
+        isletmeKayitOnayDurumu: yeniIsletmeKayitOnayDurumu,
+
+        calismaRuhsatiNo: temizCalismaRuhsatiNo,
+        calismaRuhsatiGorseliUrl: temizCalismaRuhsatiGorsel,
+        calismaRuhsatiOnayDurumu: yeniCalismaRuhsatiOnayDurumu,
+
+        yetkiliKimlikNo: temizYetkiliKimlikNo,
+        yetkiliBelgeGorseliUrl: temizYetkiliBelgeGorsel,
+        yetkiliBelgeOnayDurumu: yeniYetkiliBelgeOnayDurumu,
 
         sonGuncellemeTarihi: new Date().toISOString(),
       };
@@ -333,6 +428,13 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
         setMuafiyetGorselUrl('');
       }
 
+      setIsletmeKayitOnayDurumu(yeniIsletmeKayitOnayDurumu);
+      setBaslangicIsletmeKayitImza(guncelIsletmeKayitImza);
+      setCalismaRuhsatiOnayDurumu(yeniCalismaRuhsatiOnayDurumu);
+      setBaslangicRuhsatImza(guncelRuhsatImza);
+      setYetkiliBelgeOnayDurumu(yeniYetkiliBelgeOnayDurumu);
+      setBaslangicYetkiliImza(guncelYetkiliImza);
+
       if (aktifKullanici && (aktifKullanici.kimlik === mutfakId || aktifKullanici.id === mutfakId || mutfakKaydi?.sahip_id === aktifKullanici.kimlik)) {
         aktifKullaniciBilgisiGuncelle({
           hijyen_belgesi_durumu: sonHijyenBeyan || 'hayir_alacagim',
@@ -377,7 +479,12 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
 
   const ticariMi =
     (mutfakKaydi?.rol || mutfakKaydi?.mutfak_turu || aktifKullanici?.rol) === 'ticari_restoran';
-  const yasalUygunMu = efektifHijyenOnayli && efektifMuafiyetOnayli;
+  const yasalUygunMu =
+    efektifHijyenOnayli &&
+    efektifMuafiyetOnayli &&
+    isletmeKayitOnayDurumu === 'onaylandi' &&
+    (!ticariMi ||
+      (calismaRuhsatiOnayDurumu === 'onaylandi' && yetkiliBelgeOnayDurumu === 'onaylandi'));
   const hijyenDurum = belgeDurumOzetiGetir(
     efektifHijyenOnayli,
     hijyenNo,
@@ -711,6 +818,70 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
               </span>
             </div>
           </div>
+
+          {/* 3. KART: Tarım ve Orman Bakanlığı Gıda İşletme Kayıt Belgesi */}
+          <EkYasalBelgeKarti
+            baslik={RESMI_BELGE_REHBERI.gidaIsletmeKayit.baslik}
+            kanun={RESMI_BELGE_REHBERI.gidaIsletmeKayit.kanun}
+            nasilAlinir={RESMI_BELGE_REHBERI.gidaIsletmeKayit.nasilAlinir}
+            eDevletLink={RESMI_BELGE_REHBERI.gidaIsletmeKayit.eDevletLink}
+            linkMetni="e-Devlet Gıda İşletme Kayıt Sorgulama"
+            numaraEtiketi="İşletme Kayıt No (TR-03-...)"
+            numaraPlaceholder="Örn: TR-03-K-001234"
+            gorselEtiketi="İşletme Kayıt Belgesi Fotoğrafı"
+            altNot="5996 sayılı kanun gereği hem ev hem ticari mutfaklar için zorunludur."
+            belgeNo={isletmeKayitNo}
+            gorselUrl={isletmeKayitGorselUrl}
+            onayDurumu={isletmeKayitOnayDurumu}
+            redSebebi={isletmeKayitRedSebebi}
+            onBelgeNoDegistir={setIsletmeKayitNo}
+            onGorselDegistir={setIsletmeKayitGorselUrl}
+            onHata={(msg) => setHata(msg)}
+          />
+
+          {ticariMi && (
+            <>
+              {/* 4. KART (Ticari): İşyeri Açma ve Çalışma Ruhsatı */}
+              <EkYasalBelgeKarti
+                baslik={RESMI_BELGE_REHBERI.calismaRuhsati.baslik}
+                kanun={RESMI_BELGE_REHBERI.calismaRuhsati.kanun}
+                nasilAlinir={RESMI_BELGE_REHBERI.calismaRuhsati.nasilAlinir}
+                eDevletLink={RESMI_BELGE_REHBERI.calismaRuhsati.eDevletLink}
+                linkMetni="e-Devlet Belediye Ruhsat İşlemleri"
+                numaraEtiketi="Ruhsat Belge No"
+                numaraPlaceholder="Örn: RUH-2026-03..."
+                gorselEtiketi="Çalışma Ruhsatı Fotoğrafı"
+                altNot="Ticari restoran ve lokantalar için belediye ruhsatı zorunludur."
+                belgeNo={calismaRuhsatiNo}
+                gorselUrl={calismaRuhsatiGorselUrl}
+                onayDurumu={calismaRuhsatiOnayDurumu}
+                redSebebi={calismaRuhsatiRedSebebi}
+                onBelgeNoDegistir={setCalismaRuhsatiNo}
+                onGorselDegistir={setCalismaRuhsatiGorselUrl}
+                onHata={(msg) => setHata(msg)}
+              />
+
+              {/* 5. KART (Ticari): Yetkili Kimlik & İmza Sirküleri / Beyannamesi */}
+              <EkYasalBelgeKarti
+                baslik={RESMI_BELGE_REHBERI.yetkiliKimlikImza.baslik}
+                kanun={RESMI_BELGE_REHBERI.yetkiliKimlikImza.kanun}
+                nasilAlinir={RESMI_BELGE_REHBERI.yetkiliKimlikImza.nasilAlinir}
+                eDevletLink={RESMI_BELGE_REHBERI.yetkiliKimlikImza.eDevletLink}
+                linkMetni="e-Devlet Yetkili Belge Doğrulama"
+                numaraEtiketi="Yetkili T.C. Kimlik / Sicil No"
+                numaraPlaceholder="Yetkili adı veya sicil no"
+                gorselEtiketi="Yetkili Kimlik / İmza Beyannamesi Fotoğrafı"
+                altNot="Hakediş ve ticari sözleşme doğrulaması için gereklidir."
+                belgeNo={yetkiliKimlikNo}
+                gorselUrl={yetkiliBelgeGorselUrl}
+                onayDurumu={yetkiliBelgeOnayDurumu}
+                redSebebi={yetkiliBelgeRedSebebi}
+                onBelgeNoDegistir={setYetkiliKimlikNo}
+                onGorselDegistir={setYetkiliBelgeGorselUrl}
+                onHata={(msg) => setHata(msg)}
+              />
+            </>
+          )}
         </div>
       )}
 

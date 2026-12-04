@@ -90,7 +90,13 @@ export async function sunucuyaGorselYukle(
         ctx.drawImage(resim, 0, 0, genislik, yukseklik);
 
         const optimizeDosyaAdi = `afyon_${klasor}_${Date.now()}.webp`;
-        const veriUrl = tuval.toDataURL('image/webp', 0.85);
+        let kalite = 0.84;
+        let veriUrl = tuval.toDataURL('image/webp', kalite);
+        // Firestore 1MB belge sınırını aşmamak için büyük görselleri kademeli küçült
+        while (veriUrl.length > 420_000 && kalite > 0.42) {
+          kalite -= 0.12;
+          veriUrl = tuval.toDataURL('image/webp', kalite);
+        }
 
         tuval.toBlob(
           (blob) => {
@@ -101,7 +107,7 @@ export async function sunucuyaGorselYukle(
             }
           },
           'image/webp',
-          0.85
+          kalite
         );
       };
 

@@ -7,7 +7,11 @@ import {
   seciliZilKimliginiGetir,
   zilSesSeviyesiniGetir,
 } from './MutfakZilMelodileri';
-import { androidZilCal, androidZilSustur } from './AndroidKopruServisi';
+import {
+  androidKopruMevcutMu,
+  androidZilCal,
+  androidZilSustur,
+} from './AndroidKopruServisi';
 
 let ortakAudioContext: AudioContext | null = null;
 let ortakZilAudio: HTMLAudioElement | null = null;
@@ -126,6 +130,13 @@ function ortakSesNesneleriniHazirla() {
  */
 export async function sesSisteminiKilidiniAc(): Promise<boolean> {
   if (typeof window === 'undefined') return false;
+  if (androidKopruMevcutMu()) {
+    if (!sesKilidiAcildi) {
+      sesKilidiAcildi = true;
+      durumBildir(true);
+    }
+    return true;
+  }
   ortakSesNesneleriniHazirla();
 
   let basarili = false;
@@ -289,6 +300,25 @@ export async function melodiOnizle(
   suAnKesintisizCaliyorMu = kesintisiz;
   calinmaBildir(true);
 
+  if (androidKopruMevcutMu()) {
+    const onizlemeSureSn = kesintisiz ? 120 : 3;
+    androidZilCal(
+      '🔔 Zil Ses Önizleme',
+      'Seçilen sipariş zili çalınıyor.',
+      kesintisiz,
+      onizlemeSureSn,
+      kimlik
+    );
+    if (!kesintisiz) {
+      aktifOnizlemeZamanlayici = setTimeout(() => {
+        suAnKesintisizCaliyorMu = false;
+        calinmaBildir(false);
+        aktifOnizlemeZamanlayici = null;
+      }, onizlemeSureSn * 1000);
+    }
+    return;
+  }
+
   await melodiBaslat(kimlik, kesintisiz);
 
   if (!kesintisiz) {
@@ -311,20 +341,30 @@ export const mutfakZiliCal = (
   secenekler?: { sureSn?: number; kesintisiz?: boolean }
 ) => {
   const kesintisiz = secenekler?.kesintisiz ?? false;
-  const sureMs = Math.max(1500, Math.round((secenekler?.sureSn ?? 5) * 1000));
+  const sureMs = Math.max(2000, Math.round((secenekler?.sureSn ?? 5) * 1000));
   const bildirimBaslik = baslik || '🔔 YENİ MUTFAK SİPARİŞİ!';
   const bildirimDetay = detay || 'Yeni taze sipariş düştü! Onaylamak için tıklayın.';
 
   sekmeAlarmiBaslat('🚨 (1) YENİ SİPARİŞ GELİYOR!');
-
-  // Android yerel sisteme anında sesli ve yazılı bildirim gönder
-  androidZilCal(bildirimBaslik, bildirimDetay, kesintisiz, Math.round(sureMs / 1000));
 
   tumZamanlayicilariTemizle();
   tumAudioElementleriniDurdur();
 
   suAnKesintisizCaliyorMu = kesintisiz;
   calinmaBildir(true);
+
+  // Android APK içinde tek ses kaynağı olarak Native MediaPlayer kullanılır (takılma ve AudioFocus çakışmasını önler)
+  if (androidKopruMevcutMu()) {
+    androidZilCal(bildirimBaslik, bildirimDetay, kesintisiz, Math.round(sureMs / 1000));
+    if (!kesintisiz) {
+      aktifSesDurdurZamanlayici = setTimeout(() => {
+        suAnKesintisizCaliyorMu = false;
+        calinmaBildir(false);
+        aktifSesDurdurZamanlayici = null;
+      }, sureMs);
+    }
+    return;
+  }
 
   const seciliKimlik = seciliZilKimliginiGetir();
   melodiBaslat(seciliKimlik, kesintisiz);
@@ -338,10 +378,8 @@ export const mutfakZiliCal = (
     }, sureMs);
   }
 
-  // Arka Plan & Masaüstü/Telefon Bildirimi & Titreşim
+  // Arka Plan & Masaüstü/Telefon Bildirimi & Titreşim (Web tarayıcısı)
   if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
-    const bildirimBaslik = baslik || '🔔 YENİ MUTFAK SİPARİŞİ!';
-    const bildirimDetay = detay || 'Yeni taze sipariş düştü! Onaylamak için tıklayın.';
     const bildirimSecenekleri: any = {
       body: bildirimDetay,
       icon: '/assets/aistudio/image_48081a60_bc73ebae.jpg',

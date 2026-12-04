@@ -39,7 +39,7 @@ export const MutfakCalismaVeBelgeSecimi: React.FC<MutfakCalismaVeBelgeSecimiProp
           <p className="text-[11px] font-bold text-white leading-tight">
             Hijyen Belgesi <span className="text-amber-400">*</span>
             <span className="block text-[10px] font-normal text-gray-400">
-              Varsa yükleyin, yoksa 10 günde bir hatırlatılır
+              Varsa yükleyin, yoksa 3 günde bir zil ve bildirimle hatırlatılır
             </span>
           </p>
           <div className="grid grid-cols-2 gap-1.5">

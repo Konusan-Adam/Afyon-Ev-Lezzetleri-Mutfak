@@ -44,7 +44,7 @@ public class SiparisDinleyiciServisi extends Service {
     public static final String ACTION_ANLIK_CAL = "com.afyonevlezzetleri.mutfak.ANLIK_CAL";
 
     private static final String KANAL_SERVIS_ID = "afyon_mutfak_servis_v1";
-    private static final String KANAL_ALARM_ID = "afyon_mutfak_alarm_v1";
+    private static final String KANAL_ALARM_ID = "afyon_mutfak_alarm_v2";
     private static final int SERVIS_BILDIRIM_ID = 1001;
     private static final int ALARM_BILDIRIM_ID = 2001;
 
@@ -59,10 +59,14 @@ public class SiparisDinleyiciServisi extends Service {
     private ScheduledExecutorService zamanlayici;
     private ScheduledExecutorService durdurZamanlayici;
     private MediaPlayer alarmOynatici;
-    private PowerManager.WakeLock wakeLock;
+    private PowerManager.WakeLock dinlemeWakeLock;
+    private PowerManager.WakeLock ekranWakeLock;
     private final Set<String> bilinenSiparisIdleri = new HashSet<>();
     private boolean ilkYukleme = true;
     private String aktifAlarmSiparisId = null;
+    private volatile boolean manuelOnizlemeAktif = false;
+    private volatile boolean aktifKesintisizMod = false;
+    private volatile String aktifCalinanKimlik = "";
     public static volatile boolean uygulamaOnPlanda = false;
 
     @Override
@@ -93,24 +97,30 @@ public class SiparisDinleyiciServisi extends Service {
             String detay = intent != null ? intent.getStringExtra("detay") : null;
             boolean kesintisiz = intent == null || intent.getBooleanExtra("kesintisiz", true);
             int sureSn = intent != null ? intent.getIntExtra("sure_sn", 5) : 5;
+            boolean manuelTetik = intent != null && intent.getBooleanExtra("manuel_tetik", false);
+            String onizlemeKimlik = intent != null ? intent.getStringExtra("onizleme_kimlik") : null;
+
             if (baslik == null || baslik.isEmpty()) baslik = "🚨 YENİ MUTFAK SİPARİŞİ!";
             if (detay == null || detay.isEmpty()) detay = "Yeni sipariş geldi — Hemen onaylayın!";
-            wakeLockAl();
-            // Ekran açıkken ses WebView tarafından çalındığı için mükerrer ses engellenir; sadece kapalıyken çalar
-            if (!uygulamaOnPlanda && (alarmOynatici == null || !alarmOynatici.isPlaying())) {
-                sireniCal(kesintisiz ? 300 : Math.max(2, sureSn));
-            }
+
+            manuelOnizlemeAktif = manuelTetik && !kesintisiz;
+            ekraniUyandir(!uygulamaOnPlanda);
+            sireniCal(kesintisiz, kesintisiz ? 300 : Math.max(2, sureSn), onizlemeKimlik);
             titret();
-            yuksekOncelikliBildirimGosterOzel(baslik, detay);
+
+            if (!uygulamaOnPlanda || kesintisiz) {
+                yuksekOncelikliBildirimGosterOzel(baslik, detay, !uygulamaOnPlanda);
+            }
             return START_STICKY;
         }
 
         SharedPreferences prefs = getSharedPreferences(PREFS_ADI, Context.MODE_PRIVATE);
         String mutfakId = prefs.getString("mutfak_id", "");
         String mutfakAdi = prefs.getString("mutfak_adi", "Afyon Ev Mutfağı");
+        boolean acikMi = prefs.getBoolean("mutfak_acik", true);
 
-        if (mutfakId == null || mutfakId.isEmpty()) {
-            stopSelf();
+        if (mutfakId == null || mutfakId.isEmpty() || !acikMi) {
+            durdurVeKapat();
             return START_NOT_STICKY;
         }
 
@@ -121,6 +131,7 @@ public class SiparisDinleyiciServisi extends Service {
             startForeground(SERVIS_BILDIRIM_ID, servisBildirimi);
         }
 
+        dinlemeWakeLockAl();
         dinlemeyiBaslat();
         return START_STICKY;
     }
@@ -141,7 +152,7 @@ public class SiparisDinleyiciServisi extends Service {
                 } catch (Throwable ignored) {
                 }
             }
-        }, 0, 7, TimeUnit.SECONDS);
+        }, 0, 3, TimeUnit.SECONDS);
     }
 
     private void siparisleriKontrolEt() {
@@ -187,11 +198,12 @@ public class SiparisDinleyiciServisi extends Service {
             conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("POST");
             conn.setDoOutput(true);
-            conn.setConnectTimeout(9000);
-            conn.setReadTimeout(9000);
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(8000);
             conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
 
-            String sorguGovde = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"siparisler\"}],\"limit\":100}}";
+            // Yalnızca onay bekleyen ('beklemede') siparişleri çek: eski siparişler yüzünden 100 sınırına takılmaz
+            String sorguGovde = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"siparisler\"}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":\"durum\"},\"op\":\"EQUAL\",\"value\":{\"stringValue\":\"beklemede\"}}},\"limit\":100}}";
             byte[] govdeBayt = sorguGovde.getBytes(StandardCharsets.UTF_8);
             try (OutputStream os = conn.getOutputStream()) {
                 os.write(govdeBayt);
@@ -225,6 +237,11 @@ public class SiparisDinleyiciServisi extends Service {
             }
 
             boolean aktifAlarmHalaBeklemede = false;
+            String ilkBekleyenDocId = null;
+            String ilkBekleyenKod = "";
+            String ilkBekleyenMusteri = "Müşteri";
+            double ilkBekleyenTutar = 0;
+            boolean yeniBekleyenGeldi = false;
 
             for (int i = 0; i < sonuclar.length(); i++) {
                 JSONObject satir = sonuclar.optJSONObject(i);
@@ -238,57 +255,54 @@ public class SiparisDinleyiciServisi extends Service {
 
                 String sipMutfakId = alanMetin(fields, "mutfak_id");
                 if (sipMutfakId.isEmpty()) sipMutfakId = alanMetin(fields, "mutfakId");
-                String durum = alanMetin(fields, "durum");
-                if (durum.isEmpty()) durum = "beklemede";
 
                 boolean mutfakUygun = tumMutfaklar
                         || (sipMutfakId.isEmpty() && varsayilanMutfak)
                         || gecerliKimlikler.contains(sipMutfakId);
 
-                boolean beklemedeMi = "beklemede".equals(durum);
-                if (mutfakUygun && beklemedeMi) {
-                    aktifAlarmHalaBeklemede = true;
-                    if (!uygulamaOnPlanda && (alarmOynatici == null || !alarmOynatici.isPlaying())) {
-                        String kod = alanMetin(fields, "siparis_kodu");
-                        if (kod.isEmpty()) kod = alanMetin(fields, "siparisKodu");
-                        if (kod.isEmpty()) kod = docId;
+                if (!mutfakUygun) continue;
 
-                        String musteri = alanMetin(fields, "musteri_adi");
-                        if (musteri.isEmpty()) musteri = "Müşteri";
+                aktifAlarmHalaBeklemede = true;
 
-                        double tutar = alanSayi(fields, "toplam_tutar");
-                        if (tutar <= 0) tutar = alanSayi(fields, "tutar");
+                String kod = alanMetin(fields, "siparis_kodu");
+                if (kod.isEmpty()) kod = alanMetin(fields, "siparisKodu");
+                if (kod.isEmpty()) kod = docId;
 
-                        aktifAlarmSiparisId = docId;
-                        wakeLockAl();
-                        sireniCal(300);
-                        titret();
-                        yuksekOncelikliBildirimGoster(kod, musteri, tutar);
-                    }
+                String musteri = alanMetin(fields, "musteri_adi");
+                if (musteri.isEmpty()) musteri = "Müşteri";
+
+                double tutar = alanSayi(fields, "toplam_tutar");
+                if (tutar <= 0) tutar = alanSayi(fields, "tutar");
+
+                if (ilkBekleyenDocId == null) {
+                    ilkBekleyenDocId = docId;
+                    ilkBekleyenKod = kod;
+                    ilkBekleyenMusteri = musteri;
+                    ilkBekleyenTutar = tutar;
                 }
 
                 if (!bilinenSiparisIdleri.contains(docId)) {
                     bilinenSiparisIdleri.add(docId);
-                    boolean aktifSiparis = !"teslim_edildi".equals(durum) && !"iptal".equals(durum);
-                    if (mutfakUygun && aktifSiparis) {
-                        String kod = alanMetin(fields, "siparis_kodu");
-                        if (kod.isEmpty()) kod = alanMetin(fields, "siparisKodu");
-                        if (kod.isEmpty()) kod = docId;
-
-                        String musteri = alanMetin(fields, "musteri_adi");
-                        if (musteri.isEmpty()) musteri = "Müşteri";
-
-                        double tutar = alanSayi(fields, "toplam_tutar");
-                        if (tutar <= 0) tutar = alanSayi(fields, "tutar");
-
-                        aktifAlarmSiparisId = docId;
-                        aktifAlarmHalaBeklemede = beklemedeMi;
-                        alarmTetikle(kod, musteri, tutar);
-                    }
+                    yeniBekleyenGeldi = true;
+                    ilkBekleyenDocId = docId;
+                    ilkBekleyenKod = kod;
+                    ilkBekleyenMusteri = musteri;
+                    ilkBekleyenTutar = tutar;
                 }
             }
 
-            if (aktifAlarmSiparisId != null && !aktifAlarmHalaBeklemede) {
+            if (yeniBekleyenGeldi && ilkBekleyenDocId != null) {
+                aktifAlarmSiparisId = ilkBekleyenDocId;
+                manuelOnizlemeAktif = false;
+                alarmTetikle(ilkBekleyenKod, ilkBekleyenMusteri, ilkBekleyenTutar);
+            } else if (aktifAlarmHalaBeklemede && ilkBekleyenDocId != null) {
+                if ((alarmOynatici == null || !alarmOynatici.isPlaying()) && !uygulamaOnPlanda && aktifAlarmSiparisId == null) {
+                    aktifAlarmSiparisId = ilkBekleyenDocId;
+                    alarmTetikle(ilkBekleyenKod, ilkBekleyenMusteri, ilkBekleyenTutar);
+                }
+            }
+
+            if (aktifAlarmSiparisId != null && !aktifAlarmHalaBeklemede && !manuelOnizlemeAktif) {
                 aktifAlarmSiparisId = null;
                 alarmiSustur();
                 bildirimiKaldir();
@@ -300,20 +314,43 @@ public class SiparisDinleyiciServisi extends Service {
     }
 
     private void alarmTetikle(String siparisKodu, String musteriAdi, double tutar) {
-        wakeLockAl();
-        if (!uygulamaOnPlanda && (alarmOynatici == null || !alarmOynatici.isPlaying())) {
-            sireniCal(300);
-        }
+        boolean ekranKapaliVeyaArkaPlan = !uygulamaOnPlanda || !ekranAcikMi();
+        ekraniUyandir(ekranKapaliVeyaArkaPlan);
+        sireniCal(true, 300, null);
         titret();
-        yuksekOncelikliBildirimGoster(siparisKodu, musteriAdi, tutar);
+        yuksekOncelikliBildirimGoster(siparisKodu, musteriAdi, tutar, ekranKapaliVeyaArkaPlan);
     }
 
-    private synchronized void sireniCal(int maksimumSureSn) {
+    private boolean ekranAcikMi() {
         try {
-            alarmiSustur();
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            if (pm != null) {
+                return pm.isInteractive();
+            }
+        } catch (Throwable ignored) {
+        }
+        return true;
+    }
+
+    private synchronized void sireniCal(boolean kesintisiz, int maksimumSureSn, String ozelKimlikGecersiz) {
+        try {
             SharedPreferences prefs = getSharedPreferences(PREFS_ADI, Context.MODE_PRIVATE);
-            String seciliKimlik = prefs.getString("zil_secili_kimlik", "enerjik_siparis");
+            String seciliKimlik = (ozelKimlikGecersiz != null && !ozelKimlikGecersiz.isEmpty())
+                    ? ozelKimlikGecersiz
+                    : prefs.getString("zil_secili_kimlik", "enerjik_siparis");
             float sesSeviyesi = Math.max(0.2f, Math.min(1.0f, prefs.getFloat("zil_ses_seviyesi", 0.9f)));
+
+            // Aynı kesintisiz zil zaten çalıyorsa MediaPlayer'ı baştan başlatıp takılma yaratma
+            if (kesintisiz
+                    && aktifKesintisizMod
+                    && alarmOynatici != null
+                    && alarmOynatici.isPlaying()
+                    && seciliKimlik.equals(aktifCalinanKimlik)) {
+                alarmOynatici.setVolume(sesSeviyesi, sesSeviyesi);
+                return;
+            }
+
+            alarmiSusturInternal(false);
 
             alarmOynatici = new MediaPlayer();
             AudioAttributes attrs = new AudioAttributes.Builder()
@@ -349,12 +386,14 @@ public class SiparisDinleyiciServisi extends Service {
                 alarmOynatici.setDataSource(this, sesUri);
             }
 
-            alarmOynatici.setLooping(true);
+            aktifKesintisizMod = kesintisiz;
+            aktifCalinanKimlik = seciliKimlik;
+
+            alarmOynatici.setLooping(kesintisiz);
             alarmOynatici.setVolume(sesSeviyesi, sesSeviyesi);
             alarmOynatici.prepare();
             alarmOynatici.start();
 
-            // Mutfak onaylayana veya reddedene kadar çalar (varsayılan maksimum güvenlik sınırı)
             if (durdurZamanlayici != null && !durdurZamanlayici.isShutdown()) {
                 durdurZamanlayici.shutdownNow();
             }
@@ -370,7 +409,20 @@ public class SiparisDinleyiciServisi extends Service {
     }
 
     private synchronized void alarmiSustur() {
-        aktifAlarmSiparisId = null;
+        alarmiSusturInternal(true);
+    }
+
+    private synchronized void alarmiSusturInternal(boolean temizleSiparisId) {
+        if (temizleSiparisId) {
+            aktifAlarmSiparisId = null;
+            manuelOnizlemeAktif = false;
+        }
+        aktifKesintisizMod = false;
+        aktifCalinanKimlik = "";
+        if (durdurZamanlayici != null && !durdurZamanlayici.isShutdown()) {
+            durdurZamanlayici.shutdownNow();
+            durdurZamanlayici = null;
+        }
         if (alarmOynatici != null) {
             try {
                 if (alarmOynatici.isPlaying()) alarmOynatici.stop();
@@ -379,14 +431,14 @@ public class SiparisDinleyiciServisi extends Service {
             }
             alarmOynatici = null;
         }
-        wakeLockBirak();
+        ekranWakeLockBirak();
     }
 
     private void titret() {
         try {
             Vibrator vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
             if (vibrator == null || !vibrator.hasVibrator()) return;
-            long[] pattern = new long[]{0, 600, 200, 600, 200, 800};
+            long[] pattern = new long[]{0, 500, 200, 500, 200, 700};
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1));
             } else {
@@ -396,44 +448,89 @@ public class SiparisDinleyiciServisi extends Service {
         }
     }
 
-    private void wakeLockAl() {
+    private void dinlemeWakeLockAl() {
         try {
-            if (wakeLock == null) {
+            if (dinlemeWakeLock == null) {
                 PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
                 if (pm != null) {
-                    wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AfyonMutfak::SiparisAlarmKilidi");
-                    wakeLock.setReferenceCounted(false);
+                    dinlemeWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AfyonMutfak::SurekliDinleme");
+                    dinlemeWakeLock.setReferenceCounted(false);
                 }
             }
-            if (wakeLock != null && !wakeLock.isHeld()) {
-                wakeLock.acquire(180_000L);
+            if (dinlemeWakeLock != null && !dinlemeWakeLock.isHeld()) {
+                dinlemeWakeLock.acquire();
             }
         } catch (Throwable ignored) {
         }
     }
 
-    private void wakeLockBirak() {
+    private void dinlemeWakeLockBirak() {
         try {
-            if (wakeLock != null && wakeLock.isHeld()) {
-                wakeLock.release();
+            if (dinlemeWakeLock != null && dinlemeWakeLock.isHeld()) {
+                dinlemeWakeLock.release();
             }
         } catch (Throwable ignored) {
         }
     }
 
-    private void yuksekOncelikliBildirimGoster(String siparisKodu, String musteriAdi, double tutar) {
+    @SuppressWarnings("deprecation")
+    private void ekraniUyandir(boolean activityAc) {
+        try {
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            if (pm != null) {
+                if (ekranWakeLock == null) {
+                    ekranWakeLock = pm.newWakeLock(
+                            PowerManager.SCREEN_BRIGHT_WAKE_LOCK
+                                    | PowerManager.ACQUIRE_CAUSES_WAKEUP
+                                    | PowerManager.ON_AFTER_RELEASE,
+                            "AfyonMutfak::SiparisEkranUyandir"
+                    );
+                    ekranWakeLock.setReferenceCounted(false);
+                }
+                ekranWakeLock.acquire(15_000L);
+            }
+
+            if (activityAc) {
+                Intent uyandirIntent = new Intent(this, MainActivity.class);
+                uyandirIntent.addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK
+                                | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                                | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                );
+                startActivity(uyandirIntent);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void ekranWakeLockBirak() {
+        try {
+            if (ekranWakeLock != null && ekranWakeLock.isHeld()) {
+                ekranWakeLock.release();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void yuksekOncelikliBildirimGoster(
+            String siparisKodu,
+            String musteriAdi,
+            double tutar,
+            boolean tamEkranAc
+    ) {
         String tutarMetni = tutar > 0 ? (" (" + Math.round(tutar) + " ₺)") : "";
         String icerik = "#" + siparisKodu + " • " + musteriAdi + tutarMetni + " — Hemen onaylayın!";
-        yuksekOncelikliBildirimGosterOzel("🚨 YENİ MUTFAK SİPARİŞİ!", icerik);
+        yuksekOncelikliBildirimGosterOzel("🚨 YENİ MUTFAK SİPARİŞİ!", icerik, tamEkranAc);
     }
 
-    private void yuksekOncelikliBildirimGosterOzel(String baslik, String icerik) {
+    private void yuksekOncelikliBildirimGosterOzel(String baslik, String icerik, boolean tamEkranAc) {
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
 
+        // Dikkat: Full-screen ve içerik açılışı alarm_sustur=true GÖNDERMEZ; sadece Zili Sustur susturur
         Intent acIntent = new Intent(this, MainActivity.class);
         acIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        acIntent.putExtra("alarm_sustur", true);
         PendingIntent acPending = PendingIntent.getActivity(
                 this, 10, acIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
@@ -455,7 +552,6 @@ public class SiparisDinleyiciServisi extends Service {
                 .setContentText(icerik)
                 .setStyle(new Notification.BigTextStyle().bigText(icerik))
                 .setContentIntent(acPending)
-                .setFullScreenIntent(acPending, true)
                 .setAutoCancel(true)
                 .setOngoing(true)
                 .setCategory(Notification.CATEGORY_ALARM)
@@ -468,6 +564,10 @@ public class SiparisDinleyiciServisi extends Service {
                         android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_stat_mutfak),
                         "Siparişi Gör",
                         acPending).build());
+
+        if (tamEkranAc) {
+            builder.setFullScreenIntent(acPending, true);
+        }
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             builder.setPriority(Notification.PRIORITY_MAX);
@@ -527,9 +627,9 @@ public class SiparisDinleyiciServisi extends Service {
                 "Yeni Sipariş Zili (Acil)",
                 NotificationManager.IMPORTANCE_HIGH
         );
-        alarmKanali.setDescription("Yeni sipariş geldiğinde yüksek sesli alarm çalar");
+        alarmKanali.setDescription("Yeni sipariş geldiğinde ekranı uyandırır ve yüksek sesli alarm çalar");
         alarmKanali.enableVibration(true);
-        alarmKanali.setVibrationPattern(new long[]{0, 600, 200, 600, 200, 800});
+        alarmKanali.setVibrationPattern(new long[]{0, 500, 200, 500, 200, 700});
         alarmKanali.setBypassDnd(true);
         alarmKanali.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         alarmKanali.setSound(null, null);
@@ -545,6 +645,7 @@ public class SiparisDinleyiciServisi extends Service {
             durdurZamanlayici.shutdownNow();
             durdurZamanlayici = null;
         }
+        dinlemeWakeLockBirak();
         stopForeground(true);
         stopSelf();
     }
@@ -552,6 +653,7 @@ public class SiparisDinleyiciServisi extends Service {
     @Override
     public void onDestroy() {
         alarmiSustur();
+        dinlemeWakeLockBirak();
         if (zamanlayici != null) {
             zamanlayici.shutdownNow();
             zamanlayici = null;

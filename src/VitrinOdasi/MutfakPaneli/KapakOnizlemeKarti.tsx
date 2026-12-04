@@ -103,6 +103,7 @@ export const KapakOnizlemeKarti: React.FC<KapakOnizlemeKartiProps> = ({
         <img
           src={gorselUrlGuvenliYap(gorselUrl)}
           alt={`${mutfakAdi} Kapak Fotoğrafı`}
+          referrerPolicy="no-referrer"
           draggable={false}
           onLoad={(e) => {
             const img = e.currentTarget;

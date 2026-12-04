@@ -25,7 +25,10 @@ import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
 import { koleksiyonuCanliDinle, belgeKaydet, koleksiyonGetir } from '@/src/veritabani/FirebaseKoleksiyonServisi';
 import { useMusteriSiparisleri } from '@/src/MalzemeCekmeceleri/useMusteriSiparisleri';
 import { gorselUrlGuvenliYap } from '@/src/MalzemeCekmeceleri/sunucuGorselYukleyici';
-import { gecerliMutfakKapakUrl } from '@/src/MalzemeCekmeceleri/Mutfak/useMutfakKapakFotografi';
+import {
+  mutfakKaydindanKapakOku,
+} from '@/src/MalzemeCekmeceleri/Mutfak/useMutfakKapakFotografi';
+import { useMutfakMolaTakibi } from '@/src/MalzemeCekmeceleri/Mutfak/useMutfakMolaTakibi';
 import {
   useMutfakCokluMenuleri,
   cokluMenuStokDegistir,
@@ -64,9 +67,11 @@ import {
 import { MutfakDurumUyariKarti } from './MutfakDurumUyariKarti';
 import { MutfakBelgelerSekmesi } from './MutfakBelgelerSekmesi';
 import { MutfakEksikBelgeUyarisi } from './MutfakEksikBelgeUyarisi';
+import { MutfakMolaBitisAlarmi } from './MutfakMolaBitisAlarmi';
 import {
   eksikBelgeDurumuAnalizEt,
   eksikBelgeHatirlatmaZamaniKaydet,
+  kacirilanSiparisOzetGetir,
 } from '@/src/MalzemeCekmeceleri/MutfakYonetimi/BelgelerVeIzinler';
 import { mutfakRoluMu } from '@/src/MalzemeCekmeceleri/Mutfak/mutfakKullaniciSorgusu';
 import { mutfakHesapDurumuKontrolEt } from '@/src/MalzemeCekmeceleri/kullaniciIslemleri';
@@ -134,6 +139,7 @@ export const MutfakPaneli: React.FC = () => {
     tetik: number;
   } | null>(null);
   const [belgeHatirlatmaTetik, setBelgeHatirlatmaTetik] = useState(0);
+  const [kapakYenilemeTetik, setKapakYenilemeTetik] = useState(0);
   const kilitliBelgeAlaniRef = useRef<HTMLDivElement>(null);
   const islenenStokSiparisleriRef = useRef<Set<string>>(new Set());
   const iadeEdilenStokSiparisleriRef = useRef<Set<string>>(new Set());
@@ -175,6 +181,23 @@ export const MutfakPaneli: React.FC = () => {
     [mutfakId, mutfakKaydi, aktifKullanici, belgeHatirlatmaTetik]
   );
 
+  const kacirilanSiparisOzeti = useMemo(
+    () => kacirilanSiparisOzetGetir(mutfakKaydi),
+    [mutfakKaydi]
+  );
+
+  const {
+    molaBitisAlarmiAcik,
+    molaBitisSaatiMetni,
+    kalanSureMetni: molaKalanSureMetni,
+    alarmiSustur: molaAlarmiSustur,
+  } = useMutfakMolaTakibi({
+    aktifMi: canliOperasyonYetkiliMi,
+    mutfakId,
+    mutfakKaydi,
+    onDukkanAcildi: () => setMutfakAcik(true),
+  });
+
   const belgeEkraninaGit = () => {
     if (operasyonKilitliMi) {
       kilitliBelgeAlaniRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -185,7 +208,7 @@ export const MutfakPaneli: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const eksikBelgeOnGunlukErtele = () => {
+  const eksikBelgeUcGunlukErtele = () => {
     const yeniIso = eksikBelgeHatirlatmaZamaniKaydet(mutfakId);
     setBelgeHatirlatmaTetik((n) => n + 1);
     if (canliFirebaseAktifMi() && mutfakKaydi && (mutfakKaydi.id || mutfakId)) {
@@ -270,7 +293,16 @@ export const MutfakPaneli: React.FC = () => {
 
   useEffect(() => {
     setKapakGorselHatali(false);
-  }, [mutfakKaydi?.gorsel_url]);
+  }, [mutfakKaydi?.gorsel_url, kapakYenilemeTetik]);
+
+  useEffect(() => {
+    const kapakYenile = () => {
+      setKapakGorselHatali(false);
+      setKapakYenilemeTetik((n) => n + 1);
+    };
+    window.addEventListener('afyon_mutfak_kapak_guncellendi', kapakYenile);
+    return () => window.removeEventListener('afyon_mutfak_kapak_guncellendi', kapakYenile);
+  }, []);
 
   const [canliYemekler, setCanliYemekler] = useState<Yemek[]>([]);
 
@@ -513,8 +545,9 @@ export const MutfakPaneli: React.FC = () => {
     mutfakKaydi?.adres ||
     `${aktifKullanici?.ilce || 'Merkez'}, Afyonkarahisar`;
   const logoSrc = '/assets/aistudio/image_48081a60_bc73ebae.jpg';
-  const mutfakKapakSrc = gorselUrlGuvenliYap(gecerliMutfakKapakUrl(mutfakKaydi?.gorsel_url));
-  const mutfakKapakOdak = `${Number(mutfakKaydi?.kapak_konum_x ?? 50)}% ${Number(mutfakKaydi?.kapak_konum_y ?? 50)}%`;
+  const kapakAyarlari = mutfakKaydindanKapakOku(mutfakKaydi, aktifKullanici, mutfakId);
+  const mutfakKapakSrc = gorselUrlGuvenliYap(kapakAyarlari.gorsel_url);
+  const mutfakKapakOdak = `${kapakAyarlari.kapak_konum_x}% ${kapakAyarlari.kapak_konum_y}%`;
 
   return (
     <div className="w-full min-h-screen bg-[#0C020E] text-gray-200 select-none pb-24 md:pb-16">
@@ -535,6 +568,14 @@ export const MutfakPaneli: React.FC = () => {
         }}
       />
 
+      {/* ⏰ MOLA SÜRESİ BİTİŞ KESİNTİSİZ ALARMI */}
+      <MutfakMolaBitisAlarmi
+        acik={molaBitisAlarmiAcik}
+        bitisSaati={molaBitisSaatiMetni}
+        mutfakAdi={mutfakAdi}
+        onOnaylaVeSustur={molaAlarmiSustur}
+      />
+
       {/* 📲 APK OTOMATİK GÜNCELLEME UYARISI (Yalnızca Android Uygulamasında Görünür) */}
       <ApkGuncellemeUyarisi />
 
@@ -546,9 +587,13 @@ export const MutfakPaneli: React.FC = () => {
               <img
                 src={mutfakKapakSrc}
                 alt={mutfakAdi}
+                referrerPolicy="no-referrer"
                 className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl object-cover bg-white/10 p-0.5 border border-amber-500/40 shadow-md shrink-0"
                 style={{ objectPosition: mutfakKapakOdak }}
-                onError={() => setKapakGorselHatali(true)}
+                onError={() => {
+                  setKapakGorselHatali(true);
+                  setTimeout(() => setKapakGorselHatali(false), 2000);
+                }}
               />
             ) : (
               <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-purple-950/70 border border-amber-500/40 shadow-md shrink-0 flex items-center justify-center text-amber-300">
@@ -651,16 +696,19 @@ export const MutfakPaneli: React.FC = () => {
           onayBekliyorMu={onayBekliyorMu}
           askiGerekcesi={mutfakKaydi?.aski_gerekcesi || mutfakKaydi?.askiya_alma_nedeni}
           redGerekcesi={mutfakKaydi?.red_gerekcesi || mutfakKaydi?.red_nedeni}
+          kacirilanSiparisSayisi={kacirilanSiparisOzeti.sayi}
+          kacirilanSiparisTutari={kacirilanSiparisOzeti.toplamTutar}
           onBelgelerimeGit={onayBekliyorMu || reddedildiMi ? belgeEkraninaGit : undefined}
         />
 
-        {/* Kapanmayan Eksik Belge Uyarısı + 10 Günde Bir Hatırlatma */}
+        {/* Kapanmayan Eksik Belge Uyarısı + 3 Günde Bir Zil & Bildirim */}
         {mutfakDurumYuklendiMi && eksikBelgeAnalizi.eksikVarMi && (
           <MutfakEksikBelgeUyarisi
             analiz={eksikBelgeAnalizi}
-            onGunlukModalAcik={eksikBelgeAnalizi.onGunlukUyariGerekliMi}
+            kacirilanSiparis={kacirilanSiparisOzeti}
+            ucGunlukModalAcik={eksikBelgeAnalizi.ucGunlukUyariGerekliMi}
             onBelgelerimeGit={belgeEkraninaGit}
-            onGunlukModalErtele={eksikBelgeOnGunlukErtele}
+            onUcGunlukModalErtele={eksikBelgeUcGunlukErtele}
           />
         )}
 
@@ -788,10 +836,17 @@ export const MutfakPaneli: React.FC = () => {
                     <Coffee className="w-4 h-4 animate-pulse" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-xs font-black text-amber-300">Mutfağınız Şu An Dinlenme / Mola Modunda</p>
+                    <p className="text-xs font-black text-amber-300 flex items-center gap-2 flex-wrap">
+                      <span>Mutfağınız Şu An Dinlenme / Mola Modunda</span>
+                      {molaKalanSureMetni && (
+                        <span className="font-mono tabular-nums text-white bg-black/40 px-2 py-0.5 rounded-lg border border-amber-400/40">
+                          Kalan: {molaKalanSureMetni}
+                        </span>
+                      )}
+                    </p>
                     <p className="text-[11px] text-amber-200/80">
                       {mutfakKaydi?.mola_bitis_zamani
-                        ? `Tahmini bitiş: ${new Date(mutfakKaydi.mola_bitis_zamani).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })} • Yeni siparişler duraklatıldı.`
+                        ? `Otomatik açılış: ${new Date(mutfakKaydi.mola_bitis_zamani).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })} • Süre dolunca dükkan açılıp alarm çalar.`
                         : 'Yeni sipariş alımı geçici olarak duraklatıldı.'}
                     </p>
                   </div>

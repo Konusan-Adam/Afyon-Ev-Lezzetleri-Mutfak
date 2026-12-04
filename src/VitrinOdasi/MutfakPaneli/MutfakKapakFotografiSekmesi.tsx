@@ -22,6 +22,7 @@ import {
 import {
   useMutfakKapakFotografi,
 } from '@/src/MalzemeCekmeceleri/Mutfak/useMutfakKapakFotografi';
+import { kullaniciHafizasiKullan } from '@/src/OrtakHavuz/KullaniciHafizasi';
 import { KapakOnizlemeKarti } from './KapakOnizlemeKarti';
 import { KapakAyarKontrolCubugu } from './KapakAyarKontrolCubugu';
 
@@ -38,9 +39,11 @@ export const MutfakKapakFotografiSekmesi: React.FC<MutfakKapakFotografiSekmesiPr
   mutfakKaydi,
   mutfakAcik,
 }) => {
+  const { aktifKullanici, aktifKullaniciBilgisiGuncelle } = kullaniciHafizasiKullan();
   const { mevcutAyarlar, kaydediliyor, kapakKaydet } = useMutfakKapakFotografi(
     mutfakId,
-    mutfakKaydi
+    mutfakKaydi,
+    aktifKullanici
   );
 
   const [gorselUrl, setGorselUrl] = useState(mevcutAyarlar.gorsel_url);
@@ -149,6 +152,7 @@ export const MutfakKapakFotografiSekmesi: React.FC<MutfakKapakFotografiSekmesiPr
       kaydedilmemisSecimRef.current = false;
       setOrijinalKonum({ x: konumX, y: konumY, z: yakinlastirma });
       setAyarlamaModu(false);
+      aktifKullaniciBilgisiGuncelle?.({ kapak_gorsel_url: gorselUrl } as any);
       setBasariMesaji(mesajMetni);
       setTimeout(() => setBasariMesaji(null), 3500);
     } else {
@@ -173,6 +177,7 @@ export const MutfakKapakFotografiSekmesi: React.FC<MutfakKapakFotografiSekmesiPr
       kapak_yakinlastirma: 1,
     });
     if (ok) {
+      aktifKullaniciBilgisiGuncelle?.({ kapak_gorsel_url: '' } as any);
       setBasariMesaji('Dükkan kapak fotoğrafı kaldırıldı.');
       setTimeout(() => setBasariMesaji(null), 3000);
     } else {

@@ -3,6 +3,7 @@ package com.afyonevlezzetleri.mutfak;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -45,6 +46,7 @@ public class MainActivity extends Activity {
     private volatile boolean apkIndiriliyor = false;
 
     @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
+    @SuppressWarnings("deprecation")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -53,7 +55,11 @@ public class MainActivity extends Activity {
             setShowWhenLocked(true);
             setTurnScreenOn(true);
         }
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        getWindow().addFlags(
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                        | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                        | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+        );
         getWindow().setStatusBarColor(0xFF180A1F);
 
         webView = new WebView(this);
@@ -142,9 +148,6 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         SiparisDinleyiciServisi.uygulamaOnPlanda = true;
-        Intent sustur = new Intent(this, SiparisDinleyiciServisi.class);
-        sustur.setAction(SiparisDinleyiciServisi.ACTION_SUSTUR);
-        startService(sustur);
     }
 
     @Override
@@ -172,13 +175,28 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33) {
             if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, BILDIRIM_IZIN_KODU);
+                return;
             }
         }
-        pilOptimizasyonundanCik();
+        pilVeTamEkranIzinleriniKontrolEt();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == BILDIRIM_IZIN_KODU) {
+            pilVeTamEkranIzinleriniKontrolEt();
+        }
+    }
+
+    private void pilVeTamEkranIzinleriniKontrolEt() {
+        if (!pilOptimizasyonundanCik()) {
+            tamEkranBildirimIzniIste(false);
+        }
     }
 
     @SuppressLint("BatteryLife")
-    private void pilOptimizasyonundanCik() {
+    private boolean pilOptimizasyonundanCik() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             try {
                 PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
@@ -187,6 +205,37 @@ public class MainActivity extends Activity {
                     if (!prefs.getBoolean("pil_istendi", false)) {
                         prefs.edit().putBoolean("pil_istendi", true).apply();
                         Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                        intent.setData(Uri.parse("package:" + getPackageName()));
+                        startActivity(intent);
+                        return true;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return false;
+    }
+
+    private boolean tamEkranIzniAktifMi() {
+        if (Build.VERSION.SDK_INT >= 34) {
+            try {
+                NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                return nm == null || nm.canUseFullScreenIntent();
+            } catch (Throwable ignored) {
+            }
+        }
+        return true;
+    }
+
+    private void tamEkranBildirimIzniIste(boolean zorla) {
+        if (Build.VERSION.SDK_INT >= 34) {
+            try {
+                NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm != null && !nm.canUseFullScreenIntent()) {
+                    SharedPreferences prefs = getSharedPreferences(SiparisDinleyiciServisi.PREFS_ADI, Context.MODE_PRIVATE);
+                    if (zorla || !prefs.getBoolean("tam_ekran_izni_istendi", false)) {
+                        prefs.edit().putBoolean("tam_ekran_izni_istendi", true).apply();
+                        Intent intent = new Intent("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT");
                         intent.setData(Uri.parse("package:" + getPackageName()));
                         startActivity(intent);
                     }
@@ -290,6 +339,11 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void zilCal(String baslik, String detay, boolean kesintisiz, int sureSn) {
+            zilCalKimlikle(baslik, detay, kesintisiz, sureSn, "");
+        }
+
+        @JavascriptInterface
+        public void zilCalKimlikle(String baslik, String detay, boolean kesintisiz, int sureSn, String kimlikGecersiz) {
             try {
                 Intent cal = new Intent(MainActivity.this, SiparisDinleyiciServisi.class);
                 cal.setAction(SiparisDinleyiciServisi.ACTION_ANLIK_CAL);
@@ -297,6 +351,10 @@ public class MainActivity extends Activity {
                 cal.putExtra("detay", detay != null ? detay : "Yeni sipariş geldi — Hemen onaylayın!");
                 cal.putExtra("kesintisiz", kesintisiz);
                 cal.putExtra("sure_sn", sureSn);
+                cal.putExtra("manuel_tetik", true);
+                if (kimlikGecersiz != null && !kimlikGecersiz.isEmpty()) {
+                    cal.putExtra("onizleme_kimlik", kimlikGecersiz);
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     startForegroundService(cal);
                 } else {
@@ -346,6 +404,21 @@ public class MainActivity extends Activity {
                     SharedPreferences prefs = getSharedPreferences(SiparisDinleyiciServisi.PREFS_ADI, Context.MODE_PRIVATE);
                     prefs.edit().putBoolean("pil_istendi", false).apply();
                     pilOptimizasyonundanCik();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public boolean tamEkranIzniVarMi() {
+            return tamEkranIzniAktifMi();
+        }
+
+        @JavascriptInterface
+        public void tamEkranIzniIste() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    tamEkranBildirimIzniIste(true);
                 }
             });
         }
