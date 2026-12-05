@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Award,
   FileCheck2,
@@ -9,10 +9,14 @@ import {
   Save,
   Loader2,
   Info,
+  ChevronRight,
+  ChevronLeft,
 } from 'lucide-react';
 import {
   RESMI_BELGE_REHBERI,
   BelgeBeyanDurumu,
+  BelgeAdimKimligi,
+  SiraliBelgeAdimi,
   belgeBeyaniniCozumle,
   belgeDurumOzetiGetir,
   belgeGercektenOnayliMi,
@@ -24,6 +28,7 @@ import { kullaniciHafizasiKullan } from '@/src/OrtakHavuz/KullaniciHafizasi';
 import { mutfakRoluMu } from '@/src/MalzemeCekmeceleri/Mutfak/mutfakKullaniciSorgusu';
 import { BelgeGorselYuklemeKutusu } from './BelgeGorselYuklemeKutusu';
 import { EkYasalBelgeKarti } from './EkYasalBelgeKarti';
+import { BelgeAdimCubugu } from './BelgeAdimCubugu';
 
 interface MutfakBelgelerSekmesiProps {
   mutfakId: string;
@@ -88,7 +93,12 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
   const [yukleniyor, setYukleniyor] = useState(true);
   const [kaydediliyor, setKaydediliyor] = useState(false);
   const [kaydedildi, setKaydedildi] = useState(false);
+  const [adimGecisMesaji, setAdimGecisMesaji] = useState<string | null>(null);
   const [hata, setHata] = useState<string | null>(null);
+  const [aktifAdim, setAktifAdim] = useState<BelgeAdimKimligi>('hijyen');
+  const [tumunuGoster, setTumunuGoster] = useState(false);
+  const ilkAdimSecildiRef = useRef(false);
+  const formAlaniRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     let aktif = true;
@@ -206,6 +216,36 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
         setYetkiliBelgeRedSebebi(b.yetkiliBelgeRedSebebi || '');
         setBaslangicYetkiliImza(`${ykNo}|${ykGorsel}`);
 
+        if (!ilkAdimSecildiRef.current) {
+          const rol = bulunanMutfak?.rol || bulunanMutfak?.mutfak_turu || kullaniciKaydi?.rol || 'ev_mutfagi';
+          const ticari = rol === 'ticari_restoran';
+          const hEksik =
+            b.hijyenOnayDurumu === 'reddedildi' ||
+            (!hGercekOnayli && (!(hNo.trim() || hGorsel.trim()) || hBeyan === 'hayir_alacagim'));
+          const mEksik =
+            b.muafiyetOnayDurumu === 'reddedildi' ||
+            (!mGercekOnayli && (!(mNo.trim() || mGorsel.trim()) || mBeyan === 'hayir_alacagim'));
+          const ikEksik =
+            b.isletmeKayitOnayDurumu === 'reddedildi' ||
+            (b.isletmeKayitOnayDurumu !== 'onaylandi' && !(ikNo.trim() || ikGorsel.trim()));
+          const crEksik =
+            ticari &&
+            (b.calismaRuhsatiOnayDurumu === 'reddedildi' ||
+              (b.calismaRuhsatiOnayDurumu !== 'onaylandi' && !(crNo.trim() || crGorsel.trim())));
+          const ykEksik =
+            ticari &&
+            (b.yetkiliBelgeOnayDurumu === 'reddedildi' ||
+              (b.yetkiliBelgeOnayDurumu !== 'onaylandi' && !(ykNo.trim() || ykGorsel.trim())));
+
+          if (hEksik) setAktifAdim('hijyen');
+          else if (mEksik) setAktifAdim('esnaf_muafiyeti');
+          else if (ikEksik) setAktifAdim('isletme_kayit');
+          else if (crEksik) setAktifAdim('calisma_ruhsati');
+          else if (ykEksik) setAktifAdim('yetkili_kimlik');
+          else setAktifAdim('hijyen');
+          ilkAdimSecildiRef.current = true;
+        }
+
         setYukleniyor(false);
       }
     };
@@ -217,6 +257,19 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
     e.preventDefault();
     setHata(null);
     setKaydedildi(false);
+
+    if (!tumunuGoster) {
+      const aktifAdimBosMu =
+        (aktifAdim === 'hijyen' && !hijyenNo.trim() && !hijyenGorselUrl.trim() && !hijyenBeyan) ||
+        (aktifAdim === 'esnaf_muafiyeti' && !muafiyetNo.trim() && !muafiyetGorselUrl.trim() && !muafiyetBeyan) ||
+        (aktifAdim === 'isletme_kayit' && !isletmeKayitNo.trim() && !isletmeKayitGorselUrl.trim()) ||
+        (aktifAdim === 'calisma_ruhsati' && !calismaRuhsatiNo.trim() && !calismaRuhsatiGorselUrl.trim()) ||
+        (aktifAdim === 'yetkili_kimlik' && !yetkiliKimlikNo.trim() && !yetkiliBelgeGorselUrl.trim());
+      if (aktifAdimBosMu) {
+        setHata('Lütfen bu adımdaki belge numarasını veya fotoğrafını ekleyiniz (ya da beyanınızı seçiniz).');
+        return;
+      }
+    }
 
     if (
       !hijyenNo.trim() &&
@@ -451,8 +504,59 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
         mutfakId
       );
 
+      // Sıradaki eksik belgeye otomatik geç (adım adım rehber)
+      const hTamam =
+        yeniHijyenOnayDurumu === 'onaylandi' ||
+        (hijyenVarMi && Boolean(temizHijyenNo || temizHijyenGorsel));
+      const mTamam =
+        yeniMuafiyetOnayDurumu === 'onaylandi' ||
+        (muafiyetVarMi && Boolean(temizMuafiyetNo || temizMuafiyetGorsel));
+      const ikTamam =
+        yeniIsletmeKayitOnayDurumu === 'onaylandi' ||
+        Boolean(temizIsletmeKayitNo || temizIsletmeKayitGorsel);
+      const crTamam =
+        !ticariKayitMi ||
+        yeniCalismaRuhsatiOnayDurumu === 'onaylandi' ||
+        Boolean(temizCalismaRuhsatiNo || temizCalismaRuhsatiGorsel);
+      const ykTamam =
+        !ticariKayitMi ||
+        yeniYetkiliBelgeOnayDurumu === 'onaylandi' ||
+        Boolean(temizYetkiliKimlikNo || temizYetkiliBelgeGorsel);
+
+      const guncelSiraliTamamDurumu: Array<{ kimlik: BelgeAdimKimligi; baslik: string; tamam: boolean }> = [
+        { kimlik: 'hijyen', baslik: 'MEB Hijyen Eğitimi Belgesi', tamam: hTamam },
+        {
+          kimlik: 'esnaf_muafiyeti',
+          baslik: ticariKayitMi ? 'Vergi Levhası / İşletme Belgesi' : 'Esnaf Vergi Muafiyet Belgesi',
+          tamam: mTamam,
+        },
+        { kimlik: 'isletme_kayit', baslik: 'Tarım Bakanlığı Gıda İşletme Kayıt Belgesi', tamam: ikTamam },
+      ];
+      if (ticariKayitMi) {
+        guncelSiraliTamamDurumu.push(
+          { kimlik: 'calisma_ruhsati', baslik: 'İşyeri Açma ve Çalışma Ruhsatı', tamam: crTamam },
+          { kimlik: 'yetkili_kimlik', baslik: 'Yetkili Kimlik & İmza Beyannamesi', tamam: ykTamam }
+        );
+      }
+
+      const mevcutAdimBilgisi = guncelSiraliTamamDurumu.find((a) => a.kimlik === aktifAdim);
+      const siradakiEksik = guncelSiraliTamamDurumu.find((a) => !a.tamam && a.kimlik !== aktifAdim)
+        || guncelSiraliTamamDurumu.find((a) => !a.tamam);
+
+      if (!tumunuGoster && mevcutAdimBilgisi?.tamam && siradakiEksik && siradakiEksik.kimlik !== aktifAdim) {
+        setAktifAdim(siradakiEksik.kimlik);
+        setAdimGecisMesaji(
+          `${mevcutAdimBilgisi.baslik} kaydedildi! Şimdi sıradaki adım olan ${siradakiEksik.baslik} belgesini yükleyebilirsiniz.`
+        );
+        setTimeout(() => {
+          formAlaniRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 80);
+      } else {
+        setAdimGecisMesaji(null);
+      }
+
       setKaydedildi(true);
-      setTimeout(() => setKaydedildi(false), 3500);
+      setTimeout(() => setKaydedildi(false), 4500);
     } catch (err) {
       console.warn('Belge güncelleme hatası:', err);
       setHata('Belgeler güncellenirken bir hata oluştu.');
@@ -504,33 +608,205 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
     muafiyetRedSebebi
   );
 
+  const acikAdimlar: SiraliBelgeAdimi[] = useMemo(() => {
+    const [hKayitBeyan, hKayitNo = '', , , hKayitGorsel = ''] = baslangicHijyenImza.split('|');
+    const kayitliHijyenTamam =
+      hijyenOnayDurumu === 'onaylandi' ||
+      (hijyenOnayDurumu !== 'reddedildi' &&
+        hKayitBeyan !== 'hayir_alacagim' &&
+        Boolean(hKayitNo.trim() || hKayitGorsel.trim()));
+
+    const [mKayitBeyan, mKayitNo = '', , , mKayitGorsel = ''] = baslangicMuafiyetImza.split('|');
+    const kayitliMuafiyetTamam =
+      muafiyetOnayDurumu === 'onaylandi' ||
+      (muafiyetOnayDurumu !== 'reddedildi' &&
+        mKayitBeyan !== 'hayir_alacagim' &&
+        Boolean(mKayitNo.trim() || mKayitGorsel.trim()));
+
+    const kayitliMuafiyetVerisiVar = Boolean(
+      mKayitNo.trim() ||
+        mKayitGorsel.trim() ||
+        muafiyetOnayDurumu === 'onaylandi' ||
+        muafiyetOnayDurumu === 'reddedildi'
+    );
+
+    const [ikKayitNo = '', ikKayitGorsel = ''] = baslangicIsletmeKayitImza.split('|');
+    const kayitliIsletmeTamam =
+      isletmeKayitOnayDurumu === 'onaylandi' ||
+      (isletmeKayitOnayDurumu !== 'reddedildi' &&
+        Boolean(ikKayitNo.trim() || ikKayitGorsel.trim()));
+    const kayitliIsletmeVerisiVar = Boolean(
+      ikKayitNo.trim() ||
+        ikKayitGorsel.trim() ||
+        isletmeKayitOnayDurumu === 'onaylandi' ||
+        isletmeKayitOnayDurumu === 'reddedildi'
+    );
+
+    const [crKayitNo = '', crKayitGorsel = ''] = baslangicRuhsatImza.split('|');
+    const kayitliRuhsatTamam =
+      calismaRuhsatiOnayDurumu === 'onaylandi' ||
+      (calismaRuhsatiOnayDurumu !== 'reddedildi' &&
+        Boolean(crKayitNo.trim() || crKayitGorsel.trim()));
+    const kayitliRuhsatVerisiVar = Boolean(
+      crKayitNo.trim() ||
+        crKayitGorsel.trim() ||
+        calismaRuhsatiOnayDurumu === 'onaylandi' ||
+        calismaRuhsatiOnayDurumu === 'reddedildi'
+    );
+
+    const [ykKayitNo = '', ykKayitGorsel = ''] = baslangicYetkiliImza.split('|');
+    const kayitliYetkiliTamam =
+      yetkiliBelgeOnayDurumu === 'onaylandi' ||
+      (yetkiliBelgeOnayDurumu !== 'reddedildi' &&
+        Boolean(ykKayitNo.trim() || ykKayitGorsel.trim()));
+    const kayitliYetkiliVerisiVar = Boolean(
+      ykKayitNo.trim() ||
+        ykKayitGorsel.trim() ||
+        yetkiliBelgeOnayDurumu === 'onaylandi' ||
+        yetkiliBelgeOnayDurumu === 'reddedildi'
+    );
+
+    const liste: SiraliBelgeAdimi[] = [
+      {
+        kimlik: 'hijyen',
+        adimNo: 1,
+        baslik: 'MEB Hijyen Eğitimi Belgesi',
+        kisaBaslik: 'Hijyen Belgesi',
+        aciklama: 'e-Devlet veya Halk Eğitim barkodlu hijyen belgesi.',
+        tamamlandiMi: kayitliHijyenTamam,
+        onayDurumu: hijyenOnayDurumu,
+      },
+    ];
+
+    if (kayitliHijyenTamam || kayitliMuafiyetVerisiVar) {
+      liste.push({
+        kimlik: 'esnaf_muafiyeti',
+        adimNo: 2,
+        baslik: ticariMi ? 'Vergi Levhası / İşletme Belgesi' : 'Esnaf Vergi Muafiyet Belgesi',
+        kisaBaslik: ticariMi ? 'Vergi Levhası' : 'Esnaf Muafiyeti',
+        aciklama: ticariMi ? 'Güncel vergi levhası.' : 'GVK 9/10 esnaf vergi muafiyet belgesi.',
+        tamamlandiMi: kayitliMuafiyetTamam,
+        onayDurumu: muafiyetOnayDurumu,
+      });
+    }
+
+    if ((kayitliHijyenTamam && kayitliMuafiyetTamam) || kayitliIsletmeVerisiVar) {
+      liste.push({
+        kimlik: 'isletme_kayit',
+        adimNo: 3,
+        baslik: 'Tarım Bakanlığı Gıda İşletme Kayıt Belgesi',
+        kisaBaslik: 'İşletme Kayıt',
+        aciklama: 'Tarım ve Orman Bakanlığı Gıda İşletme Kayıt Belgesi.',
+        tamamlandiMi: kayitliIsletmeTamam,
+        onayDurumu: isletmeKayitOnayDurumu,
+      });
+    }
+
+    if (ticariMi) {
+      if (
+        (kayitliHijyenTamam && kayitliMuafiyetTamam && kayitliIsletmeTamam) ||
+        kayitliRuhsatVerisiVar
+      ) {
+        liste.push({
+          kimlik: 'calisma_ruhsati',
+          adimNo: 4,
+          baslik: 'İşyeri Açma ve Çalışma Ruhsatı',
+          kisaBaslik: 'Çalışma Ruhsatı',
+          aciklama: 'Belediye çalışma ruhsatı.',
+          tamamlandiMi: kayitliRuhsatTamam,
+          onayDurumu: calismaRuhsatiOnayDurumu,
+        });
+      }
+
+      if (
+        (kayitliHijyenTamam &&
+          kayitliMuafiyetTamam &&
+          kayitliIsletmeTamam &&
+          kayitliRuhsatTamam) ||
+        kayitliYetkiliVerisiVar
+      ) {
+        liste.push({
+          kimlik: 'yetkili_kimlik',
+          adimNo: 5,
+          baslik: 'Yetkili Kimlik & İmza Beyannamesi',
+          kisaBaslik: 'Yetkili Kimlik',
+          aciklama: 'Yetkili kimlik ve imza beyannamesi.',
+          tamamlandiMi: kayitliYetkiliTamam,
+          onayDurumu: yetkiliBelgeOnayDurumu,
+        });
+      }
+    }
+
+    return liste;
+  }, [
+    ticariMi,
+    baslangicHijyenImza,
+    hijyenOnayDurumu,
+    baslangicMuafiyetImza,
+    muafiyetOnayDurumu,
+    baslangicIsletmeKayitImza,
+    isletmeKayitOnayDurumu,
+    baslangicRuhsatImza,
+    calismaRuhsatiOnayDurumu,
+    baslangicYetkiliImza,
+    yetkiliBelgeOnayDurumu,
+  ]);
+
+  const aktifAdimIndeks = Math.max(
+    0,
+    acikAdimlar.findIndex((a) => a.kimlik === aktifAdim)
+  );
+  const kartGoster = (kimlik: BelgeAdimKimligi) =>
+    acikAdimlar.some((a) => a.kimlik === kimlik) && (tumunuGoster || aktifAdim === kimlik);
+
   return (
-    <form onSubmit={guncelle} className="space-y-6">
+    <form ref={formAlaniRef} onSubmit={guncelle} className="space-y-5">
       {/* Üst Bilgilendirme Kartı */}
       <div className="p-4 rounded-2xl bg-[#1A081D] border border-amber-500/40 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xl">
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-500/20 to-purple-900/50 border border-amber-500/30 flex items-center justify-center shrink-0">
-            <Award className="w-6 h-6 text-amber-400" />
+          <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-amber-500/20 to-purple-900/50 border border-amber-500/30 flex items-center justify-center shrink-0">
+            <Award className="w-5 h-5 text-amber-400" />
           </div>
           <div>
             <h3 className="font-extrabold text-white text-sm sm:text-base flex items-center gap-2 flex-wrap">
-              <span>{mutfakAdi} — Resmi Yasal İzin & Belge Dosyası</span>
+              <span>
+                {acikAdimlar.length <= 1 ? `${mutfakAdi} — Hijyen Belgesi` : `${mutfakAdi} — Resmi Belgeler`}
+              </span>
               {yasalUygunMu ? (
                 <span className="text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-700 px-2 py-0.5 rounded-full font-bold">
-                  ✓ Yasal Satışa Uygun
+                  ✓ Onaylı
                 </span>
               ) : (
                 <span className="text-[10px] bg-amber-950 text-amber-300 border border-amber-700 px-2 py-0.5 rounded-full font-bold">
-                  ⏳ Onay / Evrak Bekleniyor
+                  ⏳ Belge / Onay Bekleniyor
                 </span>
               )}
             </h3>
             <p className="text-xs text-gray-400 mt-0.5">
-              Kayıt sırasında verdiğiniz beyanlar otomatik aktarılır; belge numaralarınızı girip kaydettiğinizde Patron incelemesine iletilir.
+              {acikAdimlar.length <= 1
+                ? 'e-Devlet veya Halk Eğitim üzerinden aldığınız hijyen belgenizi girip kaydediniz.'
+                : 'Belge bilgilerinizi girip kaydettiğinizde Patron incelemesine iletilir.'}
             </p>
           </div>
         </div>
       </div>
+
+      {!yukleniyor && (
+        <BelgeAdimCubugu
+          acikAdimlar={acikAdimlar}
+          aktifAdim={aktifAdim}
+          tumunuGoster={tumunuGoster}
+          onAdimSec={(kimlik) => {
+            setTumunuGoster(false);
+            setAktifAdim(kimlik);
+            setAdimGecisMesaji(null);
+          }}
+          onTumunuGosterDegistir={() => {
+            setTumunuGoster((prev) => !prev);
+            setAdimGecisMesaji(null);
+          }}
+        />
+      )}
 
       {hata && (
         <div className="p-3 bg-rose-950/80 border border-rose-600 text-rose-200 text-xs rounded-xl flex items-center gap-2">
@@ -540,9 +816,12 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
       )}
 
       {kaydedildi && (
-        <div className="p-3 bg-emerald-950/80 border border-emerald-600 text-emerald-300 text-xs rounded-xl flex items-center gap-2 animate-fadeIn">
+        <div className="p-3.5 bg-emerald-950/80 border border-emerald-600 text-emerald-200 text-xs rounded-xl flex items-center gap-2.5 animate-fadeIn">
           <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span>Belge bilgileriniz ve beyan durumunuz veritabanına kalıcı olarak kaydedildi ve incelemeye iletildi.</span>
+          <span>
+            {adimGecisMesaji ||
+              'Belge bilgileriniz ve beyan durumunuz veritabanına kalıcı olarak kaydedildi ve incelemeye iletildi.'}
+          </span>
         </div>
       )}
 
@@ -552,8 +831,9 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
           <span>Mutfak belge kayıtları yükleniyor...</span>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className={tumunuGoster ? 'grid grid-cols-1 md:grid-cols-2 gap-6' : 'max-w-2xl mx-auto w-full'}>
           {/* 1. KART: MEB Hijyen Eğitimi Belgesi */}
+          {kartGoster('hijyen') && (
           <div className="p-5 rounded-2xl bg-[#180A1F] border border-[#3E1646] space-y-4 shadow-lg flex flex-col justify-between">
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2 border-b border-purple-950 pb-3 flex-wrap">
@@ -678,8 +958,10 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
               <span>Tarım & Orman Bakanlığı standartlarına tam uyumludur.</span>
             </div>
           </div>
+          )}
 
           {/* 2. KART: Ev Mutfağı için Esnaf Vergi Muafiyeti / Ticari Mutfak için Vergi Levhası & İşletme Belgesi */}
+          {kartGoster('esnaf_muafiyeti') && (
           <div className="p-5 rounded-2xl bg-[#180A1F] border border-[#3E1646] space-y-4 shadow-lg flex flex-col justify-between">
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2 border-b border-purple-950 pb-3 flex-wrap">
@@ -818,82 +1100,123 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
               </span>
             </div>
           </div>
+          )}
 
           {/* 3. KART: Tarım ve Orman Bakanlığı Gıda İşletme Kayıt Belgesi */}
-          <EkYasalBelgeKarti
-            baslik={RESMI_BELGE_REHBERI.gidaIsletmeKayit.baslik}
-            kanun={RESMI_BELGE_REHBERI.gidaIsletmeKayit.kanun}
-            nasilAlinir={RESMI_BELGE_REHBERI.gidaIsletmeKayit.nasilAlinir}
-            eDevletLink={RESMI_BELGE_REHBERI.gidaIsletmeKayit.eDevletLink}
-            linkMetni="e-Devlet Gıda İşletme Kayıt Sorgulama"
-            numaraEtiketi="İşletme Kayıt No (TR-03-...)"
-            numaraPlaceholder="Örn: TR-03-K-001234"
-            gorselEtiketi="İşletme Kayıt Belgesi Fotoğrafı"
-            altNot="5996 sayılı kanun gereği hem ev hem ticari mutfaklar için zorunludur."
-            belgeNo={isletmeKayitNo}
-            gorselUrl={isletmeKayitGorselUrl}
-            onayDurumu={isletmeKayitOnayDurumu}
-            redSebebi={isletmeKayitRedSebebi}
-            onBelgeNoDegistir={setIsletmeKayitNo}
-            onGorselDegistir={setIsletmeKayitGorselUrl}
-            onHata={(msg) => setHata(msg)}
-          />
+          {kartGoster('isletme_kayit') && (
+            <EkYasalBelgeKarti
+              baslik={RESMI_BELGE_REHBERI.gidaIsletmeKayit.baslik}
+              kanun={RESMI_BELGE_REHBERI.gidaIsletmeKayit.kanun}
+              nasilAlinir={RESMI_BELGE_REHBERI.gidaIsletmeKayit.nasilAlinir}
+              eDevletLink={RESMI_BELGE_REHBERI.gidaIsletmeKayit.eDevletLink}
+              linkMetni="e-Devlet Gıda İşletme Kayıt Sorgulama"
+              numaraEtiketi="İşletme Kayıt No (TR-03-...)"
+              numaraPlaceholder="Örn: TR-03-K-001234"
+              gorselEtiketi="İşletme Kayıt Belgesi Fotoğrafı"
+              altNot="5996 sayılı kanun gereği hem ev hem ticari mutfaklar için zorunludur."
+              belgeNo={isletmeKayitNo}
+              gorselUrl={isletmeKayitGorselUrl}
+              onayDurumu={isletmeKayitOnayDurumu}
+              redSebebi={isletmeKayitRedSebebi}
+              onBelgeNoDegistir={setIsletmeKayitNo}
+              onGorselDegistir={setIsletmeKayitGorselUrl}
+              onHata={(msg) => setHata(msg)}
+            />
+          )}
 
           {ticariMi && (
             <>
               {/* 4. KART (Ticari): İşyeri Açma ve Çalışma Ruhsatı */}
-              <EkYasalBelgeKarti
-                baslik={RESMI_BELGE_REHBERI.calismaRuhsati.baslik}
-                kanun={RESMI_BELGE_REHBERI.calismaRuhsati.kanun}
-                nasilAlinir={RESMI_BELGE_REHBERI.calismaRuhsati.nasilAlinir}
-                eDevletLink={RESMI_BELGE_REHBERI.calismaRuhsati.eDevletLink}
-                linkMetni="e-Devlet Belediye Ruhsat İşlemleri"
-                numaraEtiketi="Ruhsat Belge No"
-                numaraPlaceholder="Örn: RUH-2026-03..."
-                gorselEtiketi="Çalışma Ruhsatı Fotoğrafı"
-                altNot="Ticari restoran ve lokantalar için belediye ruhsatı zorunludur."
-                belgeNo={calismaRuhsatiNo}
-                gorselUrl={calismaRuhsatiGorselUrl}
-                onayDurumu={calismaRuhsatiOnayDurumu}
-                redSebebi={calismaRuhsatiRedSebebi}
-                onBelgeNoDegistir={setCalismaRuhsatiNo}
-                onGorselDegistir={setCalismaRuhsatiGorselUrl}
-                onHata={(msg) => setHata(msg)}
-              />
+              {kartGoster('calisma_ruhsati') && (
+                <EkYasalBelgeKarti
+                  baslik={RESMI_BELGE_REHBERI.calismaRuhsati.baslik}
+                  kanun={RESMI_BELGE_REHBERI.calismaRuhsati.kanun}
+                  nasilAlinir={RESMI_BELGE_REHBERI.calismaRuhsati.nasilAlinir}
+                  eDevletLink={RESMI_BELGE_REHBERI.calismaRuhsati.eDevletLink}
+                  linkMetni="e-Devlet Belediye Ruhsat İşlemleri"
+                  numaraEtiketi="Ruhsat Belge No"
+                  numaraPlaceholder="Örn: RUH-2026-03..."
+                  gorselEtiketi="Çalışma Ruhsatı Fotoğrafı"
+                  altNot="Ticari restoran ve lokantalar için belediye ruhsatı zorunludur."
+                  belgeNo={calismaRuhsatiNo}
+                  gorselUrl={calismaRuhsatiGorselUrl}
+                  onayDurumu={calismaRuhsatiOnayDurumu}
+                  redSebebi={calismaRuhsatiRedSebebi}
+                  onBelgeNoDegistir={setCalismaRuhsatiNo}
+                  onGorselDegistir={setCalismaRuhsatiGorselUrl}
+                  onHata={(msg) => setHata(msg)}
+                />
+              )}
 
               {/* 5. KART (Ticari): Yetkili Kimlik & İmza Sirküleri / Beyannamesi */}
-              <EkYasalBelgeKarti
-                baslik={RESMI_BELGE_REHBERI.yetkiliKimlikImza.baslik}
-                kanun={RESMI_BELGE_REHBERI.yetkiliKimlikImza.kanun}
-                nasilAlinir={RESMI_BELGE_REHBERI.yetkiliKimlikImza.nasilAlinir}
-                eDevletLink={RESMI_BELGE_REHBERI.yetkiliKimlikImza.eDevletLink}
-                linkMetni="e-Devlet Yetkili Belge Doğrulama"
-                numaraEtiketi="Yetkili T.C. Kimlik / Sicil No"
-                numaraPlaceholder="Yetkili adı veya sicil no"
-                gorselEtiketi="Yetkili Kimlik / İmza Beyannamesi Fotoğrafı"
-                altNot="Hakediş ve ticari sözleşme doğrulaması için gereklidir."
-                belgeNo={yetkiliKimlikNo}
-                gorselUrl={yetkiliBelgeGorselUrl}
-                onayDurumu={yetkiliBelgeOnayDurumu}
-                redSebebi={yetkiliBelgeRedSebebi}
-                onBelgeNoDegistir={setYetkiliKimlikNo}
-                onGorselDegistir={setYetkiliBelgeGorselUrl}
-                onHata={(msg) => setHata(msg)}
-              />
+              {kartGoster('yetkili_kimlik') && (
+                <EkYasalBelgeKarti
+                  baslik={RESMI_BELGE_REHBERI.yetkiliKimlikImza.baslik}
+                  kanun={RESMI_BELGE_REHBERI.yetkiliKimlikImza.kanun}
+                  nasilAlinir={RESMI_BELGE_REHBERI.yetkiliKimlikImza.nasilAlinir}
+                  eDevletLink={RESMI_BELGE_REHBERI.yetkiliKimlikImza.eDevletLink}
+                  linkMetni="e-Devlet Yetkili Belge Doğrulama"
+                  numaraEtiketi="Yetkili T.C. Kimlik / Sicil No"
+                  numaraPlaceholder="Yetkili adı veya sicil no"
+                  gorselEtiketi="Yetkili Kimlik / İmza Beyannamesi Fotoğrafı"
+                  altNot="Hakediş ve ticari sözleşme doğrulaması için gereklidir."
+                  belgeNo={yetkiliKimlikNo}
+                  gorselUrl={yetkiliBelgeGorselUrl}
+                  onayDurumu={yetkiliBelgeOnayDurumu}
+                  redSebebi={yetkiliBelgeRedSebebi}
+                  onBelgeNoDegistir={setYetkiliKimlikNo}
+                  onGorselDegistir={setYetkiliBelgeGorselUrl}
+                  onHata={(msg) => setHata(msg)}
+                />
+              )}
             </>
           )}
         </div>
       )}
 
-      {/* Kaydet Butonu */}
-      <div className="flex justify-end pt-2">
+      {/* Kaydet & Açık Belgeler Arası Geçiş Kontrolleri */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+        {!tumunuGoster && acikAdimlar.length > 1 ? (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={aktifAdimIndeks === 0}
+              onClick={() => {
+                if (aktifAdimIndeks > 0) {
+                  setAktifAdim(acikAdimlar[aktifAdimIndeks - 1].kimlik);
+                  setAdimGecisMesaji(null);
+                }
+              }}
+              className="px-3.5 py-2 rounded-xl bg-[#240C28] hover:bg-purple-900/60 border border-purple-800/60 text-purple-200 text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <ChevronLeft className="w-4 h-4" />
+              <span>Önceki</span>
+            </button>
+            {aktifAdimIndeks < acikAdimlar.length - 1 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAktifAdim(acikAdimlar[aktifAdimIndeks + 1].kimlik);
+                  setAdimGecisMesaji(null);
+                }}
+                className="px-3.5 py-2 rounded-xl bg-[#240C28] hover:bg-purple-900/60 border border-purple-800/60 text-purple-200 text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors"
+              >
+                <span>Sonraki</span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        ) : (
+          <div />
+        )}
+
         <button
           type="submit"
           disabled={kaydediliyor || yukleniyor}
-          className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 text-gray-950 font-extrabold text-xs flex items-center gap-2 shadow-lg shadow-amber-500/20 cursor-pointer transition-all disabled:opacity-50"
+          className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 text-gray-950 font-extrabold text-xs flex items-center gap-2 shadow-lg shadow-amber-500/20 cursor-pointer transition-all disabled:opacity-50 ml-auto"
         >
           {kaydediliyor ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-          <span>{kaydediliyor ? 'Kaydediliyor...' : 'Belge Bilgilerini Kaydet ve Güncelle'}</span>
+          <span>{kaydediliyor ? 'Kaydediliyor...' : 'Belgeyi Kaydet'}</span>
         </button>
       </div>
     </form>

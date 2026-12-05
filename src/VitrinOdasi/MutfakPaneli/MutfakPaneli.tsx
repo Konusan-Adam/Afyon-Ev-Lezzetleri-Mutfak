@@ -58,6 +58,7 @@ import {
 import { androidZilTercihiniSenkronizeEt } from '@/src/MalzemeCekmeceleri/Mutfak/MutfakZilMelodileri';
 import { MutfakYeniSiparisUyarisi } from '../Bilesenler/Mutfak/MutfakYeniSiparisUyarisi';
 import { MutfakSiparisIptalUyarisi } from '../Bilesenler/Mutfak/MutfakSiparisIptalUyarisi';
+import { MutfakKacirilanSiparisUyarisi } from '../Bilesenler/Mutfak/MutfakKacirilanSiparisUyarisi';
 import { MutfakGirisEkrani } from './MutfakGirisEkrani';
 import { ApkGuncellemeUyarisi } from './ApkGuncellemeUyarisi';
 import { GunlukStokPlanlayiciPenceresi } from './GunlukStokPlanlayiciPenceresi';
@@ -180,12 +181,14 @@ export const MutfakPaneli: React.FC = () => {
   const operasyonKilitliMi = !hesapDurumu.izinli;
   const canliOperasyonYetkiliMi = oturumYetkiliMi && mutfakDurumYuklendiMi && hesapDurumu.izinli;
 
-  // 🔔 Kaçırılan Lezzet Talepleri (Yalnızca bu mutfağa ait, müşteri telefon ve adresi maskelenmiş)
+  // 🔔 Kaçırılan Siparişler (Yalnızca bu mutfağa ait, müşteri telefon ve adresi maskelenmiş, canlı zilli)
   const {
     kacirilanTalepler,
     toplamKacirilanSayi,
     toplamKacirilanTutar,
     yukleniyor: kacirilanlarYukleniyor,
+    yeniKacirilanUyarisi,
+    kacirilanUyarisiKapat,
   } = useMutfakKacirilanSiparisler(mutfakId, {
     aktifMi: Boolean(aktifKullanici),
     ekMutfakKimlikleri: gecerliMutfakKimlikleri,
@@ -302,7 +305,7 @@ export const MutfakPaneli: React.FC = () => {
 
   // Android APK arka plan sipariş dinleme servisini canlı oturumla senkronize et
   useEffect(() => {
-    if (!canliOperasyonYetkiliMi || !mutfakId) {
+    if (!oturumYetkiliMi || !mutfakId) {
       androidOturumKapatBildir();
       return;
     }
@@ -310,12 +313,12 @@ export const MutfakPaneli: React.FC = () => {
     androidMutfakOturumBildir({
       mutfakId,
       mutfakAdi,
-      acikMi: mutfakAcik,
+      acikMi: canliOperasyonYetkiliMi && mutfakAcik,
       ekKimlikler,
       tumMutfaklar: false,
     });
     androidZilTercihiniSenkronizeEt();
-  }, [canliOperasyonYetkiliMi, mutfakId, mutfakAdi, mutfakAcik, mutfakKaydi?.id, mutfakKaydi?.kimlik, aktifKullanici?.rol]);
+  }, [oturumYetkiliMi, canliOperasyonYetkiliMi, mutfakId, mutfakAdi, mutfakAcik, mutfakKaydi?.id, mutfakKaydi?.kimlik, aktifKullanici?.rol]);
 
   useEffect(() => {
     setKapakGorselHatali(false);
@@ -587,6 +590,19 @@ export const MutfakPaneli: React.FC = () => {
           setAktifSekme('kazanc');
           setKazancAltSekme('tamamlanan');
         }}
+      />
+
+      {/* ⚠️ KAÇIRILAN SİPARİŞ ACİL FLAŞ BİLDİRİMİ & ZİL ALARMI */}
+      <MutfakKacirilanSiparisUyarisi
+        uyari={yeniKacirilanUyarisi}
+        mutfakAcik={mutfakAcik}
+        onKapat={kacirilanUyarisiKapat}
+        onDukkaniAc={() => {
+          toggleMutfakDurumu();
+          kacirilanUyarisiKapat();
+        }}
+        onEvraklaraGit={belgeEkraninaGit}
+        onTalepleriIncele={kacirilanTaleplereGit}
       />
 
       {/* ⏰ MOLA SÜRESİ BİTİŞ KESİNTİSİZ ALARMI */}

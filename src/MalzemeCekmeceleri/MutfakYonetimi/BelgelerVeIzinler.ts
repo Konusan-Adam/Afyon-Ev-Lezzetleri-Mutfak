@@ -233,6 +233,23 @@ export function belgeDurumOzetiGetir(
 // 3 günde bir zil + bildirim aralığı
 export const EKSIK_BELGE_HATIRLATMA_ARALIGI_MS = 3 * 24 * 60 * 60 * 1000;
 
+export type BelgeAdimKimligi =
+  | 'hijyen'
+  | 'esnaf_muafiyeti'
+  | 'isletme_kayit'
+  | 'calisma_ruhsati'
+  | 'yetkili_kimlik';
+
+export interface SiraliBelgeAdimi {
+  kimlik: BelgeAdimKimligi;
+  adimNo: number;
+  baslik: string;
+  kisaBaslik: string;
+  aciklama: string;
+  tamamlandiMi: boolean;
+  onayDurumu: string;
+}
+
 export interface EksikBelgeAnalizi {
   ticariMi: boolean;
   hijyenEksik: boolean;
@@ -241,6 +258,10 @@ export interface EksikBelgeAnalizi {
   calismaRuhsatiEksik: boolean;
   yetkiliBelgeEksik: boolean;
   eksikBelgeler: string[];
+  adimlar: SiraliBelgeAdimi[];
+  siradakiEksikAdim: SiraliBelgeAdimi | null;
+  toplamZorunluSayi: number;
+  tamamlananZorunluSayi: number;
   eksikVarMi: boolean;
   ucGunlukUyariGerekliMi: boolean;
   onGunlukUyariGerekliMi: boolean;
@@ -361,16 +382,70 @@ export function eksikBelgeDurumuAnalizEt(
   const yetkiliBelgeEksik =
     ticariMi && (yetkiliReddedildi || (!yetkiliOnayli && !yetkiliBilgiVar));
 
-  const eksikBelgeler: string[] = [];
-  if (hijyenEksik) eksikBelgeler.push('MEB Hijyen Belgesi');
-  if (ikinciBelgeEksik) {
-    eksikBelgeler.push(ticariMi ? 'Vergi Levhası' : 'Esnaf Vergi Muafiyet Belgesi');
-  }
-  if (isletmeKayitEksik) eksikBelgeler.push('Tarım Bakanlığı Gıda İşletme Kayıt Belgesi');
-  if (calismaRuhsatiEksik) eksikBelgeler.push('İşyeri Açma ve Çalışma Ruhsatı');
-  if (yetkiliBelgeEksik) eksikBelgeler.push('Yetkili Kimlik / İmza Beyannamesi');
+  const adimlar: SiraliBelgeAdimi[] = [
+    {
+      kimlik: 'hijyen',
+      adimNo: 1,
+      baslik: 'MEB Hijyen Eğitimi Belgesi',
+      kisaBaslik: 'Hijyen Belgesi',
+      aciklama: 'e-Devlet veya Halk Eğitim üzerinden alınan barkodlu hijyen belgesi fotoğrafı ya da numarası.',
+      tamamlandiMi: !hijyenEksik,
+      onayDurumu: b.hijyenOnayDurumu || (hijyenOnayli ? 'onaylandi' : 'yuklenmedi'),
+    },
+    {
+      kimlik: 'esnaf_muafiyeti',
+      adimNo: 2,
+      baslik: ticariMi ? 'Vergi Levhası / İşletme Belgesi' : 'Esnaf Vergi Muafiyet Belgesi',
+      kisaBaslik: ticariMi ? 'Vergi Levhası' : 'Esnaf Muafiyeti',
+      aciklama: ticariMi
+        ? 'Dijital Vergi Dairesi üzerinden alınan güncel barkodlu Vergi Levhası.'
+        : 'e-Devlet / İnteraktif Vergi Dairesi üzerinden ücretsiz alınan Esnaf Muafiyeti Belgesi.',
+      tamamlandiMi: !ikinciBelgeEksik,
+      onayDurumu: b.muafiyetOnayDurumu || (ikinciOnayli ? 'onaylandi' : 'yuklenmedi'),
+    },
+    {
+      kimlik: 'isletme_kayit',
+      adimNo: 3,
+      baslik: 'Tarım Bakanlığı Gıda İşletme Kayıt Belgesi',
+      kisaBaslik: 'İşletme Kayıt',
+      aciklama: 'İl/İlçe Tarım ve Orman Müdürlüğünden alınan Gıda İşletme Kayıt Belgesi (TR-03-...).',
+      tamamlandiMi: !isletmeKayitEksik,
+      onayDurumu: b.isletmeKayitOnayDurumu || (isletmeKayitOnayli ? 'onaylandi' : 'yuklenmedi'),
+    },
+  ];
 
-  const eksikVarMi = eksikBelgeler.length > 0;
+  if (ticariMi) {
+    adimlar.push(
+      {
+        kimlik: 'calisma_ruhsati',
+        adimNo: 4,
+        baslik: 'İşyeri Açma ve Çalışma Ruhsatı',
+        kisaBaslik: 'Çalışma Ruhsatı',
+        aciklama: 'Belediyeden alınan İşyeri Açma ve Çalışma Ruhsatı fotoğrafı veya numarası.',
+        tamamlandiMi: !calismaRuhsatiEksik,
+        onayDurumu: b.calismaRuhsatiOnayDurumu || (calismaRuhsatiOnayli ? 'onaylandi' : 'yuklenmedi'),
+      },
+      {
+        kimlik: 'yetkili_kimlik',
+        adimNo: 5,
+        baslik: 'Yetkili Kimlik & İmza Beyannamesi',
+        kisaBaslik: 'Yetkili Kimlik',
+        aciklama: 'İşletme yetkilisi kimlik ve imza beyannamesi / sirküleri görseli.',
+        tamamlandiMi: !yetkiliBelgeEksik,
+        onayDurumu: b.yetkiliBelgeOnayDurumu || (yetkiliOnayli ? 'onaylandi' : 'yuklenmedi'),
+      }
+    );
+  }
+
+  const eksikBelgeler: string[] = adimlar
+    .filter((a) => !a.tamamlandiMi)
+    .map((a) => a.baslik);
+
+  const siradakiEksikAdim = adimlar.find((a) => !a.tamamlandiMi) || null;
+  const toplamZorunluSayi = adimlar.length;
+  const tamamlananZorunluSayi = adimlar.filter((a) => a.tamamlandiMi).length;
+
+  const eksikVarMi = siradakiEksikAdim !== null;
   if (!eksikVarMi) {
     return {
       ticariMi,
@@ -380,6 +455,10 @@ export function eksikBelgeDurumuAnalizEt(
       calismaRuhsatiEksik: false,
       yetkiliBelgeEksik: false,
       eksikBelgeler: [],
+      adimlar,
+      siradakiEksikAdim: null,
+      toplamZorunluSayi,
+      tamamlananZorunluSayi,
       eksikVarMi: false,
       ucGunlukUyariGerekliMi: false,
       onGunlukUyariGerekliMi: false,
@@ -405,6 +484,10 @@ export function eksikBelgeDurumuAnalizEt(
     calismaRuhsatiEksik,
     yetkiliBelgeEksik,
     eksikBelgeler,
+    adimlar,
+    siradakiEksikAdim,
+    toplamZorunluSayi,
+    tamamlananZorunluSayi,
     eksikVarMi: true,
     ucGunlukUyariGerekliMi,
     onGunlukUyariGerekliMi: ucGunlukUyariGerekliMi,

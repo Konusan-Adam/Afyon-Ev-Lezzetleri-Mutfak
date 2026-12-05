@@ -1,6 +1,13 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, FileWarning, UploadCloud, BellRing, ShoppingBag } from 'lucide-react';
+import {
+  FileWarning,
+  UploadCloud,
+  BellRing,
+  ShoppingBag,
+  ChevronDown,
+  ChevronUp,
+} from 'lucide-react';
 import {
   EksikBelgeAnalizi,
   KacirilanSiparisOzeti,
@@ -24,92 +31,100 @@ export const MutfakEksikBelgeUyarisi: React.FC<MutfakEksikBelgeUyarisiProps> = (
   onUcGunlukModalErtele,
   onKacirilanTaleplereGit,
 }) => {
+  const [acik, setAcik] = useState(false);
   const zilCalindiRef = useRef(false);
+  const siradakiAdim = analiz.siradakiEksikAdim;
 
   useEffect(() => {
-    if (!analiz.eksikVarMi || !ucGunlukModalAcik) {
+    if (!analiz.eksikVarMi || !siradakiAdim || !ucGunlukModalAcik) {
       zilCalindiRef.current = false;
       return;
     }
     if (zilCalindiRef.current) return;
     zilCalindiRef.current = true;
     mutfakZiliCal(
-      'Eksik Belgeleri Tamamlayın',
-      `Eksik evraklarınız (${analiz.eksikBelgeler.join(', ')}) tamamlanana kadar uyarı devam edecektir.`,
+      `Eksik Belge: ${siradakiAdim.baslik}`,
+      `Mutfağınızın onay süreci için lütfen ${siradakiAdim.baslik} belgesini yükleyiniz.`,
       { sureSn: 4 }
     );
-  }, [analiz.eksikVarMi, analiz.eksikBelgeler, ucGunlukModalAcik]);
+  }, [analiz.eksikVarMi, siradakiAdim, ucGunlukModalAcik]);
 
-  if (!analiz.eksikVarMi) return null;
+  if (!analiz.eksikVarMi || !siradakiAdim) return null;
 
   const kacirilanSayi = kacirilanSiparis?.sayi || 0;
   const kacirilanTutar = kacirilanSiparis?.toplamTutar || 0;
 
   return (
     <>
-      {/* Kapanmayan Kalıcı Eksik Belge Uyarısı (Tüm zorunlu belgeler yüklenene kadar kalır) */}
+      {/* İnce Akordiyon Eksik Belge Şeridi (Üzerine basılınca açılır, sadece sıradaki tek belgeyi gösterir) */}
       <div
         role="alert"
-        className="bg-rose-950/65 border-2 border-rose-500/70 p-4 rounded-2xl space-y-3 text-rose-100 shadow-lg shadow-rose-950/40"
+        className="bg-rose-950/60 border border-rose-500/60 rounded-xl text-rose-100 shadow-md overflow-hidden"
       >
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3.5">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-rose-500/20 border border-rose-400/40 flex items-center justify-center shrink-0">
-              <FileWarning className="w-5 h-5 text-rose-300" />
-            </div>
-            <div className="space-y-1">
-              <h4 className="font-black text-sm text-white tracking-wide">
-                Eksik Belgeleri Tamamlayın
-              </h4>
-              <p className="text-xs text-rose-100/90 leading-relaxed">
-                Eksik belge(ler):{' '}
-                <strong className="text-amber-300">{analiz.eksikBelgeler.join(' · ')}</strong>.{' '}
-                Tüm zorunlu belgeler yüklenip kaydedilene kadar bu uyarı kapanmaz
-                {analiz.kalanGun > 0
-                  ? ` (3 günlük zil ve bildirim hatırlatması: ${analiz.kalanGun} gün sonra).`
-                  : '.'}
-              </p>
-            </div>
+        <button
+          type="button"
+          onClick={() => setAcik((mevcut) => !mevcut)}
+          aria-expanded={acik}
+          className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left cursor-pointer hover:bg-rose-900/30 transition-colors"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <FileWarning className="w-4 h-4 text-amber-300 shrink-0" />
+            <span className="text-xs font-extrabold text-white truncate">
+              Eksik Belge: <span className="text-amber-300">{siradakiAdim.baslik}</span>
+            </span>
           </div>
+          <span className="text-[11px] font-bold text-amber-300 flex items-center gap-1 shrink-0">
+            <span>{acik ? 'Gizle' : 'Yükle'}</span>
+            {acik ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          </span>
+        </button>
 
-          <button
-            type="button"
-            onClick={onBelgelerimeGit}
-            className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-purple-950 text-xs font-black flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors shadow-md"
-          >
-            <UploadCloud className="w-4 h-4" />
-            <span>Belgeleri Yükle</span>
-          </button>
-        </div>
+        {acik && (
+          <div className="px-3.5 pb-3.5 pt-2.5 border-t border-rose-500/25 space-y-2.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <p className="text-xs text-rose-100/90 leading-relaxed">
+                {siradakiAdim.aciklama}{' '}
+                {analiz.kalanGun > 0 && (
+                  <span className="text-rose-200/75">
+                    (Hatırlatma: {analiz.kalanGun} gün sonra)
+                  </span>
+                )}
+              </p>
+              <button
+                type="button"
+                onClick={onBelgelerimeGit}
+                className="px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-purple-950 text-xs font-black flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+              >
+                <UploadCloud className="w-3.5 h-3.5" />
+                <span>Belgeyi Yükle</span>
+              </button>
+            </div>
 
-        {kacirilanSayi > 0 && (
-          <div className="px-3.5 py-2.5 rounded-xl bg-black/35 border border-amber-400/45 flex items-center justify-between gap-2 flex-wrap text-xs">
-            <div className="flex items-center gap-2 text-amber-200 font-bold">
-              <ShoppingBag className="w-4 h-4 text-amber-400 shrink-0" />
-              <span className="tabular-nums">
-                Eksik evrak nedeniyle kaçırılan sipariş: <strong className="text-white">{kacirilanSayi} adet</strong>
-                {kacirilanTutar > 0 ? ` (${kacirilanTutar} ₺)` : ''}
-              </span>
-            </div>
-            <div className="flex items-center gap-3">
-              {onKacirilanTaleplereGit && (
-                <button
-                  type="button"
-                  onClick={onKacirilanTaleplereGit}
-                  className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-black text-[11px] border border-amber-400/40 cursor-pointer transition-colors"
-                >
-                  Talepleri İncele →
-                </button>
-              )}
-              <span className="text-[11px] text-rose-200 hidden sm:inline">
-                Belgeler tamamlanınca müşteriler sipariş verebilir.
-              </span>
-            </div>
+            {kacirilanSayi > 0 && (
+              <div className="px-3 py-2 rounded-lg bg-black/30 border border-amber-400/35 flex items-center justify-between gap-2 flex-wrap text-xs">
+                <div className="flex items-center gap-1.5 text-amber-200 font-bold">
+                  <ShoppingBag className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span className="tabular-nums">
+                    Kaçırılan sipariş: <strong className="text-white">{kacirilanSayi} adet</strong>
+                    {kacirilanTutar > 0 ? ` (${kacirilanTutar} ₺)` : ''}
+                  </span>
+                </div>
+                {onKacirilanTaleplereGit && (
+                  <button
+                    type="button"
+                    onClick={onKacirilanTaleplereGit}
+                    className="text-amber-300 hover:text-white font-black text-[11px] underline cursor-pointer"
+                  >
+                    Talepleri İncele →
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>
 
-      {/* 3 Günde Bir Zil Çalıp Bildirim Atan Periyodik Hatırlatma Penceresi */}
+      {/* 3 Günde Bir Zil Çalıp Bildirim Atan Tek Belge Hatırlatma Penceresi */}
       {ucGunlukModalAcik &&
         typeof document !== 'undefined' &&
         createPortal(
@@ -121,7 +136,7 @@ export const MutfakEksikBelgeUyarisi: React.FC<MutfakEksikBelgeUyarisiProps> = (
                 </div>
                 <div>
                   <h3 className="text-base font-black text-white">
-                    Eksik Belgeleri Tamamlayın
+                    Eksik Belge: {siradakiAdim.baslik}
                   </h3>
                   <p className="text-[11px] text-amber-300 font-semibold mt-0.5">
                     3 Günlük Zil &amp; Bildirim Hatırlatması
@@ -129,16 +144,9 @@ export const MutfakEksikBelgeUyarisi: React.FC<MutfakEksikBelgeUyarisiProps> = (
                 </div>
               </div>
 
-              <div className="p-3 rounded-xl bg-rose-950/50 border border-rose-700/50 space-y-1.5 text-xs">
-                <div className="flex items-center gap-1.5 font-bold text-rose-200">
-                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
-                  <span>Sisteme henüz yüklenmemiş zorunlu belgeleriniz var:</span>
-                </div>
-                <ul className="list-disc list-inside text-amber-200 font-semibold space-y-0.5">
-                  {analiz.eksikBelgeler.map((belge) => (
-                    <li key={belge}>{belge}</li>
-                  ))}
-                </ul>
+              <div className="p-3.5 rounded-xl bg-rose-950/50 border border-rose-700/50 space-y-1.5 text-xs">
+                <div className="font-bold text-amber-200">{siradakiAdim.baslik}</div>
+                <p className="text-gray-200 leading-relaxed">{siradakiAdim.aciklama}</p>
               </div>
 
               {kacirilanSayi > 0 && (
@@ -149,8 +157,10 @@ export const MutfakEksikBelgeUyarisi: React.FC<MutfakEksikBelgeUyarisiProps> = (
               )}
 
               <p className="text-xs text-gray-300 leading-relaxed">
-                Mutfağınızın kesintisiz yayında kalması için tüm eksik belgelerinizin fotoğrafını{' '}
-                <strong className="text-white">Dükkanım → Belgelerim</strong> bölümünden yükleyip kaydediniz.
+                Mutfağınızın kesintisiz yayında kalması için{' '}
+                <strong className="text-white">{siradakiAdim.baslik}</strong> fotoğrafını veya
+                numarasını <strong className="text-white">Dükkanım → Belgelerim</strong> bölümünden
+                yükleyip kaydediniz.
               </p>
 
               <div className="flex flex-col sm:flex-row gap-2 pt-1">
@@ -163,7 +173,7 @@ export const MutfakEksikBelgeUyarisi: React.FC<MutfakEksikBelgeUyarisiProps> = (
                   className="flex-1 py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-purple-950 text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                 >
                   <UploadCloud className="w-4 h-4" />
-                  <span>Hemen Belge Yükle</span>
+                  <span>Belgeyi Yükle</span>
                 </button>
                 <button
                   type="button"

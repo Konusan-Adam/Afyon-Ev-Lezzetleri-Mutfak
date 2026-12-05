@@ -62,7 +62,9 @@ public class SiparisDinleyiciServisi extends Service {
     private PowerManager.WakeLock dinlemeWakeLock;
     private PowerManager.WakeLock ekranWakeLock;
     private final Set<String> bilinenSiparisIdleri = new HashSet<>();
+    private final Set<String> bilinenKacirilanIdleri = new HashSet<>();
     private boolean ilkYukleme = true;
+    private boolean ilkKacirilanYukleme = true;
     private String aktifAlarmSiparisId = null;
     private volatile boolean manuelOnizlemeAktif = false;
     private volatile boolean aktifKesintisizMod = false;
@@ -119,7 +121,7 @@ public class SiparisDinleyiciServisi extends Service {
         String mutfakAdi = prefs.getString("mutfak_adi", "Afyon Ev Mutfağı");
         boolean acikMi = prefs.getBoolean("mutfak_acik", true);
 
-        if (mutfakId == null || mutfakId.isEmpty() || !acikMi) {
+        if (mutfakId == null || mutfakId.isEmpty()) {
             durdurVeKapat();
             return START_NOT_STICKY;
         }
@@ -141,7 +143,9 @@ public class SiparisDinleyiciServisi extends Service {
             return;
         }
         ilkYukleme = true;
+        ilkKacirilanYukleme = true;
         bilinenSiparisIdleri.clear();
+        bilinenKacirilanIdleri.clear();
 
         zamanlayici = Executors.newSingleThreadScheduledExecutor();
         zamanlayici.scheduleWithFixedDelay(new Runnable() {
@@ -162,7 +166,7 @@ public class SiparisDinleyiciServisi extends Service {
         boolean tumMutfaklar = prefs.getBoolean("tum_mutfaklar", false);
         String ekKimliklerJson = prefs.getString("ek_kimlikler", "[]");
 
-        if (mutfakId == null || mutfakId.isEmpty() || !acikMi) {
+        if (mutfakId == null || mutfakId.isEmpty()) {
             return;
         }
 
@@ -188,6 +192,16 @@ public class SiparisDinleyiciServisi extends Service {
             gecerliKimlikler.addAll(M1_ESLESENLER);
         }
 
+        // 1. Dükkan açıksa canlı onay bekleyen siparişleri kontrol et
+        if (acikMi) {
+            canliSiparisleriKontrolEt(gecerliKimlikler, tumMutfaklar, varsayilanMutfak);
+        }
+
+        // 2. Dükkan açık veya kapalıyken kaçırılan siparişleri kontrol et (Zil & Flaş alarm)
+        kacirilanSiparisleriKontrolEt(gecerliKimlikler, tumMutfaklar, varsayilanMutfak);
+    }
+
+    private void canliSiparisleriKontrolEt(Set<String> gecerliKimlikler, boolean tumMutfaklar, boolean varsayilanMutfak) {
         String endpoint = "https://firestore.googleapis.com/v1/projects/" + FIREBASE_PROJECT_ID
                 + "/databases/" + FIRESTORE_DB_ID
                 + "/documents:runQuery?key=" + FIREBASE_API_KEY;
@@ -306,6 +320,102 @@ public class SiparisDinleyiciServisi extends Service {
                 aktifAlarmSiparisId = null;
                 alarmiSustur();
                 bildirimiKaldir();
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    private void kacirilanSiparisleriKontrolEt(Set<String> gecerliKimlikler, boolean tumMutfaklar, boolean varsayilanMutfak) {
+        String endpoint = "https://firestore.googleapis.com/v1/projects/" + FIREBASE_PROJECT_ID
+                + "/databases/" + FIRESTORE_DB_ID
+                + "/documents:runQuery?key=" + FIREBASE_API_KEY;
+
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(endpoint);
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("POST");
+            conn.setDoOutput(true);
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(8000);
+            conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+
+            String sorguGovde = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"kacirilan_siparisler\"}],\"limit\":20}}";
+            byte[] govdeBayt = sorguGovde.getBytes(StandardCharsets.UTF_8);
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(govdeBayt);
+                os.flush();
+            }
+
+            int code = conn.getResponseCode();
+            if (code != 200) return;
+
+            BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8)
+            );
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                sb.append(line);
+            }
+            reader.close();
+
+            JSONArray sonuclar = new JSONArray(sb.toString());
+
+            if (ilkKacirilanYukleme) {
+                for (int i = 0; i < sonuclar.length(); i++) {
+                    JSONObject satir = sonuclar.optJSONObject(i);
+                    JSONObject doc = satir != null ? satir.optJSONObject("document") : null;
+                    String docId = docIdCikar(doc);
+                    if (!docId.isEmpty()) bilinenKacirilanIdleri.add(docId);
+                }
+                ilkKacirilanYukleme = false;
+                return;
+            }
+
+            String yeniKacirilanId = null;
+            double kacirilanTutar = 0;
+
+            for (int i = 0; i < sonuclar.length(); i++) {
+                JSONObject satir = sonuclar.optJSONObject(i);
+                JSONObject doc = satir != null ? satir.optJSONObject("document") : null;
+                if (doc == null) continue;
+                String docId = docIdCikar(doc);
+                if (docId.isEmpty()) continue;
+
+                JSONObject fields = doc.optJSONObject("fields");
+                if (fields == null) continue;
+
+                String sipMutfakId = alanMetin(fields, "mutfak_id");
+                if (sipMutfakId.isEmpty()) sipMutfakId = alanMetin(fields, "mutfakId");
+
+                boolean mutfakUygun = tumMutfaklar
+                        || (sipMutfakId.isEmpty() && varsayilanMutfak)
+                        || gecerliKimlikler.contains(sipMutfakId);
+
+                if (!mutfakUygun) continue;
+
+                if (!bilinenKacirilanIdleri.contains(docId)) {
+                    bilinenKacirilanIdleri.add(docId);
+                    yeniKacirilanId = docId;
+                    kacirilanTutar = alanSayi(fields, "sepet_tutari");
+                    if (kacirilanTutar <= 0) kacirilanTutar = alanSayi(fields, "toplam_tutar");
+                    if (kacirilanTutar <= 0) kacirilanTutar = alanSayi(fields, "tutar");
+                }
+            }
+
+            if (yeniKacirilanId != null) {
+                boolean ekranKapali = !uygulamaOnPlanda || !ekranAcikMi();
+                ekraniUyandir(ekranKapali);
+                sireniCal(false, 10, null);
+                titret();
+                yuksekOncelikliBildirimGosterOzel(
+                        "KAÇIRILAN SİPARİŞ! ⚠️",
+                        "Bir müşteri " + (int) Math.round(kacirilanTutar) + " ₺ tutarında sipariş vermek istedi!",
+                        ekranKapali
+                );
             }
         } catch (Throwable ignored) {
         } finally {
@@ -595,9 +705,15 @@ public class SiparisDinleyiciServisi extends Service {
                 ? new Notification.Builder(this, KANAL_SERVIS_ID)
                 : new Notification.Builder(this);
 
+        SharedPreferences prefs = getSharedPreferences(PREFS_ADI, Context.MODE_PRIVATE);
+        boolean acikMi = prefs.getBoolean("mutfak_acik", true);
+        String durumMetni = acikMi
+                ? "Ekran kapalıyken bile yeni siparişlerde zil çalar"
+                : "Dükkan Kapalı • Kaçırılan siparişler dinleniyor";
+
         builder.setSmallIcon(R.drawable.ic_stat_mutfak)
                 .setContentTitle(mutfakAdi + " • Sipariş Dinleniyor")
-                .setContentText("Ekran kapalıyken bile yeni siparişlerde zil çalar")
+                .setContentText(durumMetni)
                 .setContentIntent(pending)
                 .setOngoing(true);
 

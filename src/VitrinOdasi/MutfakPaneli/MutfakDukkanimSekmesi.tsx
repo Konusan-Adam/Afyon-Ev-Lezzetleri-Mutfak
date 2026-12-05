@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   SlidersHorizontal,
   Sparkles,
@@ -14,6 +14,7 @@ import {
   Camera,
 } from 'lucide-react';
 import { sesliGeriBildirimTestEt } from '@/src/MalzemeCekmeceleri/Mutfak/MutfakSesliAsistanServisi';
+import { eksikBelgeDurumuAnalizEt } from '@/src/MalzemeCekmeceleri/MutfakYonetimi/BelgelerVeIzinler';
 import { MutfakTeslimatAyarKarti } from './MutfakTeslimatAyarKarti';
 import { MutfakKapakFotografiSekmesi } from './MutfakKapakFotografiSekmesi';
 import { MutfakAfisSekmesi } from './MutfakAfisSekmesi';
@@ -48,6 +49,23 @@ export const MutfakDukkanimSekmesi: React.FC<MutfakDukkanimSekmesiProps> = ({
   const [acikBolum, setAcikBolum] = useState<DukkanBolumu | null>('ayarlar');
   const [cikisOnayiAcik, setCikisOnayiAcik] = useState(false);
   const [zilSeciciAcik, setZilSeciciAcik] = useState(false);
+
+  const belgeAnaliz = useMemo(
+    () => eksikBelgeDurumuAnalizEt(mutfakId, mutfakKaydi),
+    [mutfakId, mutfakKaydi]
+  );
+
+  const belgeBolumBasligi = belgeAnaliz.hijyenEksik
+    ? 'Hijyen Belgem'
+    : belgeAnaliz.ikinciBelgeEksik
+    ? belgeAnaliz.ticariMi
+      ? 'Hijyen & Vergi Levhası Belgelerim'
+      : 'Hijyen & Esnaf Muafiyet Belgelerim'
+    : 'Resmi Belgelerim';
+
+  const belgeBolumAltBasligi = belgeAnaliz.hijyenEksik
+    ? 'MEB Hijyen Eğitimi Belgesi yükleme ve onay durumu'
+    : 'Resmi izinler, belge yükleme ve onay durumu';
 
   useEffect(() => {
     if (acikBolumIstegi?.bolum) {
@@ -210,14 +228,8 @@ export const MutfakDukkanimSekmesi: React.FC<MutfakDukkanimSekmesiProps> = ({
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-sm font-bold text-white">
-                {(mutfakKaydi?.rol || mutfakKaydi?.mutfak_turu) === 'ticari_restoran'
-                  ? 'Hijyen & İşletme Belgelerim'
-                  : 'Hijyen & Esnaf Muafiyet Belgelerim'}
-              </h3>
-              <p className="text-[11px] text-gray-400 truncate">
-                Resmi izinler, belge yükleme ve onay durumu
-              </p>
+              <h3 className="text-sm font-bold text-white">{belgeBolumBasligi}</h3>
+              <p className="text-[11px] text-gray-400 truncate">{belgeBolumAltBasligi}</p>
             </div>
           </div>
           {acikBolum === 'belgeler' ? (

@@ -1,7 +1,10 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
 import { koleksiyonuCanliDinle, koleksiyonGetir } from '@/src/veritabani/FirebaseKoleksiyonServisi';
 import { KacirilanSiparisTipi, KacirilanSiparisKalemiTipi } from '@/src/veritabani/VeriTipleri';
+import { mutfakZiliCal, mutfakZiliDurdur } from './MutfakZilServisi';
+import { androidZilSustur } from './AndroidKopruServisi';
+import { mutfakSesliAnonsYap } from './MutfakSesliAsistanServisi';
 
 const KACIRILAN_SIPARISLER_KOLEKSIYONU = 'kacirilan_siparisler';
 
@@ -134,8 +137,12 @@ export function useMutfakKacirilanSiparisler(
 ) {
   const { aktifMi = true, ekMutfakKimlikleri = [] } = ayarlar;
   const [talepler, setTalepler] = useState<KacirilanSiparisTipi[]>([]);
+  const [yeniKacirilanUyarisi, setYeniKacirilanUyarisi] = useState<KacirilanSiparisTipi | null>(null);
   const [yukleniyor, setYukleniyor] = useState(true);
   const [hata, setHata] = useState<string | null>(null);
+
+  const bilinenKacirilanIdleri = useRef<Set<string>>(new Set());
+  const ilkYukleme = useRef<boolean>(true);
 
   const gecerliKimlikler = useMemo(() => {
     return Array.from(new Set([mutfakId, ...ekMutfakKimlikleri].filter(Boolean) as string[]));
@@ -149,7 +156,17 @@ export function useMutfakKacirilanSiparisler(
     [gecerliKimlikler]
   );
 
+  const kacirilanUyarisiKapat = useCallback(() => {
+    setYeniKacirilanUyarisi(null);
+    mutfakZiliDurdur();
+    androidZilSustur();
+  }, []);
+
   useEffect(() => {
+    bilinenKacirilanIdleri.current = new Set();
+    ilkYukleme.current = true;
+    setYeniKacirilanUyarisi(null);
+
     if (!aktifMi || !mutfakId || !canliFirebaseAktifMi()) {
       setYukleniyor(false);
       return;
@@ -169,6 +186,35 @@ export function useMutfakKacirilanSiparisler(
 
           setTalepler(filtrelenmis);
           setYukleniyor(false);
+
+          if (ilkYukleme.current) {
+            filtrelenmis.forEach((k) => bilinenKacirilanIdleri.current.add(k.id));
+            ilkYukleme.current = false;
+            return;
+          }
+
+          // Yeni eklenen kaçırılan siparişleri tespit et
+          const yeniGelenler = filtrelenmis.filter(
+            (k) => !bilinenKacirilanIdleri.current.has(k.id)
+          );
+
+          if (yeniGelenler.length > 0) {
+            yeniGelenler.forEach((k) => bilinenKacirilanIdleri.current.add(k.id));
+            const sonKacirilan = yeniGelenler[0];
+            setYeniKacirilanUyarisi(sonKacirilan);
+
+            // 🔔 KAÇIRILAN SİPARİŞ ZİLİ ÇAL
+            mutfakZiliCal(
+              'KAÇIRILAN SİPARİŞ VAR! ⚠️',
+              `Bir müşteri ${sonKacirilan.sepet_tutari.toLocaleString('tr-TR')} ₺ tutarında sipariş vermek istedi fakat veremedi!`,
+              { sureSn: 10 }
+            );
+
+            // 🗣️ SESLİ ASİSTAN ANONSU
+            mutfakSesliAnonsYap(
+              `Dikkat! Bir müşteri ${Math.round(sonKacirilan.sepet_tutari)} liralık sipariş vermek istedi. Dükkan kapalı veya evrak eksik olduğu için sipariş kaçtı!`
+            );
+          }
         } catch (err: any) {
           console.warn('Kaçırılan siparişleri işleme hatası:', err);
           setHata('Kayıtlar ayrıştırılamadı');
@@ -177,8 +223,11 @@ export function useMutfakKacirilanSiparisler(
       }
     );
 
-    return () => abonelikDurdur();
-  }, [aktifMi, mutfakId, kayitBuMutfagaAitMi]);
+    return () => {
+      abonelikDurdur();
+      kacirilanUyarisiKapat();
+    };
+  }, [aktifMi, mutfakId, kayitBuMutfagaAitMi, kacirilanUyarisiKapat]);
 
   const toplamTutar = useMemo(() => {
     return Math.round(talepler.reduce((toplam, t) => toplam + t.sepet_tutari, 0) * 100) / 100;
@@ -190,5 +239,7 @@ export function useMutfakKacirilanSiparisler(
     toplamKacirilanTutar: toplamTutar,
     yukleniyor,
     hata,
+    yeniKacirilanUyarisi,
+    kacirilanUyarisiKapat,
   };
 }

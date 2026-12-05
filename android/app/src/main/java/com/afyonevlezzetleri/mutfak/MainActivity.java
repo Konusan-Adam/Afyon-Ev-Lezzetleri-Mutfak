@@ -306,7 +306,7 @@ public class MainActivity extends Activity {
                     .putBoolean("tum_mutfaklar", tumMutfaklar)
                     .apply();
 
-            if (mutfakId != null && !mutfakId.isEmpty() && acikMi) {
+            if (mutfakId != null && !mutfakId.isEmpty()) {
                 Intent servis = new Intent(MainActivity.this, SiparisDinleyiciServisi.class);
                 servis.setAction(SiparisDinleyiciServisi.ACTION_BASLAT);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
