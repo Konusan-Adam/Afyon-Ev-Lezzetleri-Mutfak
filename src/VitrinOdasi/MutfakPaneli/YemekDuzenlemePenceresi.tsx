@@ -5,10 +5,10 @@ import { testYemekGuncelle, testYemekSil } from '@/src/veritabani/CanliVeriYardi
 import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
 import { belgeKaydet, belgeSil } from '@/src/veritabani/FirebaseKoleksiyonServisi';
 import { Yemek } from '@/src/veritabani/VeriTipleri';
-import { type SecenekGrubu } from '@/src/MalzemeCekmeceleri';
-import { YemekSecenekDuzenleyici } from '@/src/VitrinOdasi/Bilesenler';
+import { type SecenekGrubu } from '@/src/MalzemeCekmeceleri/UrunSecenekleri/UrunSecenekleriTipleri';
+import { YemekSecenekDuzenleyici } from '@/src/VitrinOdasi/Bilesenler/YemekSecenekDuzenleyici';
 import { YemekGorselSecici } from './YemekGorselSecici';
-import { porsiyonBelirle, yemekPorsiyonGetir } from '@/src/MalzemeCekmeceleri';
+import { porsiyonBelirle, yemekPorsiyonGetir } from '@/src/MalzemeCekmeceleri/OnSiparisVePorsiyon/PorsiyonServisi';
 
 interface YemekDuzenlemePenceresiProps {
   yemek: Yemek;

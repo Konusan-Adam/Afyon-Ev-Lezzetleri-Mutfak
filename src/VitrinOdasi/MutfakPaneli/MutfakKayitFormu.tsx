@@ -14,12 +14,9 @@ import {
 } from 'lucide-react';
 import { GUVENLIK_SORULARI } from '@/src/MalzemeCekmeceleri/GuvenlikSorusuServisi';
 import { HukukiSozlesme } from '@/src/MalzemeCekmeceleri/HukukVeSozlesmeler/tipler';
-import {
-  BelgeDurumSecimi,
-  MutfakTuruSecimi,
-  MutfakCalismaVeBelgeSecimi,
-} from './MutfakCalismaVeBelgeSecimi';
 import { GorunmezBotTuzagi } from './GorunmezBotTuzagi';
+
+export type MutfakTuruSecimi = 'ev_mutfagi' | 'ticari_restoran';
 
 interface MutfakKayitFormuProps {
   mutfakTuru: MutfakTuruSecimi;
@@ -40,15 +37,6 @@ interface MutfakKayitFormuProps {
   guvenlikSorusuDegistir: (deger: string) => void;
   guvenlikCevabi: string;
   guvenlikCevabiDegistir: (deger: string) => void;
-  hijyenBelgesi: BelgeDurumSecimi;
-  hijyenBelgesiDegistir: (deger: BelgeDurumSecimi) => void;
-  hijyenGorselUrl: string;
-  hijyenGorselUrlDegistir: (url: string) => void;
-  esnafMuafiyet: BelgeDurumSecimi;
-  esnafMuafiyetDegistir: (deger: BelgeDurumSecimi) => void;
-  ikinciBelgeGorselUrl: string;
-  ikinciBelgeGorselUrlDegistir: (url: string) => void;
-  onBelgeHata?: (mesaj: string) => void;
   kayitSozlesmeleri: HukukiSozlesme[];
   zorunluSozlesmeSayisi: number;
   onaylananSayisi: number;
@@ -84,15 +72,6 @@ export const MutfakKayitFormu: React.FC<MutfakKayitFormuProps> = ({
   guvenlikSorusuDegistir,
   guvenlikCevabi,
   guvenlikCevabiDegistir,
-  hijyenBelgesi,
-  hijyenBelgesiDegistir,
-  hijyenGorselUrl,
-  hijyenGorselUrlDegistir,
-  esnafMuafiyet,
-  esnafMuafiyetDegistir,
-  ikinciBelgeGorselUrl,
-  ikinciBelgeGorselUrlDegistir,
-  onBelgeHata,
   kayitSozlesmeleri,
   zorunluSozlesmeSayisi,
   onaylananSayisi,
@@ -308,19 +287,6 @@ export const MutfakKayitFormu: React.FC<MutfakKayitFormuProps> = ({
           </div>
         </div>
 
-        <MutfakCalismaVeBelgeSecimi
-          mutfakTuru={mutfakTuru}
-          hijyenBelgesi={hijyenBelgesi}
-          hijyenBelgesiDegistir={hijyenBelgesiDegistir}
-          hijyenGorselUrl={hijyenGorselUrl}
-          hijyenGorselUrlDegistir={hijyenGorselUrlDegistir}
-          esnafMuafiyet={esnafMuafiyet}
-          esnafMuafiyetDegistir={esnafMuafiyetDegistir}
-          ikinciBelgeGorselUrl={ikinciBelgeGorselUrl}
-          ikinciBelgeGorselUrlDegistir={ikinciBelgeGorselUrlDegistir}
-          onBelgeHata={onBelgeHata}
-        />
-
         {/* Yasal Sözleşme Onayları */}
         <div className="p-3 rounded-2xl bg-[#110417] border border-purple-800/60 space-y-2">
           <div className="flex items-center justify-between gap-2">
@@ -418,7 +384,7 @@ export const MutfakKayitFormu: React.FC<MutfakKayitFormuProps> = ({
           ) : (
             <>
               <ShieldCheck className="w-4 h-4" />
-              <span>Mutfak Başvurusunu Oluştur</span>
+              <span>Kayıt Ol ve Panele Gir</span>
             </>
           )}
         </button>

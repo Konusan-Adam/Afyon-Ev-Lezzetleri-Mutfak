@@ -6,12 +6,14 @@ import { belgeKaydet } from '@/src/veritabani/FirebaseKoleksiyonServisi';
 interface MutfakMolaPenceresiProps {
   mutfakId: string;
   mutfakKaydi: any;
+  satisKilitliMi?: boolean;
   onKapat: () => void;
 }
 
 export const MutfakMolaPenceresi: React.FC<MutfakMolaPenceresiProps> = ({
   mutfakId,
   mutfakKaydi,
+  satisKilitliMi = false,
   onKapat,
 }) => {
   const [secilenSureDk, setSecilenSureDk] = useState<number>(30);
@@ -28,6 +30,10 @@ export const MutfakMolaPenceresi: React.FC<MutfakMolaPenceresiProps> = ({
   };
 
   const molaBaslat = async () => {
+    if (satisKilitliMi) {
+      onKapat();
+      return;
+    }
     setKaydediliyor(true);
     const bitisZamani = new Date(Date.now() + gecerliSureDk * 60 * 1000).toISOString();
 
@@ -55,7 +61,7 @@ export const MutfakMolaPenceresi: React.FC<MutfakMolaPenceresiProps> = ({
         await belgeKaydet('mutfaklar', hedefMutfakId, {
           mola_durumu: false,
           mola_bitis_zamani: null,
-          acik_mi: true,
+          acik_mi: !satisKilitliMi,
         });
       } catch (err) {
         console.warn('Mola bitirme hatası:', err);

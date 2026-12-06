@@ -25,12 +25,8 @@ import {
 } from '@/src/MalzemeCekmeceleri/Dogrulama/botVeHizKorumasi';
 import { ApkGuncellemeUyarisi } from './ApkGuncellemeUyarisi';
 import { MutfakSifreKurtarmaPenceresi } from './MutfakSifreKurtarmaPenceresi';
-import {
-  BelgeDurumSecimi,
-  MutfakTuruSecimi,
-} from './MutfakCalismaVeBelgeSecimi';
 import { MutfakSozlesmeOkumaModali } from './MutfakSozlesmeOkumaModali';
-import { MutfakKayitFormu } from './MutfakKayitFormu';
+import { MutfakKayitFormu, MutfakTuruSecimi } from './MutfakKayitFormu';
 import { GorunmezBotTuzagi } from './GorunmezBotTuzagi';
 
 export const MutfakGirisEkrani: React.FC = () => {
@@ -44,10 +40,6 @@ export const MutfakGirisEkrani: React.FC = () => {
   const [isletmeAdi, setIsletmeAdi] = useState('');
   const [ilce, setIlce] = useState('Merkez');
   const [adres, setAdres] = useState('');
-  const [hijyenBelgesi, setHijyenBelgesi] = useState<BelgeDurumSecimi>('');
-  const [hijyenGorselUrl, setHijyenGorselUrl] = useState('');
-  const [esnafMuafiyet, setEsnafMuafiyet] = useState<BelgeDurumSecimi>('');
-  const [ikinciBelgeGorselUrl, setIkinciBelgeGorselUrl] = useState('');
   const [guvenlikSorusu, setGuvenlikSorusu] = useState<string>(GUVENLIK_SORULARI[0]);
   const [guvenlikCevabi, setGuvenlikCevabi] = useState('');
 
@@ -195,31 +187,9 @@ export const MutfakGirisEkrani: React.FC = () => {
       setHataMesaji('Lütfen şifre kurtarma için güvenlik sorusu ve cevabını giriniz.');
       return;
     }
-    if (!hijyenBelgesi || !esnafMuafiyet) {
-      setHataMesaji(
-        mutfakTuru === 'ticari_restoran'
-          ? 'Lütfen hijyen belgesi ve vergi levhası / işletme belgesi durumunuzu seçiniz.'
-          : 'Lütfen hijyen belgesi ve esnaf muafiyet durumunuzu seçiniz.'
-      );
-      return;
-    }
-    if (hijyenBelgesi === 'evet' && !hijyenGorselUrl.trim()) {
-      setHataMesaji(
-        'Hijyen belgeniz varsa fotoğrafını yükleyiniz; şu an elinizde yoksa "Yok / Alacağım" seçeneğini seçiniz.'
-      );
-      return;
-    }
-    if (esnafMuafiyet === 'evet' && !ikinciBelgeGorselUrl.trim()) {
-      setHataMesaji(
-        mutfakTuru === 'ticari_restoran'
-          ? 'Vergi levhası / işletme belgeniz varsa fotoğrafını yükleyiniz; yoksa "Eksik / Sonra" seçeneğini seçiniz.'
-          : 'Esnaf muafiyet belgeniz varsa fotoğrafını yükleyiniz; yoksa "Yok / Alacağım" seçeneğini seçiniz.'
-      );
-      return;
-    }
     if (!sozlesmelerTamam) {
       setHataMesaji(
-        'Başvuruyu tamamlamak için zorunlu yasal sözleşmeleri okuyup onaylamanız gerekmektedir.'
+        'Kaydı tamamlamak için zorunlu yasal sözleşmeleri okuyup onaylamanız gerekmektedir.'
       );
       return;
     }
@@ -228,6 +198,10 @@ export const MutfakGirisEkrani: React.FC = () => {
       (s) => Boolean(okunanTurler[s.tur] && onayliTurler[s.tur])
     );
 
+    try {
+      sessionStorage.setItem('afyon_yeni_kayit_menu', '1');
+    } catch {}
+
     const basarili = await kayitOl({
       ad_soyad: adSoyad.trim(),
       isletme_adi: isletmeAdi.trim(),
@@ -235,10 +209,6 @@ export const MutfakGirisEkrani: React.FC = () => {
       sifre: sifre.trim(),
       ilce: ilce.trim() || 'Merkez',
       adres: adres.trim(),
-      hijyen_belgesi_durumu: hijyenBelgesi,
-      hijyen_belge_gorsel_url: hijyenBelgesi === 'evet' ? hijyenGorselUrl.trim() : '',
-      esnaf_muafiyet_durumu: esnafMuafiyet,
-      ikinci_belge_gorsel_url: esnafMuafiyet === 'evet' ? ikinciBelgeGorselUrl.trim() : '',
       guvenlik_sorusu: guvenlikSorusu.trim(),
       guvenlik_cevabi: guvenlikCevabi.trim(),
       sozlesme_onayli: Boolean(onayliTurler.mutfak_kayit_sozlesmesi ?? true),
@@ -251,6 +221,9 @@ export const MutfakGirisEkrani: React.FC = () => {
     kayitKilidi.durumuYenile();
 
     if (!basarili) {
+      try {
+        sessionStorage.removeItem('afyon_yeni_kayit_menu');
+      } catch {}
       const hata = 'Kayıt oluşturulamadı! Telefon numarası geçersiz veya sistemde zaten kayıtlı olabilir.';
       setHataMesaji(
         yeniKayitKilidi.kilitliMi
@@ -265,18 +238,12 @@ export const MutfakGirisEkrani: React.FC = () => {
     setIsletmeAdi('');
     setAdres('');
     setMutfakTuru('ev_mutfagi');
-    setHijyenBelgesi('');
-    setHijyenGorselUrl('');
-    setEsnafMuafiyet('');
-    setIkinciBelgeGorselUrl('');
     setGuvenlikCevabi('');
     setOkunanTurler({});
     setOnayliTurler({});
     setMod('giris');
     girisAcilisZamaniRef.current = Date.now();
-    setBasariMesaji(
-      'Mutfak başvurunuz başarıyla alındı! Hesabınız Süper Admin onayı bekliyor; bu sürede telefon ve şifrenizle giriş yaparak Belgelerim ekranından eksik evrak yükleyebilirsiniz.'
-    );
+    setBasariMesaji('Mutfak kaydınız oluşturuldu! Şimdi telefon ve şifrenizle giriş yapabilirsiniz.');
   };
 
   const aktifKilit = mod === 'giris' ? girisKilidi : kayitKilidi;
@@ -322,7 +289,7 @@ export const MutfakGirisEkrani: React.FC = () => {
                     Afyon Ev Lezzetleri
                   </h2>
                   <p className="text-[11px] text-amber-300 font-semibold truncate">
-                    Yeni Mutfak Başvurusu · Süper Admin Onaylı
+                    Hızlı Mutfak Kaydı
                   </p>
                 </div>
               </div>
@@ -349,7 +316,7 @@ export const MutfakGirisEkrani: React.FC = () => {
                     : 'text-gray-400 hover:text-white'
                 }`}
               >
-                Yeni Mutfak Başvurusu
+                Hızlı Kayıt Ol
               </button>
             </div>
           </div>
@@ -453,10 +420,6 @@ export const MutfakGirisEkrani: React.FC = () => {
                   </>
                 )}
               </button>
-
-              <p className="pt-2 border-t border-purple-900/30 text-center text-[11px] text-gray-400">
-                Yalnızca Süper Admin tarafından onaylanmış ve aktif mutfak hesapları panele giriş yapabilir.
-              </p>
             </form>
           ) : (
             <MutfakKayitFormu
@@ -478,15 +441,6 @@ export const MutfakGirisEkrani: React.FC = () => {
               guvenlikSorusuDegistir={setGuvenlikSorusu}
               guvenlikCevabi={guvenlikCevabi}
               guvenlikCevabiDegistir={setGuvenlikCevabi}
-              hijyenBelgesi={hijyenBelgesi}
-              hijyenBelgesiDegistir={setHijyenBelgesi}
-              hijyenGorselUrl={hijyenGorselUrl}
-              hijyenGorselUrlDegistir={setHijyenGorselUrl}
-              esnafMuafiyet={esnafMuafiyet}
-              esnafMuafiyetDegistir={setEsnafMuafiyet}
-              ikinciBelgeGorselUrl={ikinciBelgeGorselUrl}
-              ikinciBelgeGorselUrlDegistir={setIkinciBelgeGorselUrl}
-              onBelgeHata={(mesaj) => setHataMesaji(mesaj)}
               kayitSozlesmeleri={kayitSozlesmeleri}
               zorunluSozlesmeSayisi={zorunluSozlesmeler.length}
               onaylananSayisi={onaylananSayisi}

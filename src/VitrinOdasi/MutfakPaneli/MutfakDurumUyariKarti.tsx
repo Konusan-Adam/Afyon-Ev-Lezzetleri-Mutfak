@@ -109,10 +109,10 @@ export const MutfakDurumUyariKarti: React.FC<MutfakDurumUyariKartiProps> = ({
         <Clock className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
         <div className="space-y-1">
           <h4 className="font-bold text-sm text-amber-300">
-            Mutfak Başvurunuz İnceleniyor (Süper Admin Onayı Bekleniyor)
+            Belgeleriniz İnceleniyor — Satış Henüz Kapalı
           </h4>
           <p className="text-xs text-amber-200/80 leading-relaxed">
-            Başvurunuz Süper Admin tarafından incelenmektedir. Onay tamamlanana kadar operasyon ekranları ve canlı sipariş akışı kapalı tutulmaktadır.
+            Belgeleriniz onaylanana kadar dükkanınız satışa kapalıdır. Bu süreçte menü ve yemek eklemeye devam edebilirsiniz.
           </p>
           {kacirilanSiparisSayisi > 0 && (
             <div className="flex items-center gap-2 pt-1">

@@ -5,11 +5,11 @@ import { testYeniYemekEkle } from '@/src/veritabani/CanliVeriYardimcisi';
 import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
 import { belgeKaydet } from '@/src/veritabani/FirebaseKoleksiyonServisi';
 import { Yemek } from '@/src/veritabani/VeriTipleri';
-import { type SecenekGrubu } from '@/src/MalzemeCekmeceleri';
-import { YemekSecenekDuzenleyici } from '@/src/VitrinOdasi/Bilesenler';
+import { type SecenekGrubu } from '@/src/MalzemeCekmeceleri/UrunSecenekleri/UrunSecenekleriTipleri';
+import { YemekSecenekDuzenleyici } from '@/src/VitrinOdasi/Bilesenler/YemekSecenekDuzenleyici';
 import { YemekGorselSecici } from './YemekGorselSecici';
 import { patronBildirimiEkle } from '@/src/MalzemeCekmeceleri/PatronBildirimServisi';
-import { porsiyonBelirle } from '@/src/MalzemeCekmeceleri';
+import { porsiyonBelirle } from '@/src/MalzemeCekmeceleri/OnSiparisVePorsiyon/PorsiyonServisi';
 
 interface YeniYemekEklePenceresiOzellikleri {
   mutfakId: string;

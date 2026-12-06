@@ -18,6 +18,7 @@ interface MutfakEksikBelgeUyarisiProps {
   analiz: EksikBelgeAnalizi;
   kacirilanSiparis?: KacirilanSiparisOzeti;
   ucGunlukModalAcik: boolean;
+  satisKilitliMi?: boolean;
   onBelgelerimeGit: () => void;
   onUcGunlukModalErtele: () => void;
   onKacirilanTaleplereGit?: () => void;
@@ -27,6 +28,7 @@ export const MutfakEksikBelgeUyarisi: React.FC<MutfakEksikBelgeUyarisiProps> = (
   analiz,
   kacirilanSiparis,
   ucGunlukModalAcik,
+  satisKilitliMi = false,
   onBelgelerimeGit,
   onUcGunlukModalErtele,
   onKacirilanTaleplereGit,
@@ -84,6 +86,11 @@ export const MutfakEksikBelgeUyarisi: React.FC<MutfakEksikBelgeUyarisiProps> = (
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <p className="text-xs text-rose-100/90 leading-relaxed">
                 {siradakiAdim.aciklama}{' '}
+                {satisKilitliMi && (
+                  <span className="text-amber-200 font-semibold">
+                    Eksik evraklar tamamlanana kadar satış kapalıdır; menü ekleyebilirsiniz.{' '}
+                  </span>
+                )}
                 {analiz.kalanGun > 0 && (
                   <span className="text-rose-200/75">
                     (Hatırlatma: {analiz.kalanGun} gün sonra)

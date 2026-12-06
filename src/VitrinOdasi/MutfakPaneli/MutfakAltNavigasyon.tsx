@@ -1,13 +1,14 @@
 import React from 'react';
-import { ShoppingBag, UtensilsCrossed, Wallet, Store, Coffee } from 'lucide-react';
+import { ShoppingBag, Flame, UtensilsCrossed, Wallet, Store, Coffee } from 'lucide-react';
 import { useKaydirmaMenusu } from '@/src/MalzemeCekmeceleri/Mutfak/useKaydirmaMenusu';
 
-export type MutfakAnaSekme = 'siparisler' | 'menum' | 'kazanc' | 'dukkanim';
+export type MutfakAnaSekme = 'siparisler' | 'kacirilanlar' | 'menum' | 'kazanc' | 'dukkanim';
 
 interface MutfakAltNavigasyonProps {
   aktifSekme: MutfakAnaSekme;
   onSekmeSec: (sekme: MutfakAnaSekme) => void;
   aktifSiparisSayisi: number;
+  kacirilanSiparisSayisi: number;
   yemekSayisi: number;
   onMolaAc?: () => void;
   molaAktifMi?: boolean;
@@ -17,6 +18,7 @@ export const MutfakAltNavigasyon: React.FC<MutfakAltNavigasyonProps> = ({
   aktifSekme,
   onSekmeSec,
   aktifSiparisSayisi,
+  kacirilanSiparisSayisi,
   yemekSayisi,
   onMolaAc,
   molaAktifMi = false,
@@ -32,9 +34,16 @@ export const MutfakAltNavigasyon: React.FC<MutfakAltNavigasyonProps> = ({
   }> = [
     {
       id: 'siparisler',
-      etiket: 'Siparişler',
+      etiket: 'Sipariş',
       ikon: <ShoppingBag className="w-5 h-5" />,
       rozet: aktifSiparisSayisi > 0 ? aktifSiparisSayisi : undefined,
+      rozetVurgulu: true,
+    },
+    {
+      id: 'kacirilanlar',
+      etiket: 'Kaçırılan',
+      ikon: <Flame className="w-5 h-5" />,
+      rozet: kacirilanSiparisSayisi > 0 ? kacirilanSiparisSayisi : undefined,
       rozetVurgulu: true,
     },
     {
@@ -64,7 +73,7 @@ export const MutfakAltNavigasyon: React.FC<MutfakAltNavigasyonProps> = ({
           : 'translate-y-full opacity-0 pointer-events-none'
       }`}
     >
-      <div className="grid grid-cols-5 gap-1 px-1.5 py-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))]">
+      <div className="grid grid-cols-6 gap-1 px-1 py-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))]">
         {ogeler.map((oge) => {
           const secili = aktifSekme === oge.id;
           return (
@@ -72,7 +81,7 @@ export const MutfakAltNavigasyon: React.FC<MutfakAltNavigasyonProps> = ({
               key={oge.id}
               type="button"
               onClick={() => onSekmeSec(oge.id)}
-              className={`relative flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-2xl transition-all cursor-pointer min-h-[58px] ${
+              className={`relative flex flex-col items-center justify-center gap-1 py-2 px-0.5 rounded-2xl transition-all cursor-pointer min-h-[58px] ${
                 secili
                   ? 'bg-[#6D237A] text-white shadow-lg shadow-purple-950/60'
                   : 'text-purple-300/80 hover:text-white active:bg-purple-950/60'
@@ -82,7 +91,7 @@ export const MutfakAltNavigasyon: React.FC<MutfakAltNavigasyonProps> = ({
                 {oge.ikon}
                 {oge.rozet !== undefined && (
                   <span
-                    className={`absolute -top-2 -right-3 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-black flex items-center justify-center ${
+                    className={`absolute -top-2 -right-2.5 min-w-[17px] h-[17px] px-1 rounded-full text-[9px] font-black flex items-center justify-center ${
                       oge.rozetVurgulu
                         ? 'bg-amber-400 text-purple-950 shadow'
                         : 'bg-purple-800 text-purple-100 border border-purple-500/40'
@@ -93,7 +102,7 @@ export const MutfakAltNavigasyon: React.FC<MutfakAltNavigasyonProps> = ({
                 )}
               </div>
               <span
-                className={`text-[10px] leading-tight truncate max-w-full ${
+                className={`text-[9.5px] leading-tight truncate max-w-full ${
                   secili ? 'font-extrabold' : 'font-semibold'
                 }`}
               >
@@ -106,15 +115,15 @@ export const MutfakAltNavigasyon: React.FC<MutfakAltNavigasyonProps> = ({
         <button
           type="button"
           onClick={onMolaAc}
-          className={`relative flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-2xl transition-all cursor-pointer min-h-[58px] ${
+          className={`relative flex flex-col items-center justify-center gap-1 py-2 px-0.5 rounded-2xl transition-all cursor-pointer min-h-[58px] ${
             molaAktifMi
               ? 'bg-amber-500/25 border border-amber-400 text-amber-300 shadow-lg shadow-amber-950/50 animate-pulse'
               : 'text-amber-300/90 hover:text-amber-200 active:bg-purple-950/60'
           }`}
         >
           <Coffee className="w-5 h-5" />
-          <span className="text-[10px] leading-tight font-bold truncate max-w-full">
-            {molaAktifMi ? 'Molada' : 'Mola Ver'}
+          <span className="text-[9.5px] leading-tight font-bold truncate max-w-full">
+            {molaAktifMi ? 'Molada' : 'Mola'}
           </span>
         </button>
       </div>

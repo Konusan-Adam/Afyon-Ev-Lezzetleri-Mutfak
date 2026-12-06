@@ -93,17 +93,22 @@ export async function veritabaninaKullaniciKaydet(
   const basvuruBelgeleri = yeniKullanici.belgeler || {
     belgeTipi: ticariMi ? 'ticari_isletme' : 'ev_mutfagi',
     hijyenBelgesiVarMi: hijyenVarMi,
-    hijyenBeyan: hijyenVarMi ? 'evet' : 'alacagim',
+    hijyenBeyan: hijyenVarMi ? 'evet' : '',
     hijyenBelgeGorseliUrl: hijyenVarMi ? hijyenGorsel : '',
     hijyenOnayDurumu: hijyenVarMi && hijyenGorsel ? 'beklemede' : 'yuklenmedi',
     esnafMuafiyetVarMi: muafiyetVarMi,
-    muafiyetBeyan: muafiyetVarMi ? 'evet' : 'alacagim',
+    muafiyetBeyan: muafiyetVarMi ? 'evet' : '',
     muafiyetBelgeGorseliUrl: muafiyetVarMi ? ikinciGorsel : '',
     ...(ticariMi ? { vergiLevhasiGorseliUrl: muafiyetVarMi ? ikinciGorsel : '' } : {}),
     muafiyetOnayDurumu: muafiyetVarMi && ikinciGorsel ? 'beklemede' : 'yuklenmedi',
-    ...((!hijyenVarMi || !hijyenGorsel || !muafiyetVarMi || !ikinciGorsel)
-      ? { sonHatirlatmaTarihi: simdiIso }
+    isletmeKayitOnayDurumu: 'yuklenmedi',
+    ...(ticariMi
+      ? {
+          calismaRuhsatiOnayDurumu: 'yuklenmedi',
+          yetkiliBelgeOnayDurumu: 'yuklenmedi',
+        }
       : {}),
+    sonHatirlatmaTarihi: simdiIso,
     sonGuncellemeTarihi: simdiIso,
   };
 
@@ -123,8 +128,8 @@ export async function veritabaninaKullaniciKaydet(
     ilce: yeniKullanici.ilce || 'Merkez',
     adres: tamAdres,
     calisma_modeli: yeniKullanici.calisma_modeli || 'sadece_site_uygulama',
-    hijyen_belgesi_durumu: yeniKullanici.hijyen_belgesi_durumu || 'hayir_alacagim',
-    esnaf_muafiyet_durumu: yeniKullanici.esnaf_muafiyet_durumu || 'hayir_alacagim',
+    hijyen_belgesi_durumu: yeniKullanici.hijyen_belgesi_durumu || '',
+    esnaf_muafiyet_durumu: yeniKullanici.esnaf_muafiyet_durumu || '',
     guvenlik_sorusu: (yeniKullanici.guvenlik_sorusu || '').trim(),
     guvenlik_cevabi: guvenlikCevabiniStandartlastir(yeniKullanici.guvenlik_cevabi || ''),
     aktif: yeniKullanici.rol === 'musteri',
@@ -253,18 +258,10 @@ export async function veritabaninaKullaniciKaydet(
     const turEtiketi = yeniKullanici.rol === 'ticari_restoran' ? 'Ticari Mutfak' : 'Ev Mutfağı';
     patronBildirimiEkle(
       'yeni_mutfak',
-      `Yeni ${turEtiketi} Başvurusu ⚠️`,
-      `${kullaniciKaydi.isletme_adi || kullaniciKaydi.ad_soyad} (${turEtiketi}) mutfak kaydı oluşturdu. Onay bekliyor.`,
+      `Yeni ${turEtiketi} Kaydı`,
+      `${kullaniciKaydi.isletme_adi || kullaniciKaydi.ad_soyad} (${turEtiketi}) sisteme kayıt oldu. Evrak tamamlama sürecinde.`,
       kimlikId
     );
-    if (!hijyenVarMi || !muafiyetVarMi) {
-      patronBildirimiEkle(
-        'eksik_belge',
-        'Mutfak Hijyen / Esnaf Belgesi Kontrolü ⚠️',
-        `${kullaniciKaydi.isletme_adi || kullaniciKaydi.ad_soyad} mutfağının resmi evrak beyanını inceleyin.`,
-        kimlikId
-      );
-    }
   } else if (yeniKullanici.rol === 'kurye') {
     patronBildirimiEkle('yeni_kurye', 'Yeni Kurye Başvurusu 🛵', `${kullaniciKaydi.ad_soyad} kurye olmak için başvurdu. Onay bekliyor.`, kimlikId);
   }
@@ -329,6 +326,7 @@ export interface MutfakGirisSonucu {
 
 export interface HesapDurumSonucu {
   izinli: boolean;
+  satisIzinliMi?: boolean;
   sebep?: 'yetkisiz_rol' | 'askida' | 'reddedildi' | 'onaysiz';
   hataMesaji?: string;
 }
@@ -340,6 +338,7 @@ export function mutfakHesapDurumuKontrolEt(
   if (!kullaniciDoc || !mutfakRoluMu(kullaniciDoc.rol)) {
     return {
       izinli: false,
+      satisIzinliMi: false,
       sebep: 'yetkisiz_rol',
       hataMesaji: YETKISIZ_ROL_UYARISI,
     };
@@ -348,6 +347,7 @@ export function mutfakHesapDurumuKontrolEt(
   if (kullaniciDoc.askida_mi === true || mutfakDoc?.askida_mi === true) {
     return {
       izinli: false,
+      satisIzinliMi: false,
       sebep: 'askida',
       hataMesaji:
         'Mutfağınız geçici olarak askıya alınmıştır. Lütfen yönetim ile iletişime geçiniz.',
@@ -360,27 +360,29 @@ export function mutfakHesapDurumuKontrolEt(
   ) {
     return {
       izinli: false,
+      satisIzinliMi: false,
       sebep: 'reddedildi',
       hataMesaji:
         'Mutfak başvurunuz onaylanmamıştır. Evrak ve detaylar için yönetim ile iletişime geçiniz.',
     };
   }
 
-  // Eğer mutfakDoc veya kullaniciDoc üzerinde açıkça reddedilmemiş ve yeni kayıt değilse (veya onaylı ise), varsayılan olarak izin ver
+  // Onay bekleyen mutfaklar içeri girip menü/ürün yükleyebilir; yalnızca satış açma kilitli tutulur
   const acikcaBeklemedeMi =
     mutfakDoc?.onay_durumu === 'beklemede' ||
     (kullaniciDoc.onay_durumu === 'beklemede' && mutfakDoc?.onay_durumu !== 'onaylandi');
 
   if (acikcaBeklemedeMi && mutfakDoc?.onayli_mi !== true && kullaniciDoc.onayli_mi !== true) {
     return {
-      izinli: false,
+      izinli: true,
+      satisIzinliMi: false,
       sebep: 'onaysiz',
       hataMesaji:
-        'Hesabınız henüz aktif değildir (Süper Admin onayı bekliyor). Onaylandıktan sonra mutfak paneline giriş yapabilirsiniz.',
+        'Evraklarınız tamamlanıp onaylanana kadar satışa açılamazsınız; menü ve ürün eklemeye devam edebilirsiniz.',
     };
   }
 
-  return { izinli: true };
+  return { izinli: true, satisIzinliMi: true };
 }
 
 export function mutfakGirisIzinliMi(durum: HesapDurumSonucu): boolean {

@@ -10,6 +10,7 @@ interface Props {
   mutfakId: string;
   mutfakKaydi?: any;
   mutfakAcik?: boolean;
+  satisKilitliMi?: boolean;
   onMutfakDurumuDegistir?: (acikMi: boolean) => void;
 }
 
@@ -27,6 +28,7 @@ export const MutfakTeslimatAyarKarti: React.FC<Props> = ({
   mutfakId,
   mutfakKaydi,
   mutfakAcik,
+  satisKilitliMi = false,
   onMutfakDurumuDegistir,
 }) => {
   const { ayarlar: patronKuryeAyarlari } = useKuryeAyarlari();
@@ -151,7 +153,7 @@ export const MutfakTeslimatAyarKarti: React.FC<Props> = ({
       adres: temizAdres || `${temizIlce}, Afyonkarahisar`,
       aciklama: temizAciklama || 'Afyonkarahisar anne eliyle taze pişirilen sıcak ev lezzetleri.',
       calisma_modeli: gecerliCalismaModeli,
-      acik_mi: Boolean(acikMi),
+      acik_mi: satisKilitliMi ? false : Boolean(acikMi),
     };
 
     if (!canliFirebaseAktifMi()) {
@@ -249,16 +251,32 @@ export const MutfakTeslimatAyarKarti: React.FC<Props> = ({
         <div className="flex items-center gap-2 flex-wrap">
           <button
             type="button"
-            onClick={() => setAcikMi((v) => !v)}
-            className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold border transition-all cursor-pointer ${
-              acikMi
-                ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300'
-                : 'bg-rose-500/15 border-rose-500/50 text-rose-300'
+            disabled={satisKilitliMi}
+            onClick={() => {
+              if (satisKilitliMi) return;
+              setAcikMi((v) => !v);
+            }}
+            className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold border transition-all ${
+              satisKilitliMi
+                ? 'bg-rose-950/60 border-rose-500/40 text-rose-200 cursor-not-allowed'
+                : acikMi
+                ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300 cursor-pointer'
+                : 'bg-rose-500/15 border-rose-500/50 text-rose-300 cursor-pointer'
             }`}
-            title="Ana Vitrindeki mutfak açık/kapalı durumu"
+            title={
+              satisKilitliMi
+                ? 'Eksik evraklar tamamlanıp onaylanana kadar satış kapalıdır'
+                : 'Ana Vitrindeki mutfak açık/kapalı durumu'
+            }
           >
             <Power className="w-3 h-3" />
-            <span>{acikMi ? 'Vitrin Durumu: Açık' : 'Vitrin Durumu: Kapalı'}</span>
+            <span>
+              {satisKilitliMi
+                ? 'Satış Kapalı (Eksik Evrak)'
+                : acikMi
+                ? 'Vitrin Durumu: Açık'
+                : 'Vitrin Durumu: Kapalı'}
+            </span>
           </button>
 
           {mesaj && (
