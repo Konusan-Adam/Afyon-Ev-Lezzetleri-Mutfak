@@ -8,6 +8,7 @@ import {
 } from './Rfc3161Asn1Yardimcisi';
 
 const GECICI_BELLEK_HMAC_ANAHTARI = crypto.randomBytes(32).toString('hex');
+let eksikAnahtarUyarisiVerildi = false;
 
 function hmacGizliAnahtariGetir(): string {
   const ortamAnahtari = (
@@ -15,6 +16,10 @@ function hmacGizliAnahtariGetir(): string {
     process.env.TIMESTAMP_HMAC_SECRET ||
     ''
   ).trim();
+  if (!ortamAnahtari && process.env.NODE_ENV === 'production' && !eksikAnahtarUyarisiVerildi) {
+    eksikAnahtarUyarisiVerildi = true;
+    console.warn('Uyarı: ZAMAN_DAMGASI_GIZLI_ANAHTARI tanımlı değil; geçici bellek anahtarı kullanılıyor.');
+  }
   return ortamAnahtari || GECICI_BELLEK_HMAC_ANAHTARI;
 }
 
@@ -154,21 +159,21 @@ export async function zamanDamgasiUret(
 
   const sozlesmeMetinHash =
     typeof veri.sozlesmeIcerigi === 'string' && veri.sozlesmeIcerigi.trim()
-      ? sha256HexHesapla(veri.sozlesmeIcerigi.trim())
+      ? sha256HexHesapla(veri.sozlesmeIcerigi.trim().slice(0, 120000))
       : typeof veri.sozlesmeMetinHash === 'string' && /^[a-f0-9]{64}$/i.test(veri.sozlesmeMetinHash.trim())
       ? veri.sozlesmeMetinHash.trim().toLowerCase()
       : undefined;
 
   const kanonikVeri = {
-    sozlesmeTuru: String(veri.sozlesmeTuru || '').trim(),
-    sozlesmeVersiyonu: String(veri.sozlesmeVersiyonu || '1.0.0').trim(),
-    islemTuru: String(veri.islemTuru || '').trim(),
+    sozlesmeTuru: String(veri.sozlesmeTuru || '').trim().slice(0, 120),
+    sozlesmeVersiyonu: String(veri.sozlesmeVersiyonu || '1.0.0').trim().slice(0, 40),
+    islemTuru: String(veri.islemTuru || '').trim().slice(0, 120),
     sunucuUtc,
     ipAdresi,
-    ilgiliKayitId: veri.ilgiliKayitId ? String(veri.ilgiliKayitId) : undefined,
-    kullaniciKimlik: veri.kullaniciKimlik ? String(veri.kullaniciKimlik) : undefined,
-    kullaniciTelefon: veri.kullaniciTelefon ? String(veri.kullaniciTelefon) : undefined,
-    kullaniciAdSoyad: veri.kullaniciAdSoyad ? String(veri.kullaniciAdSoyad) : undefined,
+    ilgiliKayitId: veri.ilgiliKayitId ? String(veri.ilgiliKayitId).slice(0, 160) : undefined,
+    kullaniciKimlik: veri.kullaniciKimlik ? String(veri.kullaniciKimlik).slice(0, 160) : undefined,
+    kullaniciTelefon: veri.kullaniciTelefon ? String(veri.kullaniciTelefon).slice(0, 40) : undefined,
+    kullaniciAdSoyad: veri.kullaniciAdSoyad ? String(veri.kullaniciAdSoyad).slice(0, 160) : undefined,
     sozlesmeMetinHash,
     ekDetay: veri.ekDetay && typeof veri.ekDetay === 'object' ? veri.ekDetay : undefined,
   };

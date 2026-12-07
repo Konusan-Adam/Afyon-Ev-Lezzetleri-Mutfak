@@ -3,6 +3,7 @@ import {
   belgeGetir,
   belgeKaydet,
   koleksiyonGetir,
+  koleksiyonFiltreliGetir,
 } from '@/src/veritabani/FirebaseKoleksiyonServisi';
 import { KomisyonAyarTipi } from '@/src/veritabani/VeriTipleri';
 import { komisyonHesapla } from './komisyonServisi';
@@ -107,10 +108,17 @@ export async function hakedisHareketiYazVeyaGuncelle(
 
   if (canliFirebaseAktifMi()) {
     try {
-      const mevcutHareketler = await koleksiyonGetir<any>('hakedis_hareketleri').catch(() => []);
-      const mevcutKayit = (mevcutHareketler || []).find(
-        (h: any) => h?.siparis_id === siparisId || h?.id === siparisId
-      );
+      let mevcutKayit = await belgeGetir<any>('hakedis_hareketleri', siparisId);
+      if (!mevcutKayit) {
+        const eslesenler = await koleksiyonFiltreliGetir<any>(
+          'hakedis_hareketleri',
+          'siparis_id',
+          '==',
+          siparisId,
+          1
+        );
+        mevcutKayit = eslesenler[0] || null;
+      }
       if (mevcutKayit?.id) {
         hedefBelgeId = String(mevcutKayit.id);
         oncekiTarih = String(mevcutKayit.tarih || '');

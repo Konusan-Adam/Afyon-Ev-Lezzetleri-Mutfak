@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
-import { koleksiyonuCanliDinle, koleksiyonGetir } from '@/src/veritabani/FirebaseKoleksiyonServisi';
+import { koleksiyonFiltreliCanliDinle } from '@/src/veritabani/FirebaseKoleksiyonServisi';
 import { KacirilanSiparisTipi, KacirilanSiparisKalemiTipi } from '@/src/veritabani/VeriTipleri';
 import { mutfakZiliCal, mutfakZiliDurdur } from './MutfakZilServisi';
 import { androidZilSustur } from './AndroidKopruServisi';
@@ -175,8 +175,11 @@ export function useMutfakKacirilanSiparisler(
     setYukleniyor(true);
     setHata(null);
 
-    const abonelikDurdur = koleksiyonuCanliDinle<any>(
+    const abonelikDurdur = koleksiyonFiltreliCanliDinle<any>(
       KACIRILAN_SIPARISLER_KOLEKSIYONU,
+      'mutfak_id',
+      'in',
+      gecerliKimlikler,
       (tumKayitlar) => {
         try {
           const filtrelenmis = (tumKayitlar || [])
@@ -220,7 +223,8 @@ export function useMutfakKacirilanSiparisler(
           setHata('Kayıtlar ayrıştırılamadı');
           setYukleniyor(false);
         }
-      }
+      },
+      200
     );
 
     return () => {

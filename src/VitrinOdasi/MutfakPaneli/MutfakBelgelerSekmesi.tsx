@@ -22,7 +22,7 @@ import {
   belgeGercektenOnayliMi,
 } from '@/src/MalzemeCekmeceleri/MutfakYonetimi/BelgelerVeIzinler';
 import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
-import { koleksiyonGetir, belgeGetir, belgeKaydet } from '@/src/veritabani/FirebaseKoleksiyonServisi';
+import { belgeCanliDinle, belgeGetir, belgeKaydet } from '@/src/veritabani/FirebaseKoleksiyonServisi';
 import { patronBildirimiEkle } from '@/src/MalzemeCekmeceleri/PatronBildirimServisi';
 import { kullaniciHafizasiKullan } from '@/src/OrtakHavuz/KullaniciHafizasi';
 import { mutfakRoluMu } from '@/src/MalzemeCekmeceleri/Mutfak/mutfakKullaniciSorgusu';
@@ -100,6 +100,8 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
   const ilkAdimSecildiRef = useRef(false);
   const formAlaniRef = useRef<HTMLFormElement>(null);
 
+  const hedefMutfakBelgeId = mutfakKaydi?.id || mutfakKaydi?.kimlik || mutfakId;
+
   useEffect(() => {
     let aktif = true;
     const yukle = async () => {
@@ -108,17 +110,16 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
       let bulunanMutfak = mutfakKaydi || null;
       let kullaniciKaydi: any = aktifKullanici || null;
 
-      if (canliFirebaseAktifMi() && mutfakId) {
+      if (canliFirebaseAktifMi() && hedefMutfakBelgeId) {
         try {
-          const mutfaklar = await koleksiyonGetir<any>('mutfaklar');
-          const eslesenMutfak = mutfaklar.find((m) => mutfakBelgesiEslesirMi(m, mutfakId));
+          const eslesenMutfak = await belgeGetir<any>('mutfaklar', hedefMutfakBelgeId);
           if (eslesenMutfak) bulunanMutfak = eslesenMutfak;
 
           const kullaniciId =
             eslesenMutfak?.sahip_id ||
             aktifKullanici?.kimlik ||
             aktifKullanici?.id ||
-            mutfakId;
+            hedefMutfakBelgeId;
           if (kullaniciId) {
             const k = await belgeGetir<any>('kullanicilar', kullaniciId);
             if (k && mutfakRoluMu(k.rol)) kullaniciKaydi = k;
@@ -250,8 +251,51 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
       }
     };
     yukle();
-    return () => { aktif = false; };
-  }, [mutfakId, mutfakKaydi, aktifKullanici?.kimlik, aktifKullanici?.hijyen_belgesi_durumu, aktifKullanici?.esnaf_muafiyet_durumu]);
+
+    const abonelikDurdur =
+      canliFirebaseAktifMi() && hedefMutfakBelgeId
+        ? belgeCanliDinle<any>('mutfaklar', hedefMutfakBelgeId, (guncelMutfak) => {
+            if (!aktif || !guncelMutfak) return;
+            const b = guncelMutfak.belgeler || {};
+            const hGercekOnayli = belgeGercektenOnayliMi({
+              kokOnayFlag: Boolean(guncelMutfak.hijyen_onayli_mi),
+              onayDurumu: b.hijyenOnayDurumu,
+              belgeVarMi: b.hijyenBelgesiVarMi,
+              belgeBeyan: b.hijyenBeyan,
+              seciliBeyan: b.hijyenBeyan || '',
+            });
+            const mGercekOnayli = belgeGercektenOnayliMi({
+              kokOnayFlag: Boolean(guncelMutfak.esnaf_muafiyet_onayli_mi),
+              onayDurumu: b.muafiyetOnayDurumu,
+              belgeVarMi: b.esnafMuafiyetVarMi,
+              belgeBeyan: b.muafiyetBeyan,
+              seciliBeyan: b.muafiyetBeyan || '',
+            });
+
+            setHijyenOnayli(hGercekOnayli);
+            if (b.hijyenOnayDurumu) setHijyenOnayDurumu(b.hijyenOnayDurumu);
+            setHijyenRedSebebi(b.hijyenRedSebebi || '');
+
+            setMuafiyetOnayli(mGercekOnayli);
+            if (b.muafiyetOnayDurumu) setMuafiyetOnayDurumu(b.muafiyetOnayDurumu);
+            setMuafiyetRedSebebi(b.muafiyetRedSebebi || '');
+
+            if (b.isletmeKayitOnayDurumu) setIsletmeKayitOnayDurumu(b.isletmeKayitOnayDurumu);
+            setIsletmeKayitRedSebebi(b.isletmeKayitRedSebebi || '');
+
+            if (b.calismaRuhsatiOnayDurumu) setCalismaRuhsatiOnayDurumu(b.calismaRuhsatiOnayDurumu);
+            setCalismaRuhsatiRedSebebi(b.calismaRuhsatiRedSebebi || '');
+
+            if (b.yetkiliBelgeOnayDurumu) setYetkiliBelgeOnayDurumu(b.yetkiliBelgeOnayDurumu);
+            setYetkiliBelgeRedSebebi(b.yetkiliBelgeRedSebebi || '');
+          })
+        : () => {};
+
+    return () => {
+      aktif = false;
+      abonelikDurdur();
+    };
+  }, [hedefMutfakBelgeId, mutfakKaydi?.id, mutfakKaydi?.kimlik, aktifKullanici?.kimlik, aktifKullanici?.hijyen_belgesi_durumu, aktifKullanici?.esnaf_muafiyet_durumu]);
 
   const guncelle = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -419,10 +463,9 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
         sonGuncellemeTarihi: new Date().toISOString(),
       };
 
-      if (canliFirebaseAktifMi() && mutfakId) {
-        const mutfaklar = await koleksiyonGetir<any>('mutfaklar');
-        const mutfak = mutfaklar.find((m) => mutfakBelgesiEslesirMi(m, mutfakId));
-        const hedefId = mutfak ? (mutfak.id || mutfak.kimlik) : mutfakId;
+      if (canliFirebaseAktifMi() && hedefMutfakBelgeId) {
+        const mutfak = (await belgeGetir<any>('mutfaklar', hedefMutfakBelgeId)) || mutfakKaydi;
+        const hedefId = mutfak?.id || mutfak?.kimlik || hedefMutfakBelgeId;
 
         const basarili = await belgeKaydet('mutfaklar', hedefId, {
           ...(mutfak || {}),

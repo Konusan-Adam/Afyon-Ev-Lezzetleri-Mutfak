@@ -20,14 +20,86 @@ const IZINLI_GORSEL_KLASORLERI = new Set([
   'genel',
 ]);
 
+const IZINLI_GORSEL_MIME_TURLERI = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+  'image/bmp',
+  'image/avif',
+]);
+
+const MAKSIMUM_GORSEL_BOYUT_BYTE = 8 * 1024 * 1024;
+const PENCERE_SURESI_MS = 60_000;
+const apiIstekKayitlari = new Map<string, number[]>();
+
+function istemciIpAl(req: Request): string {
+  const xff = req.headers['x-forwarded-for'];
+  if (typeof xff === 'string' && xff.trim()) {
+    return xff.split(',')[0].trim();
+  }
+  return req.ip || req.socket?.remoteAddress || 'bilinmiyor';
+}
+
+function hizLimitiMiddleware(maksimumIstek: number, anahtarOneki: string) {
+  return (req: Request, res: Response, next: () => void) => {
+    const simdi = Date.now();
+    const sinir = simdi - PENCERE_SURESI_MS;
+    const ip = istemciIpAl(req);
+    const anahtar = `${anahtarOneki}:${ip}`;
+
+    const onceki = apiIstekKayitlari.get(anahtar) || [];
+    const guncel = onceki.filter((zaman) => zaman > sinir);
+
+    if (guncel.length >= maksimumIstek) {
+      apiIstekKayitlari.set(anahtar, guncel);
+      return res.status(429).json({
+        basarili: false,
+        hata: 'Çok fazla istek gönderildi. Lütfen kısa süre sonra tekrar deneyin.',
+      });
+    }
+
+    guncel.push(simdi);
+    apiIstekKayitlari.set(anahtar, guncel);
+
+    if (apiIstekKayitlari.size > 1500) {
+      for (const [k, zamanlar] of apiIstekKayitlari.entries()) {
+        const aktif = zamanlar.filter((z) => z > sinir);
+        if (aktif.length === 0) {
+          apiIstekKayitlari.delete(k);
+        } else {
+          apiIstekKayitlari.set(k, aktif);
+        }
+      }
+    }
+
+    next();
+  };
+}
+
+function metinSinirla(deger: unknown, maksUzunluk: number): string | undefined {
+  if (typeof deger !== 'string') return undefined;
+  const temiz = deger.trim();
+  return temiz ? temiz.slice(0, maksUzunluk) : undefined;
+}
+
 async function startServer() {
   const app = express();
+  app.disable('x-powered-by');
   app.set('trust proxy', true);
   const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
+  // Temel güvenlik başlıkları (iframe uyumluluğu korunur)
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
+
   // JSON ve URL form gövdesi limitleri
-  app.use(express.json({ limit: '30mb' }));
-  app.use(express.urlencoded({ extended: true, limit: '30mb' }));
+  app.use(express.json({ limit: '12mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '12mb' }));
 
   const IZINLI_APK_KAYNAKLARI = new Set([
     'https://appassets.androidplatform.net',
@@ -47,13 +119,45 @@ async function startServer() {
     next();
   });
 
-  // 1. Görsel Yükleme Köprüsü (/api/gorsel-yukle)
-  app.post('/api/gorsel-yukle', async (req: Request, res: Response) => {
-    try {
-      const { resimBase64, dosyaAdi, klasor = 'yemekler' } = req.body;
+  app.use('/api', hizLimitiMiddleware(100, 'genel'));
 
-      if (typeof resimBase64 !== 'string' || !resimBase64) {
+  // 1. Görsel Yükleme Köprüsü (/api/gorsel-yukle)
+  app.post('/api/gorsel-yukle', hizLimitiMiddleware(30, 'gorsel'), async (req: Request, res: Response) => {
+    try {
+      const { resimBase64, dosyaAdi, klasor = 'yemekler' } = req.body || {};
+
+      if (typeof resimBase64 !== 'string' || !resimBase64.trim()) {
         return res.status(400).json({ basarili: false, hata: 'Resim verisi bulunamadı.' });
+      }
+
+      const hamVeri = resimBase64.trim();
+      const dataUrlEslesme = hamVeri.match(/^data:([^;]+);base64,([A-Za-z0-9+/=\s]+)$/);
+
+      let mimeType = 'image/webp';
+      let temizBase64 = '';
+
+      if (hamVeri.startsWith('data:')) {
+        if (!dataUrlEslesme) {
+          return res.status(400).json({ basarili: false, hata: 'Geçersiz görsel veri biçimi.' });
+        }
+        mimeType = dataUrlEslesme[1].trim().toLowerCase();
+        if (!IZINLI_GORSEL_MIME_TURLERI.has(mimeType)) {
+          return res.status(400).json({ basarili: false, hata: 'Desteklenmeyen görsel türü.' });
+        }
+        temizBase64 = dataUrlEslesme[2].replace(/\s+/g, '');
+      } else {
+        if (!/^[A-Za-z0-9+/=\s]+$/.test(hamVeri)) {
+          return res.status(400).json({ basarili: false, hata: 'Geçersiz görsel verisi.' });
+        }
+        temizBase64 = hamVeri.replace(/\s+/g, '');
+      }
+
+      const buffer = Buffer.from(temizBase64, 'base64');
+      if (buffer.length === 0 || buffer.length > MAKSIMUM_GORSEL_BOYUT_BYTE) {
+        return res.status(400).json({
+          basarili: false,
+          hata: 'Görsel boyutu geçersiz veya 8 MB sınırını aşıyor.',
+        });
       }
 
       const guvenliKlasor =
@@ -62,15 +166,13 @@ async function startServer() {
           : 'yemekler';
       const temizDosyaAdi =
         typeof dosyaAdi === 'string' && dosyaAdi.trim()
-          ? path.basename(dosyaAdi.trim()).replace(/[^a-zA-Z0-9._-]/g, '_')
+          ? path.basename(dosyaAdi.trim()).replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120)
           : `resim_${Date.now()}.webp`;
+
+      const guvenliDataUrl = `data:${mimeType};base64,${temizBase64}`;
 
       // cPanel sunucusuna iletmeyi dene (yedek.pazarafyon.com.tr)
       try {
-        const matches = resimBase64.match(/^data:([A-Za-z-+\/]+);base64,(.+)$/);
-        const buffer = matches ? Buffer.from(matches[2], 'base64') : Buffer.from(resimBase64, 'base64');
-        const mimeType = matches ? matches[1] : 'image/webp';
-
         const formData = new FormData();
         const blob = new Blob([buffer], { type: mimeType });
         formData.append('dosya', blob, temizDosyaAdi);
@@ -79,6 +181,7 @@ async function startServer() {
         const disSunucuYaniti = await fetch('https://yedek.pazarafyon.com.tr/yukle.php', {
           method: 'POST',
           body: formData,
+          signal: AbortSignal.timeout(10000),
         });
 
         if (disSunucuYaniti.ok) {
@@ -87,31 +190,31 @@ async function startServer() {
             return res.json({
               basarili: true,
               url: veri.url,
-              klasor,
-              dosyaAdi: veri.dosyaAdi || dosyaAdi,
+              klasor: guvenliKlasor,
+              dosyaAdi: typeof veri.dosyaAdi === 'string' && veri.dosyaAdi ? veri.dosyaAdi : temizDosyaAdi,
             });
           }
         }
-      } catch (disHata) {
-        // Doğrudan yükleme başarısızsa base64 fallback ile devam et
+      } catch {
+        // Doğrudan yükleme başarısızsa doğrulanmış veri URL fallback ile devam et
       }
 
-      // Güvenli yerel veri URL fallback
+      // Doğrulanmış yerel veri URL fallback
       return res.json({
         basarili: true,
-        yerelUrl: resimBase64,
-        url: resimBase64,
-        klasor,
-        dosyaAdi: dosyaAdi || `afyon_${klasor}_${Date.now()}.webp`,
+        yerelUrl: guvenliDataUrl,
+        url: guvenliDataUrl,
+        klasor: guvenliKlasor,
+        dosyaAdi: temizDosyaAdi,
       });
-    } catch (hata: any) {
+    } catch (hata) {
       console.error('Görsel yükleme hatası:', hata);
-      return res.status(500).json({ basarili: false, hata: hata?.message || 'Görsel yüklenemedi' });
+      return res.status(500).json({ basarili: false, hata: 'Görsel yüklenemedi.' });
     }
   });
 
   // 2. Hukuki Zaman Damgası Üretici (/api/zaman-damgasi/damgala)
-  app.post('/api/zaman-damgasi/damgala', async (req: Request, res: Response) => {
+  app.post('/api/zaman-damgasi/damgala', hizLimitiMiddleware(40, 'damga'), async (req: Request, res: Response) => {
     try {
       const {
         sozlesmeTuru,
@@ -126,28 +229,31 @@ async function startServer() {
         ekDetay,
       } = req.body || {};
 
-      if (typeof sozlesmeTuru !== 'string' || !sozlesmeTuru.trim()) {
+      const temizSozlesmeTuru = metinSinirla(sozlesmeTuru, 120);
+      const temizIslemTuru = metinSinirla(islemTuru, 120);
+
+      if (!temizSozlesmeTuru) {
         return res.status(400).json({ basarili: false, hata: 'sozlesmeTuru zorunludur.' });
       }
-      if (typeof islemTuru !== 'string' || !islemTuru.trim()) {
+      if (!temizIslemTuru) {
         return res.status(400).json({ basarili: false, hata: 'islemTuru zorunludur.' });
       }
 
       const damga = await zamanDamgasiUret(req, {
-        sozlesmeTuru,
-        sozlesmeVersiyonu: typeof sozlesmeVersiyonu === 'string' && sozlesmeVersiyonu.trim() ? sozlesmeVersiyonu : '1.0.0',
-        islemTuru,
-        ilgiliKayitId: typeof ilgiliKayitId === 'string' ? ilgiliKayitId : undefined,
-        kullaniciKimlik: typeof kullaniciKimlik === 'string' ? kullaniciKimlik : undefined,
-        kullaniciTelefon: typeof kullaniciTelefon === 'string' ? kullaniciTelefon : undefined,
-        kullaniciAdSoyad: typeof kullaniciAdSoyad === 'string' ? kullaniciAdSoyad : undefined,
-        sozlesmeIcerigi: typeof sozlesmeIcerigi === 'string' ? sozlesmeIcerigi : undefined,
-        sozlesmeMetinHash: typeof sozlesmeMetinHash === 'string' ? sozlesmeMetinHash : undefined,
+        sozlesmeTuru: temizSozlesmeTuru,
+        sozlesmeVersiyonu: metinSinirla(sozlesmeVersiyonu, 40) || '1.0.0',
+        islemTuru: temizIslemTuru,
+        ilgiliKayitId: metinSinirla(ilgiliKayitId, 160),
+        kullaniciKimlik: metinSinirla(kullaniciKimlik, 160),
+        kullaniciTelefon: metinSinirla(kullaniciTelefon, 40),
+        kullaniciAdSoyad: metinSinirla(kullaniciAdSoyad, 160),
+        sozlesmeIcerigi: metinSinirla(sozlesmeIcerigi, 120000),
+        sozlesmeMetinHash: metinSinirla(sozlesmeMetinHash, 128),
         ekDetay: ekDetay && typeof ekDetay === 'object' && !Array.isArray(ekDetay) ? ekDetay : undefined,
       });
 
       return res.json({ basarili: true, damga });
-    } catch (hata: any) {
+    } catch (hata) {
       console.error('Zaman damgası üretme hatası:', hata);
       return res.status(500).json({ basarili: false, hata: 'Zaman damgası üretilemedi.' });
     }

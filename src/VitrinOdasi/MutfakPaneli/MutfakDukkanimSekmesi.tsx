@@ -33,6 +33,7 @@ interface MutfakDukkanimSekmesiProps {
   mutfakKaydi: any;
   mutfakAcik: boolean;
   satisKilitliMi?: boolean;
+  ekMutfakKimlikleri?: string[];
   onMutfakDurumuDegistir: (acikMi: boolean) => void;
   onCikisYap: () => void;
   acikBolumIstegi?: { bolum: DukkanBolumu; tetik: number } | null;
@@ -44,6 +45,7 @@ export const MutfakDukkanimSekmesi: React.FC<MutfakDukkanimSekmesiProps> = ({
   mutfakKaydi,
   mutfakAcik,
   satisKilitliMi = false,
+  ekMutfakKimlikleri,
   onMutfakDurumuDegistir,
   onCikisYap,
   acikBolumIstegi,
@@ -278,7 +280,11 @@ export const MutfakDukkanimSekmesi: React.FC<MutfakDukkanimSekmesiProps> = ({
         </button>
         {acikBolum === 'yorumlar' && (
           <div className="px-4 pb-4 pt-3 border-t border-purple-900/40">
-            <MutfakYorumlarSekmesi mutfakId={mutfakId} mutfakAdi={mutfakAdi} />
+            <MutfakYorumlarSekmesi
+              mutfakId={mutfakId}
+              mutfakAdi={mutfakAdi}
+              ekMutfakKimlikleri={ekMutfakKimlikleri}
+            />
           </div>
         )}
       </div>

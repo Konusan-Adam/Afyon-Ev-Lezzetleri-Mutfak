@@ -1,8 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { CokluMenuTipi } from '@/src/veritabani/VeriTipleri';
 import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
 import {
-  koleksiyonuCanliDinle,
+  koleksiyonFiltreliCanliDinle,
   belgeKaydet,
   belgeSil,
 } from '@/src/veritabani/FirebaseKoleksiyonServisi';
@@ -11,15 +11,31 @@ import { patronBildirimiEkle } from '@/src/MalzemeCekmeceleri/PatronBildirimServ
 const COKLU_MENU_KOLEKSIYONU = 'coklu_menuler';
 const M1_ESLESEN_KIMLIKLER = ['m1', 'asci_fatma_01', 'mutfak-fatma-teyze', 'mutfak-1'];
 
-function menuMutfagaAitMi(kayitMutfakId: string | undefined, mutfakId: string): boolean {
+function menuMutfagaAitMi(
+  kayitMutfakId: string | undefined,
+  mutfakId: string,
+  tumKimlikler: string[]
+): boolean {
   if (!kayitMutfakId) return M1_ESLESEN_KIMLIKLER.includes(mutfakId);
-  if (kayitMutfakId === mutfakId) return true;
-  return M1_ESLESEN_KIMLIKLER.includes(mutfakId) && M1_ESLESEN_KIMLIKLER.includes(kayitMutfakId);
+  return tumKimlikler.includes(kayitMutfakId);
 }
 
-export function useMutfakCokluMenuleri(mutfakId: string, aktifMi: boolean = true) {
+export function useMutfakCokluMenuleri(
+  mutfakId: string,
+  aktifMi: boolean = true,
+  ekMutfakKimlikleri?: string[]
+) {
   const [menuler, setMenuler] = useState<CokluMenuTipi[]>([]);
   const [yukleniyor, setYukleniyor] = useState(true);
+
+  const ekKimlikAnahtari = (ekMutfakKimlikleri || []).filter(Boolean).join('|');
+  const tumKimlikler = useMemo(() => {
+    const set = new Set<string>([mutfakId, ...(ekKimlikAnahtari ? ekKimlikAnahtari.split('|') : [])].filter(Boolean));
+    if (Array.from(set).some((id) => M1_ESLESEN_KIMLIKLER.includes(id))) {
+      M1_ESLESEN_KIMLIKLER.forEach((id) => set.add(id));
+    }
+    return Array.from(set);
+  }, [mutfakId, ekKimlikAnahtari]);
 
   useEffect(() => {
     if (!aktifMi || !mutfakId || !canliFirebaseAktifMi()) {
@@ -27,16 +43,23 @@ export function useMutfakCokluMenuleri(mutfakId: string, aktifMi: boolean = true
       return;
     }
 
-    const durdur = koleksiyonuCanliDinle<CokluMenuTipi>(COKLU_MENU_KOLEKSIYONU, (tum) => {
-      const filtreli = (tum || [])
-        .filter((m) => menuMutfagaAitMi(m.mutfak_id, mutfakId))
-        .sort((a, b) => (b.olusturma_tarihi || '').localeCompare(a.olusturma_tarihi || ''));
-      setMenuler(filtreli);
-      setYukleniyor(false);
-    });
+    const durdur = koleksiyonFiltreliCanliDinle<CokluMenuTipi>(
+      COKLU_MENU_KOLEKSIYONU,
+      'mutfak_id',
+      'in',
+      tumKimlikler,
+      (tum) => {
+        const filtreli = (tum || [])
+          .filter((m) => menuMutfagaAitMi(m.mutfak_id, mutfakId, tumKimlikler))
+          .sort((a, b) => (b.olusturma_tarihi || '').localeCompare(a.olusturma_tarihi || ''));
+        setMenuler(filtreli);
+        setYukleniyor(false);
+      },
+      100
+    );
 
     return () => durdur();
-  }, [mutfakId, aktifMi]);
+  }, [mutfakId, aktifMi, tumKimlikler]);
 
   return { menuler, yukleniyor };
 }

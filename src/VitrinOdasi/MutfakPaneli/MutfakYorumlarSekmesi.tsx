@@ -1,45 +1,68 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Star, MessageSquare, Send } from 'lucide-react';
 import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
-import { koleksiyonuCanliDinle, belgeKaydet } from '@/src/veritabani/FirebaseKoleksiyonServisi';
+import {
+  koleksiyonFiltreliCanliDinle,
+  belgeKaydet,
+} from '@/src/veritabani/FirebaseKoleksiyonServisi';
 
 const M1_ESLESEN_KIMLIKLER = ['m1', 'asci_fatma_01', 'mutfak-fatma-teyze', 'mutfak-1'];
 
-function yorumBuMutfagaAitMi(kayitMutfakId: string | undefined, hedefMutfakId: string): boolean {
+function yorumBuMutfagaAitMi(
+  kayitMutfakId: string | undefined,
+  tumKimlikler: string[]
+): boolean {
   if (!kayitMutfakId) return false;
-  if (kayitMutfakId === hedefMutfakId) return true;
-  return M1_ESLESEN_KIMLIKLER.includes(hedefMutfakId) && M1_ESLESEN_KIMLIKLER.includes(kayitMutfakId);
+  return tumKimlikler.includes(kayitMutfakId);
 }
 
 interface MutfakYorumlarSekmesiProps {
   mutfakId: string;
   mutfakAdi: string;
+  ekMutfakKimlikleri?: string[];
 }
 
 export const MutfakYorumlarSekmesi: React.FC<MutfakYorumlarSekmesiProps> = ({
   mutfakId,
   mutfakAdi,
+  ekMutfakKimlikleri,
 }) => {
   const [yorumlar, setYorumlar] = useState<any[]>([]);
   const [cevapMetinleri, setCevapMetinleri] = useState<{ [id: string]: string }>({});
   const [kaydediliyorId, setKaydediliyorId] = useState<string | null>(null);
 
+  const ekKimlikAnahtari = (ekMutfakKimlikleri || []).filter(Boolean).join('|');
+  const tumKimlikler = useMemo(() => {
+    const set = new Set<string>([mutfakId, ...(ekKimlikAnahtari ? ekKimlikAnahtari.split('|') : [])].filter(Boolean));
+    if (Array.from(set).some((id) => M1_ESLESEN_KIMLIKLER.includes(id))) {
+      M1_ESLESEN_KIMLIKLER.forEach((id) => set.add(id));
+    }
+    return Array.from(set);
+  }, [mutfakId, ekKimlikAnahtari]);
+
   useEffect(() => {
     if (!canliFirebaseAktifMi() || !mutfakId) return;
 
-    const durdur = koleksiyonuCanliDinle<any>('degerlendirmeler', (tum) => {
-      const buMutfak = (tum || [])
-        .filter((y) => yorumBuMutfagaAitMi(y.mutfak_id || y.mutfakId, mutfakId))
-        .sort((a, b) =>
-          String(b.tarih || b.olusturma_tarihi || '').localeCompare(
-            String(a.tarih || a.olusturma_tarihi || '')
-          )
-        );
-      setYorumlar(buMutfak);
-    });
+    const durdur = koleksiyonFiltreliCanliDinle<any>(
+      'degerlendirmeler',
+      'mutfak_id',
+      'in',
+      tumKimlikler,
+      (tum) => {
+        const buMutfak = (tum || [])
+          .filter((y) => yorumBuMutfagaAitMi(y.mutfak_id || y.mutfakId, tumKimlikler))
+          .sort((a, b) =>
+            String(b.tarih || b.olusturma_tarihi || '').localeCompare(
+              String(a.tarih || a.olusturma_tarihi || '')
+            )
+          );
+        setYorumlar(buMutfak);
+      },
+      200
+    );
 
     return () => durdur();
-  }, [mutfakId]);
+  }, [mutfakId, tumKimlikler]);
 
   const cevapKaydet = async (yorumId: string) => {
     const cevap = cevapMetinleri[yorumId]?.trim();

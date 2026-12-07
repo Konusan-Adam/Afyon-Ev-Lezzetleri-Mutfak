@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ShoppingBag, CheckCircle2, AlertTriangle, Save, Loader2, Clock, Truck, MapPin, Power, Briefcase, FileText } from 'lucide-react';
 import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
-import { koleksiyonGetir, koleksiyonuCanliDinle, belgeGetir, belgeKaydet } from '@/src/veritabani/FirebaseKoleksiyonServisi';
+import { belgeCanliDinle, belgeGetir, belgeKaydet } from '@/src/veritabani/FirebaseKoleksiyonServisi';
 import { useKuryeAyarlari } from '@/src/MalzemeCekmeceleri/useKuryeAyarlari';
 import { kullaniciHafizasiKullan } from '@/src/OrtakHavuz/KullaniciHafizasi';
 import { mutfakRoluMu } from '@/src/MalzemeCekmeceleri/Mutfak/mutfakKullaniciSorgusu';
@@ -119,15 +119,15 @@ export const MutfakTeslimatAyarKarti: React.FC<Props> = ({
       return;
     }
 
-    const abonelikDurdur = koleksiyonuCanliDinle<any>('mutfaklar', (mutfaklar) => {
-      const mutfak = mutfaklar.find((m) => mutfakBelgesiEslesirMi(m, mutfakId));
+    const hedefBelgeId = mutfakKaydi?.id || mutfakKaydi?.kimlik || mutfakId;
+    const abonelikDurdur = belgeCanliDinle<any>('mutfaklar', hedefBelgeId, (mutfak) => {
       if (mutfak) {
         formuMutfaktanDoldur(mutfak);
       }
     });
 
     return () => abonelikDurdur();
-  }, [mutfakId]);
+  }, [mutfakId, mutfakKaydi?.id, mutfakKaydi?.kimlik]);
 
   const kaydet = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -166,13 +166,11 @@ export const MutfakTeslimatAyarKarti: React.FC<Props> = ({
     }
 
     try {
+      const hedefId = canliMutfak?.id || canliMutfak?.kimlik || mutfakKaydi?.id || mutfakKaydi?.kimlik || mutfakId;
       let mutfak = canliMutfak || mutfakKaydi;
-      if (!mutfak) {
-        const mutfaklar = await koleksiyonGetir<any>('mutfaklar');
-        mutfak = mutfaklar.find((m) => mutfakBelgesiEslesirMi(m, mutfakId));
+      if (!mutfak && hedefId) {
+        mutfak = await belgeGetir<any>('mutfaklar', hedefId);
       }
-
-      const hedefId = mutfak?.id || mutfak?.kimlik || mutfakId;
 
       if (!hedefId || hedefId === 'yonetici_patron_01') {
         setKaydediliyor(false);
@@ -265,14 +263,14 @@ export const MutfakTeslimatAyarKarti: React.FC<Props> = ({
             }`}
             title={
               satisKilitliMi
-                ? 'Eksik evraklar tamamlanıp onaylanana kadar satış kapalıdır'
+                ? 'Hesap askıda veya onaylanmadığı için satış kapalıdır'
                 : 'Ana Vitrindeki mutfak açık/kapalı durumu'
             }
           >
             <Power className="w-3 h-3" />
             <span>
               {satisKilitliMi
-                ? 'Satış Kapalı (Eksik Evrak)'
+                ? 'Satış Kapalı'
                 : acikMi
                 ? 'Vitrin Durumu: Açık'
                 : 'Vitrin Durumu: Kapalı'}

@@ -3,6 +3,7 @@ import { Kullanici, KullaniciRolu } from '@/src/veritabani/VeriTipleri';
 import type { HukukiSozlesme } from '@/src/MalzemeCekmeceleri/HukukVeSozlesmeler/tipler';
 import {
   MutfakGirisSonucu,
+  hassasKullaniciAlanlariniTemizle,
   mutfakGirisIzinliMi,
   mutfakHesapDurumuKontrolEt,
   veritabaninaKullaniciKaydet,
@@ -65,7 +66,7 @@ export const KullaniciSaglayici: React.FC<{ children: React.ReactNode }> = ({ ch
     try {
       const kayitliOturum = localStorage.getItem('afyon_oturum_kullanici');
       if (!kayitliOturum) return null;
-      const parsed = JSON.parse(kayitliOturum);
+      const parsed = hassasKullaniciAlanlariniTemizle(JSON.parse(kayitliOturum));
       const durum = mutfakHesapDurumuKontrolEt(parsed);
       if (!parsed || !mutfakGirisIzinliMi(durum)) {
         localStorage.removeItem('afyon_oturum_kullanici');
@@ -86,7 +87,8 @@ export const KullaniciSaglayici: React.FC<{ children: React.ReactNode }> = ({ ch
   // Oturum değiştikçe localStorage güncelle
   useEffect(() => {
     if (aktifKullanici && mutfakRoluMu(aktifKullanici.rol)) {
-      localStorage.setItem('afyon_oturum_kullanici', JSON.stringify(aktifKullanici));
+      const temizOturum = hassasKullaniciAlanlariniTemizle(aktifKullanici);
+      localStorage.setItem('afyon_oturum_kullanici', JSON.stringify(temizOturum));
     } else {
       localStorage.removeItem('afyon_oturum_kullanici');
     }
@@ -126,11 +128,12 @@ export const KullaniciSaglayici: React.FC<{ children: React.ReactNode }> = ({ ch
       if (!mutfakRoluMu(sonuc.kullanici.rol)) {
         return { basarili: false, hataMesaji: YETKISIZ_ROL_UYARISI };
       }
-      setAktifKullanici(sonuc.kullanici);
+      const temizKullanici = hassasKullaniciAlanlariniTemizle(sonuc.kullanici);
+      setAktifKullanici(temizKullanici);
       setPencereAcik(false);
-      roleGorePaneleYonlendir(sonuc.kullanici);
+      roleGorePaneleYonlendir(temizKullanici);
       if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('afyon_oturum_degisti', { detail: { aktifKullanici: sonuc.kullanici } }));
+        window.dispatchEvent(new CustomEvent('afyon_oturum_degisti', { detail: { aktifKullanici: temizKullanici } }));
       }
       return { basarili: true };
     }
@@ -171,13 +174,14 @@ export const KullaniciSaglayici: React.FC<{ children: React.ReactNode }> = ({ ch
     setYukleniyor(false);
 
     if (kaydolunankullanici) {
-      const durum = mutfakHesapDurumuKontrolEt(kaydolunankullanici);
+      const temizKayit = hassasKullaniciAlanlariniTemizle(kaydolunankullanici);
+      const durum = mutfakHesapDurumuKontrolEt(temizKayit);
       if (durum.izinli) {
-        setAktifKullanici(kaydolunankullanici);
+        setAktifKullanici(temizKayit);
         setPencereAcik(false);
-        roleGorePaneleYonlendir(kaydolunankullanici);
+        roleGorePaneleYonlendir(temizKayit);
         if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('afyon_oturum_degisti', { detail: { aktifKullanici: kaydolunankullanici } }));
+          window.dispatchEvent(new CustomEvent('afyon_oturum_degisti', { detail: { aktifKullanici: temizKayit } }));
         }
       }
       return true;
@@ -199,7 +203,8 @@ export const KullaniciSaglayici: React.FC<{ children: React.ReactNode }> = ({ ch
   };
 
   const aktifKullaniciBilgisiGuncelle = (guncelAlanlar: Partial<Kullanici>) => {
-    setAktifKullanici((mevcut) => (mevcut ? { ...mevcut, ...guncelAlanlar } : mevcut));
+    const temizAlanlar = hassasKullaniciAlanlariniTemizle(guncelAlanlar);
+    setAktifKullanici((mevcut) => (mevcut ? hassasKullaniciAlanlariniTemizle({ ...mevcut, ...temizAlanlar }) : mevcut));
   };
 
   return (

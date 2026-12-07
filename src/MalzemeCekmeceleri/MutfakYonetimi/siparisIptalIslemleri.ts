@@ -1,5 +1,9 @@
 import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
-import { belgeKaydet } from '@/src/veritabani/FirebaseKoleksiyonServisi';
+import {
+  belgeGetir,
+  belgeGuncelle,
+  koleksiyonFiltreliGetir,
+} from '@/src/veritabani/FirebaseKoleksiyonServisi';
 import { patronBildirimiEkle } from '@/src/MalzemeCekmeceleri/PatronBildirimServisi';
 import { yerelSiparisDurumGuncelle } from '@/src/MalzemeCekmeceleri/useMusteriSiparisleri';
 import { siparisStokIadeUygula } from '@/src/MalzemeCekmeceleri/Mutfak/gunlukStokIslemleri';
@@ -19,11 +23,28 @@ export async function siparisIptalEt(
   // 1. Yerel depolama ve localStorage güncellemesi
   yerelSiparisDurumGuncelle(siparisKimligi, 'iptal', aciklamaMetni);
 
-  // 2. Canlı Firebase güncellemesi ve stok iadesi
+  // 2. Canlı Firebase güncellemesi ve stok iadesi (yalnızca gerçek kayıt mevcutsa)
   if (canliFirebaseAktifMi()) {
     try {
-      await siparisStokIadeUygula(siparisKimligi);
-      await belgeKaydet('siparisler', siparisKimligi, {
+      const eslesenBelgeler = new Map<string, any>();
+      if (siparisKimligi) {
+        const dogrudan = await belgeGetir<any>('siparisler', siparisKimligi);
+        if (dogrudan?.id) eslesenBelgeler.set(dogrudan.id, dogrudan);
+      }
+      const kodAdaylari = Array.from(new Set([siparisKimligi, siparisKodu].filter(Boolean) as string[]));
+      if (eslesenBelgeler.size === 0 && kodAdaylari.length > 0) {
+        const kodIle = await koleksiyonFiltreliGetir<any>('siparisler', 'siparis_kodu', 'in', kodAdaylari, 5);
+        kodIle.forEach((d) => {
+          if (d?.id) eslesenBelgeler.set(d.id, d);
+        });
+      }
+
+      if (eslesenBelgeler.size === 0) {
+        console.warn('İptal edilecek sipariş belgesi Firestore’da bulunamadı:', siparisKimligi);
+        return false;
+      }
+
+      const guncelleme = {
         durum: 'iptal',
         asama: 'iptal',
         iptal_kaynagi: 'mutfak',
@@ -32,9 +53,15 @@ export async function siparisIptalEt(
         iptal_gerekcesi: gerekceBaslik,
         sonGuncelleme: new Date().toLocaleTimeString('tr-TR'),
         guncellenme_zamani: new Date().toISOString()
-      });
+      };
+
+      for (const hedefId of eslesenBelgeler.keys()) {
+        await siparisStokIadeUygula(hedefId);
+        await belgeGuncelle('siparisler', hedefId, guncelleme);
+      }
     } catch (hata) {
       console.warn('Firebase sipariş iptal güncelleme hatası:', hata);
+      return false;
     }
   }
 

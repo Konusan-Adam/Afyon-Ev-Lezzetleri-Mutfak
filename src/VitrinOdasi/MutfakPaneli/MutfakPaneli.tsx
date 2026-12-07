@@ -22,7 +22,13 @@ import {
 import { kullaniciHafizasiKullan } from '@/src/OrtakHavuz/KullaniciHafizasi';
 import { Yemek, CokluMenuTipi } from '@/src/veritabani/VeriTipleri';
 import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
-import { koleksiyonuCanliDinle, belgeKaydet, koleksiyonGetir } from '@/src/veritabani/FirebaseKoleksiyonServisi';
+import {
+  belgeCanliDinle,
+  belgeGetir,
+  belgeKaydet,
+  koleksiyonFiltreliCanliDinle,
+  koleksiyonFiltreliGetir,
+} from '@/src/veritabani/FirebaseKoleksiyonServisi';
 import { useMusteriSiparisleri } from '@/src/MalzemeCekmeceleri/useMusteriSiparisleri';
 import { gorselUrlGuvenliYap } from '@/src/MalzemeCekmeceleri/sunucuGorselYukleyici';
 import { siparisTutarBilesenleriniCoz } from '@/src/MalzemeCekmeceleri/HakedisServisi';
@@ -77,7 +83,7 @@ import {
   eksikBelgeHatirlatmaZamaniKaydet,
   kacirilanSiparisOzetGetir,
 } from '@/src/MalzemeCekmeceleri/MutfakYonetimi/BelgelerVeIzinler';
-import { mutfakRoluMu } from '@/src/MalzemeCekmeceleri/Mutfak/mutfakKullaniciSorgusu';
+import { mutfakRoluMu, telefonAdaylariniUret } from '@/src/MalzemeCekmeceleri/Mutfak/mutfakKullaniciSorgusu';
 import { mutfakHesapDurumuKontrolEt } from '@/src/MalzemeCekmeceleri/kullaniciIslemleri';
 
 function telefonRakamTemizle(tel?: string): string {
@@ -119,7 +125,6 @@ export const MutfakPaneli: React.FC = () => {
   const { aktifKullanici, cikisYap } = kullaniciHafizasiKullan();
   const [mutfakAcik, setMutfakAcik] = useState(true);
   const [mutfakKaydi, setMutfakKaydi] = useState<any>(null);
-  const [tumMutfaklar, setTumMutfaklar] = useState<any[]>([]);
 
   const [aktifSekme, setAktifSekme] = useState<MutfakAnaSekme>(() => {
     try {
@@ -206,12 +211,7 @@ export const MutfakPaneli: React.FC = () => {
     [mutfakId, mutfakKaydi, aktifKullanici, belgeHatirlatmaTetik]
   );
 
-  const eksikEvrakSatisEngeli = mutfakDurumYuklendiMi && eksikBelgeAnalizi.eksikVarMi;
-  const satisKilitliMi =
-    operasyonKilitliMi ||
-    onayBekliyorMu ||
-    hesapDurumu.satisIzinliMi === false ||
-    eksikEvrakSatisEngeli;
+  const satisKilitliMi = operasyonKilitliMi || hesapDurumu.satisIzinliMi === false;
   const canliSatisYetkiliMi = canliOperasyonYetkiliMi && !satisKilitliMi;
 
   const kacirilanSiparisOzeti = useMemo(
@@ -267,42 +267,76 @@ export const MutfakPaneli: React.FC = () => {
   const { siparisler: canliSiparisler, yenile: siparisleriYenile } = useMusteriSiparisleri(
     undefined,
     undefined,
-    canliOperasyonYetkiliMi
+    canliOperasyonYetkiliMi,
+    gecerliMutfakKimlikleri
   );
 
-  // Mutfak kaydını canlı dinle (puan, mahalle, açık/kapalı durumu, onay durumu, teslimat ayarları)
+  // Mutfak kaydını hedefli canlı dinle (puan, mahalle, açık/kapalı durumu, onay durumu, teslimat ayarları)
   useEffect(() => {
-    if (!oturumYetkiliMi || !canliFirebaseAktifMi()) return;
+    if (!oturumYetkiliMi || !canliFirebaseAktifMi() || !kullaniciHamMutfakId) return;
 
-    const abonelikDurdur = koleksiyonuCanliDinle<any>('mutfaklar', (mutfaklar) => {
-      const gecerliMutfaklar = mutfaklar.filter(
-        (m) => (m.id || m.kimlik) !== 'yonetici_patron_01'
-      );
-      setTumMutfaklar(gecerliMutfaklar);
+    let aktif = true;
+    let abonelikDurdur = () => {};
 
-      const bulunan =
-        gecerliMutfaklar.find((m) =>
-          Boolean(kullaniciHamMutfakId) &&
-          (m.id === kullaniciHamMutfakId || m.kimlik === kullaniciHamMutfakId || m.sahip_id === kullaniciHamMutfakId)
-        ) ||
-        gecerliMutfaklar.find((m) =>
-          mutfakDokumaniKullaniciyaAitMi(m, kullaniciHamMutfakId, aktifKullanici?.telefon)
+    const mutfakDinlemeyiBaslat = async () => {
+      let hedefBelgeId = kullaniciHamMutfakId;
+
+      const dogrudanDoc = await belgeGetir<any>('mutfaklar', kullaniciHamMutfakId);
+      if (dogrudanDoc && (dogrudanDoc.id || dogrudanDoc.kimlik) !== 'yonetici_patron_01') {
+        hedefBelgeId = dogrudanDoc.id || dogrudanDoc.kimlik || kullaniciHamMutfakId;
+      } else {
+        const sahipEslesmeleri = await koleksiyonFiltreliGetir<any>(
+          'mutfaklar',
+          'sahip_id',
+          '==',
+          kullaniciHamMutfakId,
+          5
         );
+        const sahipDoc = sahipEslesmeleri.find((m) => (m.id || m.kimlik) !== 'yonetici_patron_01');
+        if (sahipDoc) {
+          hedefBelgeId = sahipDoc.id || sahipDoc.kimlik;
+        } else if (aktifKullanici?.telefon) {
+          const telAdaylari = telefonAdaylariniUret(aktifKullanici.telefon);
+          const telEslesmeleri = await koleksiyonFiltreliGetir<any>(
+            'mutfaklar',
+            'telefon',
+            'in',
+            telAdaylari,
+            5
+          );
+          const telDoc = telEslesmeleri.find(
+            (m) =>
+              (m.id || m.kimlik) !== 'yonetici_patron_01' &&
+              mutfakDokumaniKullaniciyaAitMi(m, kullaniciHamMutfakId, aktifKullanici?.telefon)
+          );
+          if (telDoc) {
+            hedefBelgeId = telDoc.id || telDoc.kimlik;
+          }
+        }
+      }
 
-      if (bulunan) {
+      if (!aktif) return;
+
+      abonelikDurdur = belgeCanliDinle<any>('mutfaklar', hedefBelgeId, (bulunan) => {
+        if (!aktif || !bulunan || (bulunan.id || bulunan.kimlik) === 'yonetici_patron_01') return;
         setMutfakKaydi(bulunan);
         if (typeof bulunan.acik_mi === 'boolean') {
           setMutfakAcik(bulunan.acik_mi);
         }
-      }
-    });
+      });
+    };
 
-    return () => abonelikDurdur();
+    mutfakDinlemeyiBaslat();
+
+    return () => {
+      aktif = false;
+      abonelikDurdur();
+    };
   }, [oturumYetkiliMi, kullaniciHamMutfakId, aktifKullanici?.telefon]);
 
-  // Eksik evrak veya onay beklerken dükkanın açık kalmasını engelle
+  // Yalnızca askıya alınan veya reddedilen hesaplarda dükkanın açık kalmasını engelle
   useEffect(() => {
-    if (!mutfakDurumYuklendiMi || !satisKilitliMi) return;
+    if (!mutfakDurumYuklendiMi || !operasyonKilitliMi) return;
     if (mutfakAcik) {
       setMutfakAcik(false);
     }
@@ -312,9 +346,9 @@ export const MutfakPaneli: React.FC = () => {
         belgeKaydet('mutfaklar', hedefId, { acik_mi: false }).catch(() => {});
       }
     }
-  }, [mutfakDurumYuklendiMi, satisKilitliMi, mutfakAcik, mutfakKaydi?.acik_mi, mutfakKaydi?.id, mutfakKaydi?.kimlik]);
+  }, [mutfakDurumYuklendiMi, operasyonKilitliMi, mutfakAcik, mutfakKaydi?.acik_mi, mutfakKaydi?.id, mutfakKaydi?.kimlik]);
 
-  // 🔔 Canlı Sipariş Zil & İptal Alarmı Dedektörü (Yalnızca satışa açık mutfaklar için)
+  // 🔔 Canlı Sipariş Zil & İptal Alarmı Dedektörü
   const { yeniSiparisUyarisi, iptalSiparisUyarisi, uyariKapat, iptalUyarisiKapat } = useMutfakBildirimleri(mutfakId, {
     aktifMi: canliSatisYetkiliMi,
     ekMutfakKimlikleri: [mutfakKaydi?.id, mutfakKaydi?.kimlik].filter(Boolean) as string[],
@@ -322,7 +356,11 @@ export const MutfakPaneli: React.FC = () => {
   });
 
   // 🍱 Çoklu Menüler (coklu_menuler koleksiyonu)
-  const { menuler: cokluMenuler } = useMutfakCokluMenuleri(mutfakId, canliOperasyonYetkiliMi);
+  const { menuler: cokluMenuler } = useMutfakCokluMenuleri(
+    mutfakId,
+    canliOperasyonYetkiliMi,
+    gecerliMutfakKimlikleri
+  );
 
   // Mutfak açıkken ekranın otomatik kilitlenmesini önle
   useEffect(() => {
@@ -365,12 +403,19 @@ export const MutfakPaneli: React.FC = () => {
   useEffect(() => {
     if (!canliOperasyonYetkiliMi || !canliFirebaseAktifMi() || !mutfakId) return;
 
-    const abonelikDurdur = koleksiyonuCanliDinle<Yemek>('yemekler', (tum) => {
-      const buMutfak = tum.filter((y) =>
-        kayitBuMutfagaAitMi(y.mutfak_id || (y as any).mutfakId, gecerliMutfakKimlikleri)
-      );
-      setCanliYemekler(buMutfak);
-    });
+    const abonelikDurdur = koleksiyonFiltreliCanliDinle<Yemek>(
+      'yemekler',
+      'mutfak_id',
+      'in',
+      gecerliMutfakKimlikleri,
+      (tum) => {
+        const buMutfak = tum.filter((y) =>
+          kayitBuMutfagaAitMi(y.mutfak_id || (y as any).mutfakId, gecerliMutfakKimlikleri)
+        );
+        setCanliYemekler(buMutfak);
+      },
+      300
+    );
 
     return () => abonelikDurdur();
   }, [mutfakId, gecerliMutfakKimlikleri, guncellemeSayaci, canliOperasyonYetkiliMi]);
@@ -379,12 +424,19 @@ export const MutfakPaneli: React.FC = () => {
   useEffect(() => {
     if (!canliOperasyonYetkiliMi || !canliFirebaseAktifMi() || !mutfakId) return;
 
-    const abonelikDurdur = koleksiyonuCanliDinle<any>('tamamlanan_siparisler', (tum) => {
-      const buMutfak = tum.filter((s) =>
-        kayitBuMutfagaAitMi(s.mutfak_id || s.mutfakId, gecerliMutfakKimlikleri)
-      );
-      setTamamlananKoleksiyonSiparisleri(buMutfak);
-    });
+    const abonelikDurdur = koleksiyonFiltreliCanliDinle<any>(
+      'tamamlanan_siparisler',
+      'mutfak_id',
+      'in',
+      gecerliMutfakKimlikleri,
+      (tum) => {
+        const buMutfak = tum.filter((s) =>
+          kayitBuMutfagaAitMi(s.mutfak_id || s.mutfakId, gecerliMutfakKimlikleri)
+        );
+        setTamamlananKoleksiyonSiparisleri(buMutfak);
+      },
+      300
+    );
 
     return () => abonelikDurdur();
   }, [mutfakId, gecerliMutfakKimlikleri, canliOperasyonYetkiliMi]);
@@ -517,9 +569,6 @@ export const MutfakPaneli: React.FC = () => {
 
   const toggleMutfakDurumu = async () => {
     if (operasyonKilitliMi || satisKilitliMi) {
-      if (!operasyonKilitliMi && eksikBelgeAnalizi.eksikVarMi) {
-        belgeEkraninaGit();
-      }
       return;
     }
     const yeniDurum = !mutfakAcik;
@@ -529,10 +578,7 @@ export const MutfakPaneli: React.FC = () => {
       try {
         let mutfak = mutfakKaydi;
         if (!mutfak) {
-          const mutfaklar = await koleksiyonGetir<any>('mutfaklar');
-          mutfak = mutfaklar.find((m) =>
-            mutfakDokumaniKullaniciyaAitMi(m, mutfakId, aktifKullanici?.telefon)
-          );
+          mutfak = await belgeGetir<any>('mutfaklar', mutfakId);
         }
         const hedefId = mutfak?.id || mutfak?.kimlik || mutfakId;
         const guncellemeVerisi = yeniDurum
@@ -684,10 +730,8 @@ export const MutfakPaneli: React.FC = () => {
               </div>
               <p
                 className={`text-[11px] sm:text-xs truncate ${
-                  askidaMi || reddedildiMi || eksikEvrakSatisEngeli
+                  askidaMi || reddedildiMi
                     ? 'text-rose-400 font-bold'
-                    : onayBekliyorMu
-                    ? 'text-amber-400 font-bold'
                     : 'text-purple-300'
                 }`}
               >
@@ -695,10 +739,6 @@ export const MutfakPaneli: React.FC = () => {
                   ? '⏸ Mutfağınız Geçici Askıda'
                   : reddedildiMi
                   ? '✕ Başvuru Revizyonu Gerekli'
-                  : eksikEvrakSatisEngeli
-                  ? '🔒 Eksik Evrak · Satış Kapalı'
-                  : onayBekliyorMu
-                  ? '⏳ Evrak İncelemede · Satış Kapalı'
                   : `${mutfakKonumu}`}
               </p>
             </div>
@@ -711,32 +751,14 @@ export const MutfakPaneli: React.FC = () => {
               <MutfakZilButonu />
             </div>
 
-            {operasyonKilitliMi || satisKilitliMi ? (
-              <button
-                type="button"
-                onClick={() => {
-                  if (!operasyonKilitliMi && eksikEvrakSatisEngeli) {
-                    belgeEkraninaGit();
-                  }
-                }}
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border shadow-xs ${
-                  askidaMi || reddedildiMi || eksikEvrakSatisEngeli
-                    ? 'bg-rose-950/80 border-rose-500/50 text-rose-200 cursor-pointer hover:bg-rose-900/70'
-                    : 'bg-amber-950/70 border-amber-500/50 text-amber-300 select-none'
-                }`}
-                title="Zorunlu belgeler tamamlanıp onaylanana kadar satış kapalıdır"
+            {operasyonKilitliMi ? (
+              <div
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border shadow-xs bg-rose-950/80 border-rose-500/50 text-rose-200 select-none"
+                title={hesapDurumu.hataMesaji || 'Hesap durumu nedeniyle işlem kapalıdır'}
               >
-                <Clock className={`w-3.5 h-3.5 ${askidaMi || reddedildiMi || eksikEvrakSatisEngeli ? 'text-rose-400' : 'text-amber-400'}`} />
-                <span>
-                  {askidaMi
-                    ? 'Askıda'
-                    : reddedildiMi
-                    ? 'Reddedildi'
-                    : eksikEvrakSatisEngeli
-                    ? 'Satış Kapalı'
-                    : 'Onay Bekliyor'}
-                </span>
-              </button>
+                <Clock className="w-3.5 h-3.5 text-rose-400" />
+                <span>{askidaMi ? 'Askıda' : 'Reddedildi'}</span>
+              </div>
             ) : (
               <button
                 type="button"
@@ -1451,6 +1473,7 @@ export const MutfakPaneli: React.FC = () => {
             mutfakKaydi={mutfakKaydi}
             mutfakAcik={mutfakAcik}
             satisKilitliMi={satisKilitliMi}
+            ekMutfakKimlikleri={gecerliMutfakKimlikleri}
             onMutfakDurumuDegistir={setMutfakAcik}
             acikBolumIstegi={dukkanAcikBolumIstegi}
             onCikisYap={() => {

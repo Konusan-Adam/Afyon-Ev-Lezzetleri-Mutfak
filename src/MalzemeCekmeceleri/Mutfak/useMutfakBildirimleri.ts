@@ -1,6 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
 import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
-import { koleksiyonuCanliDinle } from '@/src/veritabani/FirebaseKoleksiyonServisi';
+import {
+  koleksiyonuCanliDinle,
+  koleksiyonFiltreliCanliDinle,
+} from '@/src/veritabani/FirebaseKoleksiyonServisi';
 import { mutfakZiliCal, mutfakZiliDurdur } from './MutfakZilServisi';
 import { androidKopruMevcutMu, androidZilSustur } from './AndroidKopruServisi';
 import { mutfakTeslimZiliCal } from '@/src/MalzemeCekmeceleri/MutfakTeslimZili';
@@ -215,7 +218,7 @@ export function useMutfakBildirimleri(
     // 2. Canlı Firebase Firestore Dinleyicisi
     let abonelikDurdur = () => {};
     if (canliFirebaseAktifMi()) {
-      abonelikDurdur = koleksiyonuCanliDinle<any>('siparisler', (liste) => {
+      const bildirimListesiniIsle = (liste: any[]) => {
         if (!Array.isArray(liste)) return;
 
         if (ilkYukleme.current) {
@@ -289,11 +292,22 @@ export function useMutfakBildirimleri(
             const sipMutfak = s.mutfak_id || s.mutfakId;
             return siparisBuMutfagaAitMi(sipMutfak) && (!s.durum || s.durum === 'beklemede');
           });
-          if (!bekleyenVarMi) {
+            if (!bekleyenVarMi) {
             uyariKapat();
           }
         }
-      });
+      };
+
+      abonelikDurdur = tumMutfaklariDinle
+        ? koleksiyonuCanliDinle<any>('siparisler', bildirimListesiniIsle)
+        : koleksiyonFiltreliCanliDinle<any>(
+            'siparisler',
+            'mutfak_id',
+            'in',
+            Array.from(tumGecerliKimlikler),
+            bildirimListesiniIsle,
+            150
+          );
     }
 
     return () => {

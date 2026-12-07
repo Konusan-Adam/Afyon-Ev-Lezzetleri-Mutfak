@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Wallet,
   CreditCard,
@@ -20,9 +20,10 @@ import { useKomisyonYonetimi } from '@/src/MalzemeCekmeceleri/useKomisyonYonetim
 import { useHakedisLimitleri } from '@/src/MalzemeCekmeceleri/useHakedisLimitleri';
 import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
 import {
-  koleksiyonGetir,
-  koleksiyonuCanliDinle,
+  belgeCanliDinle,
+  belgeGetir,
   belgeKaydet,
+  koleksiyonFiltreliCanliDinle,
 } from '@/src/veritabani/FirebaseKoleksiyonServisi';
 import { siparisTutarBilesenleriniCoz } from '@/src/MalzemeCekmeceleri/HakedisServisi';
 
@@ -52,12 +53,29 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
   toplamSatisTutari,
   kayitliKomisyonTutari,
 }) => {
-  const { talepler, yeniTalepOlustur } = useCanliHakedisTalepleri();
-  const { finansKuraliGetir } = useKomisyonYonetimi();
-  const { mutfakAltLimit } = useHakedisLimitleri();
-
   const [canliMutfakKaydi, setCanliMutfakKaydi] = useState<any>(mutfakKaydi || null);
   const [hakedisHareketleri, setHakedisHareketleri] = useState<any[]>([]);
+
+  const etkinMutfakKaydi = canliMutfakKaydi || mutfakKaydi;
+  const hedefMutfakBelgeId = etkinMutfakKaydi?.id || etkinMutfakKaydi?.kimlik || mutfakId;
+  const tumMutfakKimlikleri = useMemo(() => {
+    const set = new Set<string>(
+      [
+        mutfakId,
+        etkinMutfakKaydi?.id,
+        etkinMutfakKaydi?.kimlik,
+        etkinMutfakKaydi?.sahip_id,
+      ].filter(Boolean) as string[]
+    );
+    if (Array.from(set).some((id) => VARSAYILAN_MUTFAK_IDLER.includes(id))) {
+      VARSAYILAN_MUTFAK_IDLER.forEach((id) => set.add(id));
+    }
+    return Array.from(set);
+  }, [mutfakId, etkinMutfakKaydi?.id, etkinMutfakKaydi?.kimlik, etkinMutfakKaydi?.sahip_id]);
+
+  const { talepler, yeniTalepOlustur } = useCanliHakedisTalepleri(tumMutfakKimlikleri);
+  const { finansKuraliGetir } = useKomisyonYonetimi();
+  const { mutfakAltLimit } = useHakedisLimitleri();
 
   // IBAN Bilgileri (Firestore'daki mutfak kaydından yüklenir ve kaydedilir)
   const [hesapSahibi, setHesapSahibi] = useState('');
@@ -81,10 +99,9 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
   }, [mutfakKaydi]);
 
   useEffect(() => {
-    if (!canliFirebaseAktifMi() || !mutfakId) return;
+    if (!canliFirebaseAktifMi() || !hedefMutfakBelgeId) return;
 
-    const abonelikDurdur = koleksiyonuCanliDinle<any>('mutfaklar', (mutfaklar) => {
-      const mutfak = mutfaklar.find((m) => mutfakBelgesiEslesirMi(m, mutfakId));
+    const abonelikDurdur = belgeCanliDinle<any>('mutfaklar', hedefMutfakBelgeId, (mutfak) => {
       if (mutfak) {
         setCanliMutfakKaydi(mutfak);
         setHesapSahibi((onceki) => mutfak.hesap_sahibi || mutfak.banka_bilgileri?.hesap_sahibi || onceki);
@@ -103,24 +120,26 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
     });
 
     return () => abonelikDurdur();
-  }, [mutfakId]);
+  }, [hedefMutfakBelgeId]);
 
   useEffect(() => {
-    if (!canliFirebaseAktifMi() || !mutfakId) return;
+    if (!canliFirebaseAktifMi() || tumMutfakKimlikleri.length === 0) return;
 
-    const abonelikDurdur = koleksiyonuCanliDinle<any>('hakedis_hareketleri', (liste) => {
-      setHakedisHareketleri(Array.isArray(liste) ? liste : []);
-    });
+    const abonelikDurdur = koleksiyonFiltreliCanliDinle<any>(
+      'hakedis_hareketleri',
+      'mutfak_id',
+      'in',
+      tumMutfakKimlikleri,
+      (liste) => {
+        setHakedisHareketleri(Array.isArray(liste) ? liste : []);
+      },
+      300
+    );
 
     return () => abonelikDurdur();
-  }, [mutfakId]);
+  }, [tumMutfakKimlikleri]);
 
-  const etkinMutfakKaydi = canliMutfakKaydi || mutfakKaydi;
-  const ekMutfakKimlikleri = [
-    etkinMutfakKaydi?.id,
-    etkinMutfakKaydi?.kimlik,
-    etkinMutfakKaydi?.sahip_id,
-  ].filter(Boolean) as string[];
+  const ekMutfakKimlikleri = tumMutfakKimlikleri;
 
   const hakedisMutfagaAitMi = (kayitMutfakId?: string): boolean => {
     if (!kayitMutfakId) return false;
@@ -312,9 +331,8 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
     if (canliFirebaseAktifMi() && mutfakId) {
       setIbanKaydediliyor(true);
       try {
-        const mutfaklar = await koleksiyonGetir<any>('mutfaklar');
-        const mutfak = mutfaklar.find((m) => mutfakBelgesiEslesirMi(m, mutfakId));
-        const hedefId = mutfak ? (mutfak.id || mutfak.kimlik) : mutfakId;
+        const mutfak = (await belgeGetir<any>('mutfaklar', hedefMutfakBelgeId)) || etkinMutfakKaydi;
+        const hedefId = mutfak?.id || mutfak?.kimlik || hedefMutfakBelgeId;
 
         await belgeKaydet('mutfaklar', hedefId, {
           ...(mutfak || {}),

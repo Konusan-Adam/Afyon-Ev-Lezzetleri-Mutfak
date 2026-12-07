@@ -38,6 +38,31 @@ function telefonTemizle(tel: string): string {
   return telefonRakamlariniTemizle(tel);
 }
 
+export function hassasKullaniciAlanlariniTemizle<T>(kullanici: T): T {
+  if (!kullanici || typeof kullanici !== 'object') return kullanici;
+  const {
+    sifre: _sifre,
+    sifre_hash: _sifreHash,
+    guvenlik_cevabi: _guvenlikCevabi,
+    guvenlikCevabi: _guvenlikCevabiCamel,
+    ...temizKullanici
+  } = kullanici as Record<string, unknown>;
+  return temizKullanici as T;
+}
+
+async function metinSha256Hesapla(metin: string): Promise<string> {
+  try {
+    if (typeof crypto === 'undefined' || !crypto.subtle) return '';
+    const encoded = new TextEncoder().encode(metin);
+    const digest = await crypto.subtle.digest('SHA-256', encoded);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  } catch {
+    return '';
+  }
+}
+
 export async function veritabaninaKullaniciKaydet(
   yeniKullanici: Omit<Kullanici, 'kimlik' | 'onayli_mi' | 'olusturma_tarihi'> & {
     sifre?: string;
@@ -66,6 +91,12 @@ export async function veritabaninaKullaniciKaydet(
     return null;
   }
 
+  const sifreMetni = (yeniKullanici.sifre || '').trim();
+  if (sifreMetni.length < 4) {
+    console.warn('En az 4 karakter şifre girilmeden mutfak kaydı oluşturulamaz.');
+    return null;
+  }
+
   const standartTelefon = telefonTemizle(yeniKullanici.telefon);
 
   // Aynı telefon numarasıyla yalnızca mutfak rolünde ikinci bir kayıt açılmasını engelle; diğer rollere dokunma
@@ -79,7 +110,6 @@ export async function veritabaninaKullaniciKaydet(
     } catch {}
   }
 
-  const sifreMetni = yeniKullanici.sifre || '1234';
   const duzgunTelefon = standartTelefon.startsWith('0') ? standartTelefon : `0${standartTelefon}`;
   const kimlikId = standartTelefon ? `mutfak_${duzgunTelefon}` : `usr_${Date.now()}`;
   const simdiIso = new Date().toISOString();
@@ -316,7 +346,7 @@ export async function veritabaninaKullaniciKaydet(
     }
   }
 
-  return kullaniciKaydi;
+  return hassasKullaniciAlanlariniTemizle(kullaniciKaydi);
 }
 
 export interface MutfakGirisSonucu {
@@ -367,7 +397,7 @@ export function mutfakHesapDurumuKontrolEt(
     };
   }
 
-  // Onay bekleyen mutfaklar içeri girip menü/ürün yükleyebilir; yalnızca satış açma kilitli tutulur
+  // Onay bekleyen mutfaklar satışa kapatılmaz; evrak durumu yalnızca bilgilendirme/kaçırılan sipariş takibi için izlenir
   const acikcaBeklemedeMi =
     mutfakDoc?.onay_durumu === 'beklemede' ||
     (kullaniciDoc.onay_durumu === 'beklemede' && mutfakDoc?.onay_durumu !== 'onaylandi');
@@ -375,10 +405,10 @@ export function mutfakHesapDurumuKontrolEt(
   if (acikcaBeklemedeMi && mutfakDoc?.onayli_mi !== true && kullaniciDoc.onayli_mi !== true) {
     return {
       izinli: true,
-      satisIzinliMi: false,
+      satisIzinliMi: true,
       sebep: 'onaysiz',
       hataMesaji:
-        'Evraklarınız tamamlanıp onaylanana kadar satışa açılamazsınız; menü ve ürün eklemeye devam edebilirsiniz.',
+        'Evraklarınız inceleme sürecindedir; dükkanınızı açıp ürünlerinizi yönetmeye devam edebilirsiniz.',
     };
   }
 
@@ -403,7 +433,13 @@ export async function veritabanindanKullaniciGirisYaptirDetayli(
   }
 
   const standartTelefon = telefonTemizle(telefon);
-  const girilenSifre = sifre.trim();
+  const girilenSifre = (sifre || '').trim();
+  if (!girilenSifre) {
+    return {
+      kullanici: null,
+      hataMesaji: 'Lütfen şifrenizi giriniz.',
+    };
+  }
 
   // Önce Firebase'den yalnızca telefon + mutfak rolü şartıyla sorgula (Canlı Otorite)
   if (canliFirebaseAktifMi()) {
@@ -413,7 +449,24 @@ export async function veritabanindanKullaniciGirisYaptirDetayli(
         if (!mutfakRoluMu(bulunan.rol)) {
           return { kullanici: null, hataMesaji: YETKISIZ_ROL_UYARISI };
         }
-        if ((bulunan as any).sifre && (bulunan as any).sifre !== girilenSifre) {
+
+        const kayitliSifre = typeof (bulunan as any).sifre === 'string' ? (bulunan as any).sifre : '';
+        const kayitliHash = typeof (bulunan as any).sifre_hash === 'string' ? (bulunan as any).sifre_hash : '';
+        if (!kayitliSifre && !kayitliHash) {
+          console.warn('Şifre kaydı bulunmayan hesapla giriş engellendi:', standartTelefon);
+          return {
+            kullanici: null,
+            hataMesaji: 'Hesabınız için şifre tanımlı değil. Lütfen "Şifremi Unuttum?" üzerinden yeni şifre belirleyiniz.',
+          };
+        }
+
+        let sifreDogruMu = Boolean(kayitliSifre && kayitliSifre === girilenSifre);
+        if (!sifreDogruMu && kayitliHash) {
+          const girilenHash = await metinSha256Hesapla(girilenSifre);
+          sifreDogruMu = Boolean(girilenHash && kayitliHash === girilenHash);
+        }
+
+        if (!sifreDogruMu) {
           console.warn('Hatalı şifre girişi:', standartTelefon);
           return {
             kullanici: null,
@@ -430,7 +483,7 @@ export async function veritabanindanKullaniciGirisYaptirDetayli(
           return { kullanici: null, hataMesaji: durum.hataMesaji };
         }
 
-        return { kullanici: bulunan as Kullanici };
+        return { kullanici: hassasKullaniciAlanlariniTemizle(bulunan) as Kullanici };
       }
 
       if (yetkisizRolVarMi) {
@@ -456,7 +509,7 @@ export async function veritabanindanKullaniciGirisYaptirDetayli(
       return { kullanici: null, hataMesaji: durum.hataMesaji };
     }
   }
-  return { kullanici: yerelKullanici };
+  return { kullanici: hassasKullaniciAlanlariniTemizle(yerelKullanici) };
 }
 
 export async function veritabanindanKullaniciGirisYaptir(

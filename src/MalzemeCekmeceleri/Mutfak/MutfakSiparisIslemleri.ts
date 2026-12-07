@@ -1,5 +1,11 @@
 import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
-import { belgeKaydet, koleksiyonGetir, belgeSil, belgeGetir } from '@/src/veritabani/FirebaseKoleksiyonServisi';
+import {
+  belgeKaydet,
+  koleksiyonGetir,
+  koleksiyonFiltreliGetir,
+  belgeSil,
+  belgeGetir,
+} from '@/src/veritabani/FirebaseKoleksiyonServisi';
 import { yerelSiparisDurumGuncelle } from '@/src/MalzemeCekmeceleri/useMusteriSiparisleri';
 import { patronBildirimiEkle } from '@/src/MalzemeCekmeceleri/PatronBildirimServisi';
 import { hukukiDelilDamgalaVeKaydet } from '@/src/MalzemeCekmeceleri/HukukVeSozlesmeler/hukukiDelilServisi';
@@ -8,6 +14,38 @@ import {
   siparisHakedisHesapla,
 } from '@/src/MalzemeCekmeceleri/HakedisServisi';
 import { KomisyonAyarTipi } from '@/src/veritabani/VeriTipleri';
+
+async function eslesenSiparisDokumanlariniBul(
+  siparisId: string,
+  siparisKodu?: string
+): Promise<any[]> {
+  const harita = new Map<string, any>();
+
+  if (siparisId) {
+    const dogrudan = await belgeGetir<any>('siparisler', siparisId);
+    if (dogrudan?.id) harita.set(dogrudan.id, dogrudan);
+  }
+  if (siparisKodu && siparisKodu !== siparisId) {
+    const kodIleDoc = await belgeGetir<any>('siparisler', siparisKodu);
+    if (kodIleDoc?.id) harita.set(kodIleDoc.id, kodIleDoc);
+  }
+
+  const kodAdaylari = Array.from(new Set([siparisId, siparisKodu].filter(Boolean) as string[]));
+  if (kodAdaylari.length > 0) {
+    const kodEslesmeleri = await koleksiyonFiltreliGetir<any>(
+      'siparisler',
+      'siparis_kodu',
+      'in',
+      kodAdaylari,
+      5
+    );
+    kodEslesmeleri.forEach((doc) => {
+      if (doc?.id) harita.set(doc.id, doc);
+    });
+  }
+
+  return Array.from(harita.values());
+}
 
 export async function mutfakSiparisDurumuGuncelle(
   siparisId: string,
@@ -73,29 +111,18 @@ export async function mutfakSiparisDurumuGuncelle(
         guncellenecekVeri.ocaga_alinma_zamani = new Date().toISOString();
       }
 
-      const tumFbSiparisler = await koleksiyonGetir<any>('siparisler');
+      const eslesenFbSiparisler = await eslesenSiparisDokumanlariniBul(siparisId, siparisKodu);
       const eslesenDocIdler: string[] = [];
 
-      if (tumFbSiparisler && Array.isArray(tumFbSiparisler)) {
-        for (const fbDoc of tumFbSiparisler) {
-          const docId = fbDoc.id;
-          const koddur = fbDoc.siparis_kodu || fbDoc.siparisKodu;
-          const eslesiyorMu = 
-            docId === siparisId || 
-            (siparisKodu && docId === siparisKodu) || 
-            koddur === siparisId || 
-            (siparisKodu && koddur === siparisKodu);
-
-          if (eslesiyorMu && docId) {
-            await belgeKaydet('siparisler', docId, guncellenecekVeri);
-            eslesenDocIdler.push(docId);
-          }
+      for (const fbDoc of eslesenFbSiparisler) {
+        if (fbDoc?.id) {
+          await belgeKaydet('siparisler', fbDoc.id, guncellenecekVeri);
+          eslesenDocIdler.push(fbDoc.id);
         }
       }
 
       if (eslesenDocIdler.length === 0 && siparisId) {
-        await belgeKaydet('siparisler', siparisId, guncellenecekVeri);
-        eslesenDocIdler.push(siparisId);
+        console.warn('Güncellenecek sipariş belgesi Firestore’da bulunamadı:', siparisId);
       }
 
       // 4. Sipariş Tamamlandıysa Taşı & Hakediş Tahakkuku Yaz (Kurye ücreti hariç urun_tutari üzerinden)
@@ -217,29 +244,19 @@ export async function mutfakSiparisEkSureEkle(
   // 3. Firebase Firestore
   if (canliFirebaseAktifMi()) {
     try {
-      const tumFbSiparisler = await koleksiyonGetir<any>('siparisler');
-      if (tumFbSiparisler && Array.isArray(tumFbSiparisler)) {
-        for (const fbDoc of tumFbSiparisler) {
-          const docId = fbDoc.id;
-          const koddur = fbDoc.siparis_kodu || fbDoc.siparisKodu;
-          const eslesiyorMu = 
-            docId === siparisId || 
-            (siparisKodu && docId === siparisKodu) || 
-            koddur === siparisId || 
-            (siparisKodu && koddur === siparisKodu);
-
-          if (eslesiyorMu && docId) {
-            const toplamEkSure = (Number(fbDoc.ekSureDakika ?? fbDoc.ek_sure_dakika) || 0) + ekDakika;
-            const guncelleme = {
-              ekSureDakika: toplamEkSure,
-              ek_sure_dakika: toplamEkSure,
-              durum_aciklamasi: yeniAciklama,
-              durumAciklamasi: yeniAciklama,
-              sonGuncelleme: new Date().toLocaleTimeString('tr-TR'),
-              guncellenme_zamani: new Date().toISOString()
-            };
-            await belgeKaydet('siparisler', docId, guncelleme);
-          }
+      const eslesenFbSiparisler = await eslesenSiparisDokumanlariniBul(siparisId, siparisKodu);
+      for (const fbDoc of eslesenFbSiparisler) {
+        if (fbDoc?.id) {
+          const toplamEkSure = (Number(fbDoc.ekSureDakika ?? fbDoc.ek_sure_dakika) || 0) + ekDakika;
+          const guncelleme = {
+            ekSureDakika: toplamEkSure,
+            ek_sure_dakika: toplamEkSure,
+            durum_aciklamasi: yeniAciklama,
+            durumAciklamasi: yeniAciklama,
+            sonGuncelleme: new Date().toLocaleTimeString('tr-TR'),
+            guncellenme_zamani: new Date().toISOString()
+          };
+          await belgeKaydet('siparisler', fbDoc.id, guncelleme);
         }
       }
 

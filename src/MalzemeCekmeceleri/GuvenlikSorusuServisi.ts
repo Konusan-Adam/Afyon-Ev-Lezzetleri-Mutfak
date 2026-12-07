@@ -209,6 +209,23 @@ export async function sifreSifirlaGuvenlikSorusuIle(
       };
     }
 
+    const belgeKimligi = bulunan.id || bulunan.kimlik;
+    const sunucuKilitBitis = Number(bulunan.guvenlik_kilit_bitis || 0);
+    const sunucuHataliSayisi = Number(bulunan.guvenlik_hatali_deneme || 0);
+    const aktifKilitBitis = Math.max(mevcutDeneme.kilitBitisZamani, sunucuKilitBitis);
+
+    if (aktifKilitBitis > Date.now()) {
+      const kalanDakika = Math.max(1, Math.ceil((aktifKilitBitis - Date.now()) / 60000));
+      denemeDurumuKaydet(standartTelefon, {
+        hataliSayisi: Math.max(mevcutDeneme.hataliSayisi, sunucuHataliSayisi),
+        kilitBitisZamani: aktifKilitBitis,
+      });
+      return {
+        basarili: false,
+        hataMesaji: `Çok fazla hatalı deneme yapıldı. Güvenlik için ${kalanDakika} dakika sonra tekrar deneyiniz.`,
+      };
+    }
+
     const kayitliCevap = guvenlikCevabiniStandartlastir(
       bulunan.guvenlik_cevabi ?? bulunan.guvenlikCevabi ?? ''
     );
@@ -221,18 +238,29 @@ export async function sifreSifirlaGuvenlikSorusuIle(
     }
 
     if (temizCevap !== kayitliCevap) {
-      const yeniSayac = (mevcutDeneme.kilitBitisZamani > 0 ? 0 : mevcutDeneme.hataliSayisi) + 1;
-      if (yeniSayac >= MAX_HATALI_DENEME) {
-        denemeDurumuKaydet(standartTelefon, {
-          hataliSayisi: yeniSayac,
-          kilitBitisZamani: Date.now() + KILIT_SURESI_MS,
+      const oncekiSayac = aktifKilitBitis > 0 ? 0 : Math.max(mevcutDeneme.hataliSayisi, sunucuHataliSayisi);
+      const yeniSayac = oncekiSayac + 1;
+      const yeniKilitBitis = yeniSayac >= MAX_HATALI_DENEME ? Date.now() + KILIT_SURESI_MS : 0;
+
+      denemeDurumuKaydet(standartTelefon, {
+        hataliSayisi: yeniSayac,
+        kilitBitisZamani: yeniKilitBitis,
+      });
+
+      if (belgeKimligi && canliFirebaseAktifMi()) {
+        await belgeKaydet('kullanicilar', belgeKimligi, {
+          guvenlik_hatali_deneme: yeniSayac,
+          guvenlik_kilit_bitis: yeniKilitBitis,
         });
+      }
+
+      if (yeniSayac >= MAX_HATALI_DENEME) {
         return {
           basarili: false,
           hataMesaji: '5 kez hatalı güvenlik cevabı girildi. Hesap güvenliği için 5 dakika bekleyiniz.',
         };
       }
-      denemeDurumuKaydet(standartTelefon, { hataliSayisi: yeniSayac, kilitBitisZamani: 0 });
+
       return {
         basarili: false,
         hataMesaji: `Güvenlik sorusu cevabı hatalı. Kalan deneme hakkı: ${MAX_HATALI_DENEME - yeniSayac}`,
@@ -241,7 +269,6 @@ export async function sifreSifirlaGuvenlikSorusuIle(
 
     denemeDurumuTemizle(standartTelefon);
 
-    const belgeKimligi = bulunan.id || bulunan.kimlik;
     if (!belgeKimligi || !canliFirebaseAktifMi()) {
       return {
         basarili: false,
@@ -251,6 +278,8 @@ export async function sifreSifirlaGuvenlikSorusuIle(
 
     const guncellendi = await belgeKaydet('kullanicilar', belgeKimligi, {
       sifre: temizYeniSifre,
+      guvenlik_hatali_deneme: 0,
+      guvenlik_kilit_bitis: 0,
       guncellenme_zamani: new Date().toISOString(),
     });
 
@@ -261,10 +290,18 @@ export async function sifreSifirlaGuvenlikSorusuIle(
       };
     }
 
+    const temizKullanici = { ...(bulunan as unknown as Record<string, unknown>) };
+    delete temizKullanici.sifre;
+    delete temizKullanici.sifre_hash;
+    delete temizKullanici.guvenlik_cevabi;
+    delete temizKullanici.guvenlikCevabi;
+    temizKullanici.guvenlik_hatali_deneme = 0;
+    temizKullanici.guvenlik_kilit_bitis = 0;
+
     return {
       basarili: true,
       mesaj: 'Şifreniz başarıyla sıfırlandı. Otomatik giriş yapılıyor...',
-      kullanici: { ...bulunan, sifre: temizYeniSifre } as Kullanici,
+      kullanici: temizKullanici as unknown as Kullanici,
     };
   } catch (hata) {
     console.warn('Güvenlik sorusu ile şifre sıfırlama hatası:', hata);
