@@ -84,11 +84,27 @@ function metinSinirla(deger: unknown, maksUzunluk: number): string | undefined {
   return temiz ? temiz.slice(0, maksUzunluk) : undefined;
 }
 
+function sunucuPortunuCoz(): number {
+  const arglar = process.argv.slice(2);
+  for (let i = 0; i < arglar.length; i++) {
+    const arg = arglar[i];
+    if (arg === '--port' && arglar[i + 1]) {
+      const cliPort = parseInt(arglar[i + 1], 10);
+      if (Number.isFinite(cliPort) && cliPort > 0) return cliPort;
+    } else if (arg.startsWith('--port=')) {
+      const cliPort = parseInt(arg.slice('--port='.length), 10);
+      if (Number.isFinite(cliPort) && cliPort > 0) return cliPort;
+    }
+  }
+  const envPort = process.env.PORT ? parseInt(process.env.PORT, 10) : NaN;
+  return Number.isFinite(envPort) && envPort > 0 ? envPort : 3000;
+}
+
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', true);
-  const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
+  const PORT = sunucuPortunuCoz();
 
   // Temel güvenlik başlıkları (iframe uyumluluğu korunur)
   app.use((_req, res, next) => {

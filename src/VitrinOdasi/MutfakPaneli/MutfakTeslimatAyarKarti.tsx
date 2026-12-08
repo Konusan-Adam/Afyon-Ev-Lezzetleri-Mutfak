@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { ShoppingBag, CheckCircle2, AlertTriangle, Save, Loader2, Clock, Truck, MapPin, Power, Briefcase, FileText } from 'lucide-react';
+import { ShoppingBag, CheckCircle2, AlertTriangle, Save, Loader2, Clock, Truck, MapPin, Briefcase, FileText } from 'lucide-react';
 import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
 import { belgeCanliDinle, belgeGetir, belgeKaydet } from '@/src/veritabani/FirebaseKoleksiyonServisi';
 import { useKuryeAyarlari } from '@/src/MalzemeCekmeceleri/useKuryeAyarlari';
 import { kullaniciHafizasiKullan } from '@/src/OrtakHavuz/KullaniciHafizasi';
 import { mutfakRoluMu } from '@/src/MalzemeCekmeceleri/Mutfak/mutfakKullaniciSorgusu';
+import { DukkanDurumSwitch } from '../Bilesenler/Mutfak/DukkanDurumSwitch';
 
 interface Props {
   mutfakId: string;
@@ -12,16 +13,6 @@ interface Props {
   mutfakAcik?: boolean;
   satisKilitliMi?: boolean;
   onMutfakDurumuDegistir?: (acikMi: boolean) => void;
-}
-
-const VARSAYILAN_MUTFAK_IDLER = ['m1', 'asci_fatma_01', 'mutfak-fatma-teyze', 'mutfak-1'];
-
-function mutfakBelgesiEslesirMi(doc: any, mutfakId: string): boolean {
-  if (!doc || !mutfakId) return false;
-  const docId = doc.id || doc.kimlik;
-  if (docId === mutfakId || doc.kimlik === mutfakId || doc.sahip_id === mutfakId) return true;
-  if (!docId) return false;
-  return VARSAYILAN_MUTFAK_IDLER.includes(mutfakId) && VARSAYILAN_MUTFAK_IDLER.includes(docId);
 }
 
 export const MutfakTeslimatAyarKarti: React.FC<Props> = ({
@@ -43,10 +34,13 @@ export const MutfakTeslimatAyarKarti: React.FC<Props> = ({
   const [calismaModeli, setCalismaModeli] = useState<string>(
     aktifKullanici?.calisma_modeli || 'sadece_site_uygulama'
   );
-  const [acikMi, setAcikMi] = useState<boolean>(mutfakAcik ?? true);
+  const [acikMi, setAcikMi] = useState<boolean>(
+    typeof mutfakAcik === 'boolean' ? mutfakAcik : mutfakKaydi?.acik_mi === true
+  );
   const [canliMutfak, setCanliMutfak] = useState<any>(mutfakKaydi || null);
 
   const [kaydediliyor, setKaydediliyor] = useState(false);
+  const [durumKaydediliyor, setDurumKaydediliyor] = useState(false);
   const [mesaj, setMesaj] = useState<{ metin: string; tip: 'basari' | 'hata' } | null>(null);
 
   const formuMutfaktanDoldur = (mutfak: any) => {
@@ -78,9 +72,7 @@ export const MutfakTeslimatAyarKarti: React.FC<Props> = ({
     if (typeof mutfak.calisma_modeli === 'string' && mutfak.calisma_modeli.trim()) {
       setCalismaModeli(mutfak.calisma_modeli);
     }
-    if (typeof mutfak.acik_mi === 'boolean') {
-      setAcikMi(mutfak.acik_mi);
-    }
+    setAcikMi(mutfak.acik_mi === true);
   };
 
   useEffect(() => {
@@ -144,6 +136,7 @@ export const MutfakTeslimatAyarKarti: React.FC<Props> = ({
       ? calismaModeli
       : 'sadece_site_uygulama';
 
+    const nihaiAcikMi = satisKilitliMi ? false : Boolean(acikMi);
     const senkronVeri = {
       min_siparis_tutari: Number.isFinite(parsedMinTutar) ? Math.max(0, parsedMinTutar) : 0,
       hazirlanma_suresi: String(hazirlanmaSuresi || '').trim() || '25-35 dk',
@@ -153,7 +146,8 @@ export const MutfakTeslimatAyarKarti: React.FC<Props> = ({
       adres: temizAdres || `${temizIlce}, Afyonkarahisar`,
       aciklama: temizAciklama || 'Afyonkarahisar anne eliyle taze pişirilen sıcak ev lezzetleri.',
       calisma_modeli: gecerliCalismaModeli,
-      acik_mi: satisKilitliMi ? false : Boolean(acikMi),
+      acik_mi: nihaiAcikMi,
+      ...(nihaiAcikMi ? { mola_durumu: false, mola_bitis_zamani: null } : {}),
     };
 
     if (!canliFirebaseAktifMi()) {
@@ -238,6 +232,42 @@ export const MutfakTeslimatAyarKarti: React.FC<Props> = ({
     }
   };
 
+  const vitrinDurumunuAnindaDegistir = async () => {
+    if (satisKilitliMi || durumKaydediliyor) return;
+    const oncekiDurum = acikMi;
+    const yeniDurum = !oncekiDurum;
+    setAcikMi(yeniDurum);
+    onMutfakDurumuDegistir?.(yeniDurum);
+
+    if (!canliFirebaseAktifMi()) {
+      try {
+        const mevcut = JSON.parse(localStorage.getItem(`mutfak_ayar_${mutfakId}`) || '{}');
+        localStorage.setItem(`mutfak_ayar_${mutfakId}`, JSON.stringify({ ...mevcut, acik_mi: yeniDurum }));
+      } catch {}
+      return;
+    }
+
+    const hedefId = canliMutfak?.id || canliMutfak?.kimlik || mutfakKaydi?.id || mutfakKaydi?.kimlik || mutfakId;
+    if (!hedefId || hedefId === 'yonetici_patron_01') return;
+
+    setDurumKaydediliyor(true);
+    try {
+      const guncelleme = yeniDurum
+        ? { acik_mi: true, mola_durumu: false, mola_bitis_zamani: null }
+        : { acik_mi: false };
+      const basarili = await belgeKaydet('mutfaklar', hedefId, guncelleme);
+      if (!basarili) {
+        setAcikMi(oncekiDurum);
+        onMutfakDurumuDegistir?.(oncekiDurum);
+      }
+    } catch {
+      setAcikMi(oncekiDurum);
+      onMutfakDurumuDegistir?.(oncekiDurum);
+    } finally {
+      setDurumKaydediliyor(false);
+    }
+  };
+
   return (
     <form onSubmit={kaydet} className="bg-[#1C0722] border border-purple-900/60 rounded-2xl p-4 space-y-4 mb-6 shadow-lg">
       <div className="flex items-center justify-between flex-wrap gap-2">
@@ -247,35 +277,19 @@ export const MutfakTeslimatAyarKarti: React.FC<Props> = ({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            disabled={satisKilitliMi}
-            onClick={() => {
-              if (satisKilitliMi) return;
-              setAcikMi((v) => !v);
-            }}
-            className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold border transition-all ${
+          <DukkanDurumSwitch
+            acikMi={acikMi}
+            islemdeMi={durumKaydediliyor}
+            moladaMi={Boolean(canliMutfak?.mola_durumu ?? mutfakKaydi?.mola_durumu)}
+            kilitliMi={satisKilitliMi}
+            kilitMetni="Satış Kapalı"
+            baslik={
               satisKilitliMi
-                ? 'bg-rose-950/60 border-rose-500/40 text-rose-200 cursor-not-allowed'
-                : acikMi
-                ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-300 cursor-pointer'
-                : 'bg-rose-500/15 border-rose-500/50 text-rose-300 cursor-pointer'
-            }`}
-            title={
-              satisKilitliMi
-                ? 'Hesap askıda veya onaylanmadığı için satış kapalıdır'
+                ? 'Hesap askıda veya reddedildiği için satış kapalıdır'
                 : 'Ana Vitrindeki mutfak açık/kapalı durumu'
             }
-          >
-            <Power className="w-3 h-3" />
-            <span>
-              {satisKilitliMi
-                ? 'Satış Kapalı'
-                : acikMi
-                ? 'Vitrin Durumu: Açık'
-                : 'Vitrin Durumu: Kapalı'}
-            </span>
-          </button>
+            onDegistir={vitrinDurumunuAnindaDegistir}
+          />
 
           {mesaj && (
             <span

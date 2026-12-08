@@ -7,7 +7,6 @@ import {
   Plus,
   CheckCircle,
   Clock,
-  Power,
   LogOut,
   Edit3,
   Search,
@@ -65,6 +64,7 @@ import { androidZilTercihiniSenkronizeEt } from '@/src/MalzemeCekmeceleri/Mutfak
 import { MutfakYeniSiparisUyarisi } from '../Bilesenler/Mutfak/MutfakYeniSiparisUyarisi';
 import { MutfakSiparisIptalUyarisi } from '../Bilesenler/Mutfak/MutfakSiparisIptalUyarisi';
 import { MutfakKacirilanSiparisUyarisi } from '../Bilesenler/Mutfak/MutfakKacirilanSiparisUyarisi';
+import { DukkanDurumSwitch } from '../Bilesenler/Mutfak/DukkanDurumSwitch';
 import { MutfakGirisEkrani } from './MutfakGirisEkrani';
 import { ApkGuncellemeUyarisi } from './ApkGuncellemeUyarisi';
 import { GunlukStokPlanlayiciPenceresi } from './GunlukStokPlanlayiciPenceresi';
@@ -123,7 +123,8 @@ function mutfakDokumaniKullaniciyaAitMi(
 
 export const MutfakPaneli: React.FC = () => {
   const { aktifKullanici, cikisYap } = kullaniciHafizasiKullan();
-  const [mutfakAcik, setMutfakAcik] = useState(true);
+  const [mutfakAcik, setMutfakAcik] = useState<boolean>(() => !canliFirebaseAktifMi());
+  const [durumGuncelleniyor, setDurumGuncelleniyor] = useState(false);
   const [mutfakKaydi, setMutfakKaydi] = useState<any>(null);
 
   const [aktifSekme, setAktifSekme] = useState<MutfakAnaSekme>(() => {
@@ -319,10 +320,9 @@ export const MutfakPaneli: React.FC = () => {
 
       abonelikDurdur = belgeCanliDinle<any>('mutfaklar', hedefBelgeId, (bulunan) => {
         if (!aktif || !bulunan || (bulunan.id || bulunan.kimlik) === 'yonetici_patron_01') return;
-        setMutfakKaydi(bulunan);
-        if (typeof bulunan.acik_mi === 'boolean') {
-          setMutfakAcik(bulunan.acik_mi);
-        }
+        const normalizeKayit = { ...bulunan, id: hedefBelgeId };
+        setMutfakKaydi(normalizeKayit);
+        setMutfakAcik(normalizeKayit.acik_mi === true);
       });
     };
 
@@ -568,13 +568,15 @@ export const MutfakPaneli: React.FC = () => {
   }, [mutfakYemekleri, menuArama, seciliMenuKategori]);
 
   const toggleMutfakDurumu = async () => {
-    if (operasyonKilitliMi || satisKilitliMi) {
+    if (!mutfakDurumYuklendiMi || durumGuncelleniyor || operasyonKilitliMi || satisKilitliMi) {
       return;
     }
-    const yeniDurum = !mutfakAcik;
+    const oncekiDurum = mutfakAcik;
+    const yeniDurum = !oncekiDurum;
     setMutfakAcik(yeniDurum);
 
     if (canliFirebaseAktifMi() && mutfakId && mutfakId !== 'yonetici_patron_01') {
+      setDurumGuncelleniyor(true);
       try {
         let mutfak = mutfakKaydi;
         if (!mutfak) {
@@ -585,15 +587,21 @@ export const MutfakPaneli: React.FC = () => {
           ? { acik_mi: true, mola_durumu: false, mola_bitis_zamani: null }
           : { acik_mi: false };
 
-        await belgeKaydet(
+        const kaydedildi = await belgeKaydet(
           'mutfaklar',
           hedefId,
           mutfak
             ? guncellemeVerisi
             : { id: hedefId, ad: mutfakAdi, ...guncellemeVerisi }
         );
+        if (!kaydedildi) {
+          setMutfakAcik(oncekiDurum);
+        }
       } catch (err) {
         console.warn('Mutfak durum güncelleme hatası:', err);
+        setMutfakAcik(oncekiDurum);
+      } finally {
+        setDurumGuncelleniyor(false);
       }
     }
   };
@@ -760,24 +768,18 @@ export const MutfakPaneli: React.FC = () => {
                 <span>{askidaMi ? 'Askıda' : 'Reddedildi'}</span>
               </div>
             ) : (
-              <button
-                type="button"
-                onClick={toggleMutfakDurumu}
-                className={`flex items-center gap-1.5 px-3.5 py-2.5 sm:py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer shrink-0 ${
+              <DukkanDurumSwitch
+                acikMi={mutfakAcik}
+                yukleniyor={!mutfakDurumYuklendiMi}
+                islemdeMi={durumGuncelleniyor}
+                moladaMi={mutfakKaydi?.mola_durumu === true}
+                baslik={
                   mutfakAcik
-                    ? 'bg-emerald-950/90 border border-emerald-500 text-emerald-300 shadow-emerald-900/40 shadow-sm'
-                    : 'bg-rose-950/90 border border-rose-500 text-rose-300'
-                }`}
-              >
-                <Power className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-                <span>
-                  {mutfakAcik
-                    ? 'Dükkan Açık'
-                    : mutfakKaydi?.mola_durumu
-                    ? 'Molada'
-                    : 'Dükkan Kapalı'}
-                </span>
-              </button>
+                    ? 'Dükkan açık — kapatmak için kaydırın'
+                    : 'Dükkan kapalı — açmak için kaydırın'
+                }
+                onDegistir={toggleMutfakDurumu}
+              />
             )}
 
             <button
