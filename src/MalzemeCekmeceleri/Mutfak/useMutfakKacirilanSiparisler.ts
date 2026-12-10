@@ -135,7 +135,8 @@ export function useMutfakKacirilanSiparisler(
   mutfakId: string,
   ayarlar: UseMutfakKacirilanSiparislerAyarlar = {}
 ) {
-  const { aktifMi = true, ekMutfakKimlikleri = [] } = ayarlar;
+  const { aktifMi = true, ekMutfakKimlikleri } = ayarlar;
+  const ekKimlikAnahtari = (ekMutfakKimlikleri || []).filter(Boolean).join('|');
   const [talepler, setTalepler] = useState<KacirilanSiparisTipi[]>([]);
   const [yeniKacirilanUyarisi, setYeniKacirilanUyarisi] = useState<KacirilanSiparisTipi | null>(null);
   const [yukleniyor, setYukleniyor] = useState(true);
@@ -145,8 +146,9 @@ export function useMutfakKacirilanSiparisler(
   const ilkYukleme = useRef<boolean>(true);
 
   const gecerliKimlikler = useMemo(() => {
-    return Array.from(new Set([mutfakId, ...ekMutfakKimlikleri].filter(Boolean) as string[]));
-  }, [mutfakId, ekMutfakKimlikleri]);
+    const ekler = ekKimlikAnahtari ? ekKimlikAnahtari.split('|') : [];
+    return Array.from(new Set([mutfakId, ...ekler].filter(Boolean) as string[]));
+  }, [mutfakId, ekKimlikAnahtari]);
 
   const kayitBuMutfagaAitMi = useCallback(
     (kayitMutfakId?: string) => {
@@ -206,11 +208,11 @@ export function useMutfakKacirilanSiparisler(
             const sonKacirilan = yeniGelenler[0];
             setYeniKacirilanUyarisi(sonKacirilan);
 
-            // 🔔 KAÇIRILAN SİPARİŞ ZİLİ ÇAL
+            // 🔔 KAÇIRILAN SİPARİŞ ZİLİ ÇAL (kapatılana / susturulana kadar kesintisiz)
             mutfakZiliCal(
               'KAÇIRILAN SİPARİŞ VAR! ⚠️',
               `Bir müşteri ${sonKacirilan.sepet_tutari.toLocaleString('tr-TR')} ₺ tutarında sipariş vermek istedi fakat veremedi!`,
-              { sureSn: 10 }
+              { kesintisiz: true }
             );
 
             // 🗣️ SESLİ ASİSTAN ANONSU

@@ -26,10 +26,7 @@ import {
   sozlesmeBelgesiHtmlIndir,
   tsaTokenDosyasiIndir,
 } from '@/src/MalzemeCekmeceleri/HukukVeSozlesmeler/mutfakSozlesmeIndirmeServisi';
-import {
-  hukukiSozlesmeleriCanliDinle,
-  mutfakKayitSozlesmeleriniFiltrele,
-} from '@/src/MalzemeCekmeceleri/HukukVeSozlesmeler/hukukDeposu';
+import { mutfakKayitSozlesmeleriniFiltrele } from '@/src/MalzemeCekmeceleri/HukukVeSozlesmeler/hukukDeposu';
 import { MutfakSozlesmeOnizlemeModali } from './MutfakSozlesmeOnizlemeModali';
 
 interface MutfakOnaylananSozlesmelerSekmesiProps {
@@ -80,13 +77,6 @@ export const MutfakOnaylananSozlesmelerSekmesi: React.FC<
 
   useEffect(() => {
     verileriYukle();
-    const abonelikDurdur = hukukiSozlesmeleriCanliDinle((canliHarita) => {
-      setSozlesmeHaritasi({
-        ...EK_MUTFAK_SOZLESME_TANIMLARI,
-        ...canliHarita,
-      });
-    });
-    return () => abonelikDurdur();
   }, [mutfakBilgisi.mutfakId, mutfakBilgisi.kullaniciKimlik, mutfakBilgisi.telefon]);
 
   const enSonOnayLoguBul = (sozlesmeTuru: string): HukukiOnayLogu | null => {

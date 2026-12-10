@@ -286,26 +286,52 @@ export const hukukiSozlesmeleriGetir = (): Record<string, HukukiSozlesme> => {
   return VARSAYILAN_SOZLESMELER;
 };
 
-// Canlı Firestore'dan sözleşmeleri tek gerçek kaynak olarak çekip senkronize et
-export const hukukiSozlesmeleriCanliSenkronizeEt = async (): Promise<Record<string, HukukiSozlesme>> => {
+const SOZLESME_ONBELLEK_SURESI_MS = 5 * 60 * 1000;
+let sozlesmeOnbellek: { veriler: Record<string, HukukiSozlesme>; zaman: number } | null = null;
+let devamEdenSozlesmeIstegi: Promise<Record<string, HukukiSozlesme>> | null = null;
+let sozlesmeTohumlamaDenendi = false;
+
+// Canlı Firestore'dan sözleşmeleri tek gerçek kaynak olarak çekip senkronize et (TTL önbellekli)
+export const hukukiSozlesmeleriCanliSenkronizeEt = async (
+  zorlaYenile = false
+): Promise<Record<string, HukukiSozlesme>> => {
+  const simdi = Date.now();
+  if (!zorlaYenile && sozlesmeOnbellek && simdi - sozlesmeOnbellek.zaman < SOZLESME_ONBELLEK_SURESI_MS) {
+    return sozlesmeOnbellek.veriler;
+  }
+
+  if (!zorlaYenile && devamEdenSozlesmeIstegi) {
+    return devamEdenSozlesmeIstegi;
+  }
+
   if (canliFirebaseAktifMi()) {
-    try {
-      const fbSozlesmeler = await koleksiyonGetir<HukukiSozlesme>('sozlesmeler');
-      if (fbSozlesmeler && fbSozlesmeler.length > 0) {
-        const sozlesmeHaritasi = firestoreSozlesmeleriniHaritayaCevir(fbSozlesmeler);
-        localStorage.setItem(YEREL_SOZLESMELER_ANAHTARI, JSON.stringify(sozlesmeHaritasi));
-        return sozlesmeHaritasi;
-      } else {
-        // İlk tohumlama
-        for (const anahtar of Object.keys(VARSAYILAN_SOZLESMELER)) {
-          await belgeKaydet('sozlesmeler', anahtar, VARSAYILAN_SOZLESMELER[anahtar]);
+    const istek = (async () => {
+      try {
+        const fbSozlesmeler = await koleksiyonGetir<HukukiSozlesme>('sozlesmeler', 30);
+        if (fbSozlesmeler && fbSozlesmeler.length > 0) {
+          const sozlesmeHaritasi = firestoreSozlesmeleriniHaritayaCevir(fbSozlesmeler);
+          localStorage.setItem(YEREL_SOZLESMELER_ANAHTARI, JSON.stringify(sozlesmeHaritasi));
+          sozlesmeOnbellek = { veriler: sozlesmeHaritasi, zaman: Date.now() };
+          return sozlesmeHaritasi;
+        } else if (!sozlesmeTohumlamaDenendi) {
+          sozlesmeTohumlamaDenendi = true;
+          for (const anahtar of Object.keys(VARSAYILAN_SOZLESMELER)) {
+            await belgeKaydet('sozlesmeler', anahtar, VARSAYILAN_SOZLESMELER[anahtar]);
+          }
+          localStorage.setItem(YEREL_SOZLESMELER_ANAHTARI, JSON.stringify(VARSAYILAN_SOZLESMELER));
+          sozlesmeOnbellek = { veriler: VARSAYILAN_SOZLESMELER, zaman: Date.now() };
+          return VARSAYILAN_SOZLESMELER;
         }
-        localStorage.setItem(YEREL_SOZLESMELER_ANAHTARI, JSON.stringify(VARSAYILAN_SOZLESMELER));
-        return VARSAYILAN_SOZLESMELER;
+      } catch (hata) {
+        console.warn('Firebase sözleşme senkronizasyon hatası:', hata);
       }
-    } catch (hata) {
-      console.warn('Firebase sözleşme senkronizasyon hatası:', hata);
-    }
+      return hukukiSozlesmeleriGetir();
+    })().finally(() => {
+      devamEdenSozlesmeIstegi = null;
+    });
+
+    devamEdenSozlesmeIstegi = istek;
+    return istek;
   }
   return hukukiSozlesmeleriGetir();
 };
@@ -427,7 +453,7 @@ export const hukukiLoglariGetir = (): HukukiOnayLogu[] => {
 export const hukukiLoglariCanliGetir = async (): Promise<HukukiOnayLogu[]> => {
   if (canliFirebaseAktifMi()) {
     try {
-      const fbLoglar = await koleksiyonGetir<HukukiOnayLogu>('hukuki_onay_loglari');
+      const fbLoglar = await koleksiyonGetir<HukukiOnayLogu>('hukuki_onay_loglari', 100);
       if (fbLoglar && fbLoglar.length > 0) {
         fbLoglar.sort((a, b) => (b.kimlik > a.kimlik ? 1 : -1));
         localStorage.setItem(YEREL_LOGLAR_ANAHTARI, JSON.stringify(fbLoglar));

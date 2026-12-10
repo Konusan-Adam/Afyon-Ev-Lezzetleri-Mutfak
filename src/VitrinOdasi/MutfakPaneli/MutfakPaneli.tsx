@@ -203,7 +203,7 @@ export const MutfakPaneli: React.FC = () => {
     yeniKacirilanUyarisi,
     kacirilanUyarisiKapat,
   } = useMutfakKacirilanSiparisler(mutfakId, {
-    aktifMi: Boolean(aktifKullanici),
+    aktifMi: Boolean(aktifKullanici) && mutfakDurumYuklendiMi,
     ekMutfakKimlikleri: gecerliMutfakKimlikleri,
   });
 
@@ -265,7 +265,11 @@ export const MutfakPaneli: React.FC = () => {
     }
   };
 
-  const { siparisler: canliSiparisler, yenile: siparisleriYenile } = useMusteriSiparisleri(
+  const {
+    siparisler: canliSiparisler,
+    yukleniyor: canliSiparislerYukleniyor,
+    yenile: siparisleriYenile,
+  } = useMusteriSiparisleri(
     undefined,
     undefined,
     canliOperasyonYetkiliMi,
@@ -348,11 +352,13 @@ export const MutfakPaneli: React.FC = () => {
     }
   }, [mutfakDurumYuklendiMi, operasyonKilitliMi, mutfakAcik, mutfakKaydi?.acik_mi, mutfakKaydi?.id, mutfakKaydi?.kimlik]);
 
-  // 🔔 Canlı Sipariş Zil & İptal Alarmı Dedektörü
+  // 🔔 Canlı Sipariş Zil & İptal Alarmı Dedektörü (tek siparisler dinleyicisini paylaşır)
   const { yeniSiparisUyarisi, iptalSiparisUyarisi, uyariKapat, iptalUyarisiKapat } = useMutfakBildirimleri(mutfakId, {
     aktifMi: canliSatisYetkiliMi,
-    ekMutfakKimlikleri: [mutfakKaydi?.id, mutfakKaydi?.kimlik].filter(Boolean) as string[],
+    ekMutfakKimlikleri: gecerliMutfakKimlikleri,
     tumMutfaklariDinle: false,
+    hariciSiparisler: canliSiparisler,
+    hariciYukleniyor: canliSiparislerYukleniyor,
   });
 
   // 🍱 Çoklu Menüler (coklu_menuler koleksiyonu)

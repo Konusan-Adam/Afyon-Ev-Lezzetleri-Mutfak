@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
-import { koleksiyonGetir, belgeKaydet, belgeSil, koleksiyonuCanliDinle } from '@/src/veritabani/FirebaseKoleksiyonServisi';
+import { koleksiyonGetir, belgeKaydet, belgeSil } from '@/src/veritabani/FirebaseKoleksiyonServisi';
 
 export interface AltKategori {
   id: string;
@@ -21,6 +21,19 @@ export interface Kategori {
 }
 
 export const KATEGORI_GUNCELLEME_OLAYI = 'afyon_kategori_guncellendi';
+const KATEGORI_ONBELLEK_SURESI_MS = 5 * 60 * 1000;
+
+let kategoriOnbellek: {
+  kategoriler: Kategori[];
+  altKategoriler: AltKategori[];
+  zaman: number;
+} | null = null;
+let devamEdenKategoriIstegi: Promise<{ kategoriler: Kategori[]; altKategoriler: AltKategori[] }> | null = null;
+let oturumTohumlamaDenendi = false;
+
+function kategoriOnbellekTemizle() {
+  kategoriOnbellek = null;
+}
 
 function tekilKategorileriAyarla(liste: Kategori[]): Kategori[] {
   const gorulenIdler = new Set<string>();
@@ -58,36 +71,79 @@ function tekilKategorileriAyarla(liste: Kategori[]): Kategori[] {
   return sonuc.sort((a, b) => (a.sira ?? 0) - (b.sira ?? 0));
 }
 
-export const kategorileriGetir = () => {
-  const [kategoriler, setKategoriler] = useState<Kategori[]>([]);
-  const [altKategoriler, setAltKategoriler] = useState<AltKategori[]>([]);
-  const [yukleniyor, setYukleniyor] = useState<boolean>(true);
+function altKategorileriTekillestir(fbAlt: AltKategori[]): AltKategori[] {
+  const gorulenAltlar = new Set<string>();
+  const tekilAltlar = fbAlt.filter(alt => {
+    if (!alt.id || gorulenAltlar.has(alt.id)) return false;
+    gorulenAltlar.add(alt.id);
+    return true;
+  });
+  return [...tekilAltlar].sort((a, b) => (a.sira ?? 0) - (b.sira ?? 0));
+}
 
-  const verileriYenile = useCallback(async () => {
+async function kategorileriSunucudanCek(zorlaYenile = false): Promise<{
+  kategoriler: Kategori[];
+  altKategoriler: AltKategori[];
+}> {
+  const simdi = Date.now();
+  if (!zorlaYenile && kategoriOnbellek && simdi - kategoriOnbellek.zaman < KATEGORI_ONBELLEK_SURESI_MS) {
+    return {
+      kategoriler: kategoriOnbellek.kategoriler,
+      altKategoriler: kategoriOnbellek.altKategoriler,
+    };
+  }
+
+  if (!zorlaYenile && devamEdenKategoriIstegi) {
+    return devamEdenKategoriIstegi;
+  }
+
+  const istek = (async () => {
+    const [fbKat, fbAlt] = await Promise.all([
+      koleksiyonGetir<Kategori>('kategoriler', 100),
+      koleksiyonGetir<AltKategori>('alt_kategoriler', 200),
+    ]);
+
+    let islenmisKat: Kategori[] = [];
+    if (fbKat.length > 0) {
+      islenmisKat = tekilKategorileriAyarla(fbKat);
+    } else if (!oturumTohumlamaDenendi) {
+      oturumTohumlamaDenendi = true;
+      await kategorileriStandartSifirla();
+      const yeniKat = await koleksiyonGetir<Kategori>('kategoriler', 100);
+      islenmisKat = tekilKategorileriAyarla(yeniKat);
+    }
+
+    const islenmisAlt = fbAlt.length > 0 ? altKategorileriTekillestir(fbAlt) : [];
+
+    kategoriOnbellek = {
+      kategoriler: islenmisKat,
+      altKategoriler: islenmisAlt,
+      zaman: Date.now(),
+    };
+
+    return {
+      kategoriler: islenmisKat,
+      altKategoriler: islenmisAlt,
+    };
+  })().finally(() => {
+    devamEdenKategoriIstegi = null;
+  });
+
+  devamEdenKategoriIstegi = istek;
+  return istek;
+}
+
+export const kategorileriGetir = () => {
+  const [kategoriler, setKategoriler] = useState<Kategori[]>(() => kategoriOnbellek?.kategoriler || []);
+  const [altKategoriler, setAltKategoriler] = useState<AltKategori[]>(() => kategoriOnbellek?.altKategoriler || []);
+  const [yukleniyor, setYukleniyor] = useState<boolean>(() => !kategoriOnbellek);
+
+  const verileriYenile = useCallback(async (zorlaYenile = false) => {
     if (canliFirebaseAktifMi()) {
       try {
-        const [fbKat, fbAlt] = await Promise.all([
-          koleksiyonGetir<Kategori>('kategoriler'),
-          koleksiyonGetir<AltKategori>('alt_kategoriler')
-        ]);
-        if (fbKat.length > 0) {
-          const tekiller = tekilKategorileriAyarla(fbKat);
-          setKategoriler(tekiller);
-        } else {
-          // Henüz kategori eklenmemişse standartları tohumla
-          await kategorileriStandartSifirla();
-          const yeniKat = await koleksiyonGetir<Kategori>('kategoriler');
-          setKategoriler(tekilKategorileriAyarla(yeniKat));
-        }
-        if (fbAlt.length > 0) {
-          const gorulenAltlar = new Set<string>();
-          const tekilAltlar = fbAlt.filter(alt => {
-            if (!alt.id || gorulenAltlar.has(alt.id)) return false;
-            gorulenAltlar.add(alt.id);
-            return true;
-          });
-          setAltKategoriler([...tekilAltlar].sort((a, b) => (a.sira ?? 0) - (b.sira ?? 0)));
-        }
+        const sonuc = await kategorileriSunucudanCek(zorlaYenile);
+        setKategoriler(sonuc.kategoriler);
+        setAltKategoriler(sonuc.altKategoriler);
         setYukleniyor(false);
         return;
       } catch (hata) {
@@ -99,25 +155,31 @@ export const kategorileriGetir = () => {
   }, []);
 
   useEffect(() => {
-    verileriYenile();
-
-    let dinleme1 = () => {};
-    let dinleme2 = () => {};
-
+    let aktif = true;
     if (canliFirebaseAktifMi()) {
-      dinleme1 = koleksiyonuCanliDinle('kategoriler', () => verileriYenile());
-      dinleme2 = koleksiyonuCanliDinle('alt_kategoriler', () => verileriYenile());
+      kategorileriSunucudanCek(false)
+        .then((sonuc) => {
+          if (!aktif) return;
+          setKategoriler(sonuc.kategoriler);
+          setAltKategoriler(sonuc.altKategoriler);
+          setYukleniyor(false);
+        })
+        .catch(() => {
+          if (aktif) setYukleniyor(false);
+        });
+    } else {
+      setYukleniyor(false);
     }
 
     const olayDinleyici = () => {
-      verileriYenile();
+      kategoriOnbellekTemizle();
+      verileriYenile(true);
     };
 
     window.addEventListener(KATEGORI_GUNCELLEME_OLAYI, olayDinleyici);
     return () => {
+      aktif = false;
       window.removeEventListener(KATEGORI_GUNCELLEME_OLAYI, olayDinleyici);
-      dinleme1();
-      dinleme2();
     };
   }, [verileriYenile]);
 
@@ -125,7 +187,10 @@ export const kategorileriGetir = () => {
     kategoriler, 
     altKategoriler, 
     yukleniyor, 
-    yenile: verileriYenile 
+    yenile: () => {
+      kategoriOnbellekTemizle();
+      return verileriYenile(true);
+    }
   };
 };
 

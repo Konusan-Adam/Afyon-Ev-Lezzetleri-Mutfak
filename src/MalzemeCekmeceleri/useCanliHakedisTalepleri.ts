@@ -24,6 +24,13 @@ export function useCanliHakedisTalepleri(mutfakKimlikleri?: string[]) {
 
   useEffect(() => {
     let aktif = true;
+    const kimlikFiltresiBekleniyor = mutfakKimlikleri !== undefined && temizKimlikler.length === 0;
+    if (kimlikFiltresiBekleniyor) {
+      setTalepler([]);
+      setYukleniyor(false);
+      return;
+    }
+
     setYukleniyor(true);
 
     const listeyiIsle = (guncel: HakedisCekimTalebi[]) => {
@@ -46,15 +53,15 @@ export function useCanliHakedisTalepleri(mutfakKimlikleri?: string[]) {
             'in',
             temizKimlikler,
             listeyiIsle,
-            200
+            100
           )
-        : koleksiyonuCanliDinle<HakedisCekimTalebi>('hakedis_talepleri', listeyiIsle);
+        : koleksiyonuCanliDinle<HakedisCekimTalebi>('hakedis_talepleri', listeyiIsle, 100);
 
     return () => {
       aktif = false;
       abonelikDurdur();
     };
-  }, [temizKimlikler]);
+  }, [temizKimlikler, mutfakKimlikleri === undefined]);
 
   const talepDurumGuncelle = async (talepId: string, yeniDurum: 'odendi' | 'reddedildi' | 'beklemede', not?: string): Promise<boolean> => {
     const guncel = talepler.find(t => t.id === talepId);

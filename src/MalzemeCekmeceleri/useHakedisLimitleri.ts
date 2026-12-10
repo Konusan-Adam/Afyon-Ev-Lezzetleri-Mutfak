@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { doc, getDoc, onSnapshot } from 'firebase/firestore';
+import { doc, onSnapshot } from 'firebase/firestore';
 import { canliFirebaseAktifMi, firebaseVeritabani } from '@/src/veritabani/FirebaseIstemcisi';
 
 export const VARSAYILAN_MUTFAK_ALT_LIMIT = 500;
@@ -32,21 +32,6 @@ export function useHakedisLimitleri() {
 
     let aktif = true;
     const belgeRef = doc(firebaseVeritabani, 'genel_ayarlar', 'hakedis_limitleri');
-
-    getDoc(belgeRef)
-      .then((snap) => {
-        if (!aktif) return;
-        if (snap.exists()) {
-          setMutfakAltLimit(mutfakAltLimitDegeriCoz(snap.data()));
-        } else {
-          setMutfakAltLimit(VARSAYILAN_MUTFAK_ALT_LIMIT);
-        }
-        setYukleniyor(false);
-      })
-      .catch((hata) => {
-        console.warn('Hakediş limitleri başlangıç okuma hatası:', hata);
-        if (aktif) setYukleniyor(false);
-      });
 
     const abonelikDurdur = onSnapshot(
       belgeRef,

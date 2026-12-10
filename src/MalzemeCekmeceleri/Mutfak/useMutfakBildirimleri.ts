@@ -38,10 +38,13 @@ export function useMutfakBildirimleri(
     aktifMi?: boolean;
     ekMutfakKimlikleri?: string[];
     tumMutfaklariDinle?: boolean;
+    hariciSiparisler?: any[];
+    hariciYukleniyor?: boolean;
   }
 ) {
   const aktifMi = secenekler?.aktifMi !== false;
   const tumMutfaklariDinle = Boolean(secenekler?.tumMutfaklariDinle);
+  const disaridanBesleniyor = secenekler?.hariciSiparisler !== undefined;
   const ekKimliklerAnahtari = (secenekler?.ekMutfakKimlikleri || []).filter(Boolean).join('|');
 
   const [yeniSiparisUyarisi, setYeniSiparisUyarisi] = useState<YeniSiparisBildirimi | null>(null);
@@ -54,6 +57,7 @@ export function useMutfakBildirimleri(
   const ilkYukleme = useRef<boolean>(true);
   const tekrarZiliRef = useRef<any>(null);
   const aktifUyariSiparisIdRef = useRef<string | null>(null);
+  const bildirimIsleyiciRef = useRef<((liste: any[]) => void) | null>(null);
 
   const uyariKapat = () => {
     if (tekrarZiliRef.current) {
@@ -298,19 +302,26 @@ export function useMutfakBildirimleri(
         }
       };
 
-      abonelikDurdur = tumMutfaklariDinle
-        ? koleksiyonuCanliDinle<any>('siparisler', bildirimListesiniIsle)
-        : koleksiyonFiltreliCanliDinle<any>(
-            'siparisler',
-            'mutfak_id',
-            'in',
-            Array.from(tumGecerliKimlikler),
-            bildirimListesiniIsle,
-            150
-          );
+      bildirimIsleyiciRef.current = bildirimListesiniIsle;
+
+      if (!disaridanBesleniyor) {
+        abonelikDurdur = tumMutfaklariDinle
+          ? koleksiyonuCanliDinle<any>('siparisler', bildirimListesiniIsle)
+          : koleksiyonFiltreliCanliDinle<any>(
+              'siparisler',
+              'mutfak_id',
+              'in',
+              Array.from(tumGecerliKimlikler),
+              bildirimListesiniIsle,
+              150
+            );
+      }
+    } else {
+      bildirimIsleyiciRef.current = null;
     }
 
     return () => {
+      bildirimIsleyiciRef.current = null;
       window.removeEventListener('afyon_siparis_eklendi', yerelOlayDinle);
       window.removeEventListener('afyon_yeni_mutfak_siparisi', yerelOlayDinle);
       window.removeEventListener('afyon_siparis_durum_degisti', durumDinle);
@@ -318,7 +329,22 @@ export function useMutfakBildirimleri(
       sekmeAlarmiDurdur();
       abonelikDurdur();
     };
-  }, [mutfakId, aktifMi, ekKimliklerAnahtari, tumMutfaklariDinle]);
+  }, [mutfakId, aktifMi, ekKimliklerAnahtari, tumMutfaklariDinle, disaridanBesleniyor]);
+
+  useEffect(() => {
+    if (!disaridanBesleniyor || !aktifMi || !mutfakId || secenekler?.hariciYukleniyor) {
+      return;
+    }
+    if (Array.isArray(secenekler?.hariciSiparisler)) {
+      bildirimIsleyiciRef.current?.(secenekler.hariciSiparisler);
+    }
+  }, [
+    disaridanBesleniyor,
+    aktifMi,
+    mutfakId,
+    secenekler?.hariciYukleniyor,
+    secenekler?.hariciSiparisler,
+  ]);
 
   return {
     yeniSiparisUyarisi,

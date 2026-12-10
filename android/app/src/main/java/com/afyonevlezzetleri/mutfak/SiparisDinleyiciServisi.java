@@ -69,6 +69,8 @@ public class SiparisDinleyiciServisi extends Service {
     private volatile boolean manuelOnizlemeAktif = false;
     private volatile boolean aktifKesintisizMod = false;
     private volatile String aktifCalinanKimlik = "";
+    private int donguSayaci = 0;
+    private volatile boolean oncekiOnPlanda = false;
     public static volatile boolean uygulamaOnPlanda = false;
 
     @Override
@@ -144,6 +146,7 @@ public class SiparisDinleyiciServisi extends Service {
         }
         ilkYukleme = true;
         ilkKacirilanYukleme = true;
+        donguSayaci = 0;
         bilinenSiparisIdleri.clear();
         bilinenKacirilanIdleri.clear();
 
@@ -156,10 +159,20 @@ public class SiparisDinleyiciServisi extends Service {
                 } catch (Throwable ignored) {
                 }
             }
-        }, 0, 3, TimeUnit.SECONDS);
+        }, 0, 15, TimeUnit.SECONDS);
     }
 
     private void siparisleriKontrolEt() {
+        // Uygulama ön plandayken WebView içindeki canlı Firestore dinleyicisi zaten aktif; ekstra REST sorgusu atma
+        if (uygulamaOnPlanda) {
+            oncekiOnPlanda = true;
+            return;
+        }
+        if (oncekiOnPlanda) {
+            oncekiOnPlanda = false;
+            donguSayaci = 0;
+        }
+
         SharedPreferences prefs = getSharedPreferences(PREFS_ADI, Context.MODE_PRIVATE);
         String mutfakId = prefs.getString("mutfak_id", "");
         boolean acikMi = prefs.getBoolean("mutfak_acik", true);
@@ -192,13 +205,16 @@ public class SiparisDinleyiciServisi extends Service {
             gecerliKimlikler.addAll(M1_ESLESENLER);
         }
 
-        // 1. Dükkan açıksa canlı onay bekleyen siparişleri kontrol et
+        // 1. Dükkan açıksa canlı onay bekleyen siparişleri kontrol et (her 15 saniyede bir)
         if (acikMi) {
             canliSiparisleriKontrolEt(gecerliKimlikler, tumMutfaklar, varsayilanMutfak);
         }
 
-        // 2. Dükkan açık veya kapalıyken kaçırılan siparişleri kontrol et (Zil & Flaş alarm)
-        kacirilanSiparisleriKontrolEt(gecerliKimlikler, tumMutfaklar, varsayilanMutfak);
+        // 2. Kaçırılan siparişleri ilk yüklemede veya her 4 döngüde bir (~60 saniye) kontrol et
+        if (ilkKacirilanYukleme || (donguSayaci % 4 == 0)) {
+            kacirilanSiparisleriKontrolEt(gecerliKimlikler, tumMutfaklar, varsayilanMutfak);
+        }
+        donguSayaci++;
     }
 
     private void canliSiparisleriKontrolEt(Set<String> gecerliKimlikler, boolean tumMutfaklar, boolean varsayilanMutfak) {
@@ -216,8 +232,8 @@ public class SiparisDinleyiciServisi extends Service {
             conn.setReadTimeout(8000);
             conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
 
-            // Yalnızca onay bekleyen ('beklemede') siparişleri çek: eski siparişler yüzünden 100 sınırına takılmaz
-            String sorguGovde = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"siparisler\"}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":\"durum\"},\"op\":\"EQUAL\",\"value\":{\"stringValue\":\"beklemede\"}}},\"limit\":100}}";
+            // Yalnızca onay bekleyen ('beklemede') siparişleri sınırlı adetle çek
+            String sorguGovde = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"siparisler\"}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":\"durum\"},\"op\":\"EQUAL\",\"value\":{\"stringValue\":\"beklemede\"}}},\"limit\":25}}";
             byte[] govdeBayt = sorguGovde.getBytes(StandardCharsets.UTF_8);
             try (OutputStream os = conn.getOutputStream()) {
                 os.write(govdeBayt);
@@ -342,7 +358,32 @@ public class SiparisDinleyiciServisi extends Service {
             conn.setReadTimeout(8000);
             conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
 
-            String sorguGovde = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"kacirilan_siparisler\"}],\"limit\":20}}";
+            JSONObject structuredQuery = new JSONObject();
+            JSONArray fromArr = new JSONArray();
+            fromArr.put(new JSONObject().put("collectionId", "kacirilan_siparisler"));
+            structuredQuery.put("from", fromArr);
+            structuredQuery.put("limit", 10);
+
+            if (!tumMutfaklar && !gecerliKimlikler.isEmpty()) {
+                JSONArray idValues = new JSONArray();
+                int sayac = 0;
+                for (String kimlik : gecerliKimlikler) {
+                    if (kimlik != null && !kimlik.trim().isEmpty()) {
+                        idValues.put(new JSONObject().put("stringValue", kimlik.trim()));
+                        sayac++;
+                        if (sayac >= 30) break;
+                    }
+                }
+                if (idValues.length() > 0) {
+                    JSONObject fieldFilter = new JSONObject()
+                            .put("field", new JSONObject().put("fieldPath", "mutfak_id"))
+                            .put("op", "IN")
+                            .put("value", new JSONObject().put("arrayValue", new JSONObject().put("values", idValues)));
+                    structuredQuery.put("where", new JSONObject().put("fieldFilter", fieldFilter));
+                }
+            }
+
+            String sorguGovde = new JSONObject().put("structuredQuery", structuredQuery).toString();
             byte[] govdeBayt = sorguGovde.getBytes(StandardCharsets.UTF_8);
             try (OutputStream os = conn.getOutputStream()) {
                 os.write(govdeBayt);
@@ -409,7 +450,7 @@ public class SiparisDinleyiciServisi extends Service {
             if (yeniKacirilanId != null) {
                 boolean ekranKapali = !uygulamaOnPlanda || !ekranAcikMi();
                 ekraniUyandir(ekranKapali);
-                sireniCal(false, 10, null);
+                sireniCal(true, 300, null);
                 titret();
                 yuksekOncelikliBildirimGosterOzel(
                         "KAÇIRILAN SİPARİŞ! ⚠️",

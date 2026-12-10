@@ -47,10 +47,14 @@ function filtreDegeriHazirla(operator: WhereFilterOp, deger: unknown): { gecerli
   return { gecerli: true, deger };
 }
 
-export async function koleksiyonGetir<T>(koleksiyonAdi: string): Promise<T[]> {
+export async function koleksiyonGetir<T>(
+  koleksiyonAdi: string,
+  maxKayit = 300
+): Promise<T[]> {
   try {
     const kolRef = collection(firebaseVeritabani, koleksiyonAdi);
-    const snap = await getDocs(kolRef);
+    const q = query(kolRef, limit(Math.max(1, maxKayit)));
+    const snap = await getDocs(q);
     return snap.docs.map((d) => ({ id: d.id, ...d.data() } as T));
   } catch (hata) {
     if (yetkiHatasiMi(hata)) {
@@ -91,12 +95,14 @@ export async function koleksiyonFiltreliGetir<T>(
 
 export function koleksiyonuCanliDinle<T>(
   koleksiyonAdi: string,
-  geriCagirim: (veriler: T[]) => void
+  geriCagirim: (veriler: T[]) => void,
+  maxKayit = 300
 ): () => void {
   try {
     const kolRef = collection(firebaseVeritabani, koleksiyonAdi);
+    const q = query(kolRef, limit(Math.max(1, maxKayit)));
     return onSnapshot(
-      kolRef, 
+      q,
       (snap) => {
         const veriler = snap.docs.map((d) => ({ id: d.id, ...d.data() } as T));
         geriCagirim(veriler);

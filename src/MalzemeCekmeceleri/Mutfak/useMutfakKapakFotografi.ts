@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
-import { belgeGetir, belgeKaydet, koleksiyonGetir } from '@/src/veritabani/FirebaseKoleksiyonServisi';
+import { belgeGetir, belgeKaydet, koleksiyonFiltreliGetir } from '@/src/veritabani/FirebaseKoleksiyonServisi';
 
 export interface MutfakKapakAyarlari {
   gorsel_url: string;
@@ -122,15 +122,14 @@ export function useMutfakKapakFotografi(
     if (kayitId) return kayitId;
     if (!canliFirebaseAktifMi()) return mutfakId;
 
-    const mutfaklar = await koleksiyonGetir<any>('mutfaklar');
-    const eslesen = mutfaklar.find(
-      (m) =>
-        m.id === mutfakId ||
-        m.kimlik === mutfakId ||
-        m.sahip_id === mutfakId ||
-        (aktifKullanici?.kimlik && (m.id === aktifKullanici.kimlik || m.sahip_id === aktifKullanici.kimlik)) ||
-        (aktifKullanici?.telefon && m.telefon === aktifKullanici.telefon)
-    );
+    const dogrudan = await belgeGetir<any>('mutfaklar', mutfakId);
+    if (dogrudan?.id || dogrudan?.kimlik) {
+      return dogrudan.id || dogrudan.kimlik;
+    }
+
+    const sahipAdayi = aktifKullanici?.kimlik || aktifKullanici?.id || mutfakId;
+    const eslesenler = await koleksiyonFiltreliGetir<any>('mutfaklar', 'sahip_id', '==', sahipAdayi, 5);
+    const eslesen = eslesenler.find((m) => (m.id || m.kimlik) !== 'yonetici_patron_01');
     return eslesen?.id || eslesen?.kimlik || mutfakId;
   };
 

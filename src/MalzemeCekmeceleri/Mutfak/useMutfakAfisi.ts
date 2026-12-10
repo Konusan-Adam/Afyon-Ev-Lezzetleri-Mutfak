@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
 import {
-  koleksiyonuCanliDinle,
+  koleksiyonFiltreliCanliDinle,
   belgeKaydet,
   belgeSil,
 } from '@/src/veritabani/FirebaseKoleksiyonServisi';
@@ -54,12 +54,23 @@ export function useMutfakAfisi(mutfakId: string, mutfakAdi: string) {
       return;
     }
 
+    const gecerliKimlikler = M1_ESLESEN_KIMLIKLER.includes(mutfakId)
+      ? Array.from(new Set([mutfakId, ...M1_ESLESEN_KIMLIKLER]))
+      : [mutfakId];
+
     setYukleniyor(true);
-    const abonelikDurdur = koleksiyonuCanliDinle<MutfakAfisVerisi>('mutfak_afisleri', (liste) => {
-      const bulunan = (liste || []).find((a) => afisBuMutfagaAitMi(a.mutfak_id, mutfakId)) || null;
-      setAfis(bulunan);
-      setYukleniyor(false);
-    });
+    const abonelikDurdur = koleksiyonFiltreliCanliDinle<MutfakAfisVerisi>(
+      'mutfak_afisleri',
+      'mutfak_id',
+      'in',
+      gecerliKimlikler,
+      (liste) => {
+        const bulunan = (liste || []).find((a) => afisBuMutfagaAitMi(a.mutfak_id, mutfakId)) || null;
+        setAfis(bulunan);
+        setYukleniyor(false);
+      },
+      5
+    );
 
     return () => abonelikDurdur();
   }, [mutfakId]);

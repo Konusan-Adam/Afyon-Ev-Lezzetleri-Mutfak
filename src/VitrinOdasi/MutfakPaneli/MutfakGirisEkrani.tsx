@@ -11,7 +11,6 @@ import {
 import { kullaniciHafizasiKullan } from '@/src/OrtakHavuz/KullaniciHafizasi';
 import { GUVENLIK_SORULARI } from '@/src/MalzemeCekmeceleri/GuvenlikSorusuServisi';
 import {
-  hukukiSozlesmeleriCanliDinle,
   hukukiSozlesmeleriCanliSenkronizeEt,
   hukukiSozlesmeleriGetir,
   mutfakKayitSozlesmeleriniFiltrele,
@@ -88,14 +87,16 @@ export const MutfakGirisEkrani: React.FC = () => {
   const [sifreKurtarmaAcik, setSifreKurtarmaAcik] = useState(false);
 
   useEffect(() => {
+    let aktif = true;
     hukukiSozlesmeleriCanliSenkronizeEt()
-      .then((guncel) => setSozlesmeler(guncel))
+      .then((guncel) => {
+        if (aktif) setSozlesmeler(guncel);
+      })
       .catch(() => {});
 
-    const abonelikDurdur = hukukiSozlesmeleriCanliDinle((guncel) => {
-      setSozlesmeler(guncel);
-    });
-    return () => abonelikDurdur();
+    return () => {
+      aktif = false;
+    };
   }, []);
 
   const modDegistir = (yeniMod: 'giris' | 'kayit') => {
