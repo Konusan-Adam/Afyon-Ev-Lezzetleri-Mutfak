@@ -17,7 +17,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: 'npm'
 
       - name: Java 17 Hazırla
         uses: actions/setup-java@v4
@@ -31,7 +30,7 @@ jobs:
           packages: 'platforms;android-34 build-tools;34.0.0'
 
       - name: Bağımlılıkları Kur
-        run: npm ci
+        run: npm install
 
       - name: APK Derle ve İmzala
         run: node android/build-apk.mjs
