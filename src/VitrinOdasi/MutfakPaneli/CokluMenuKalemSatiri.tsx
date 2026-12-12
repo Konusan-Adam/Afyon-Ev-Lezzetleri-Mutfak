@@ -32,7 +32,7 @@ export const CokluMenuKalemSatiri: React.FC<CokluMenuKalemSatiriProps> = ({
     if (!dosya) return;
     setGorselYukleniyor(true);
     try {
-      const sonuc = await sunucuyaGorselYukle(dosya, 'yemekler');
+      const sonuc = await sunucuyaGorselYukle(dosya, 'yemekler', kalem.ad);
       if (sonuc.basarili && sonuc.url) {
         onDegistir({ ...kalem, gorsel_url: sonuc.url });
       }

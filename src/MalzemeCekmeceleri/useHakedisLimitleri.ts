@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { doc, onSnapshot } from 'firebase/firestore';
-import { canliFirebaseAktifMi, firebaseVeritabani } from '@/src/veritabani/FirebaseIstemcisi';
+import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
+import { belgeCanliDinle } from '@/src/veritabani/FirebaseKoleksiyonServisi';
 
 export const VARSAYILAN_MUTFAK_ALT_LIMIT = 500;
 
@@ -31,22 +31,17 @@ export function useHakedisLimitleri() {
     }
 
     let aktif = true;
-    const belgeRef = doc(firebaseVeritabani, 'genel_ayarlar', 'hakedis_limitleri');
-
-    const abonelikDurdur = onSnapshot(
-      belgeRef,
-      (snap) => {
+    const abonelikDurdur = belgeCanliDinle<Record<string, unknown>>(
+      'genel_ayarlar',
+      'hakedis_limitleri',
+      (veri) => {
         if (!aktif) return;
-        if (snap.exists()) {
-          setMutfakAltLimit(mutfakAltLimitDegeriCoz(snap.data()));
+        if (veri) {
+          setMutfakAltLimit(mutfakAltLimitDegeriCoz(veri));
         } else {
           setMutfakAltLimit(VARSAYILAN_MUTFAK_ALT_LIMIT);
         }
         setYukleniyor(false);
-      },
-      (hata) => {
-        console.warn('Hakediş limitleri canlı dinleme hatası:', hata);
-        if (aktif) setYukleniyor(false);
       }
     );
 

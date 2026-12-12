@@ -1,5 +1,5 @@
-import { collection, getDocs, limit, query, where } from 'firebase/firestore';
-import { canliFirebaseAktifMi, firebaseVeritabani } from '@/src/veritabani/FirebaseIstemcisi';
+import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
+import { koleksiyonFiltreliGetir } from '@/src/veritabani/FirebaseKoleksiyonServisi';
 import { firestoreHatasiniYonet, IslemTipi } from '@/src/veritabani/FirebaseHataYoneticisi';
 
 export const YETKILI_MUTFAK_ROLLERI = ['mutfak', 'ev_mutfagi', 'ticari_restoran'] as const;
@@ -43,27 +43,16 @@ function yetkiHatasiMi(hata: unknown): boolean {
 }
 
 async function alanIleMutfakSorgula(alanAdi: 'telefon_numarasi' | 'telefon', adaylar: string[]): Promise<any | null> {
-  const kolRef = collection(firebaseVeritabani, 'kullanicilar');
-  const q = query(
-    kolRef,
-    where(alanAdi, 'in', adaylar),
-    where('rol', 'in', [...YETKILI_MUTFAK_ROLLERI]),
-    limit(1)
-  );
-  const snap = await getDocs(q);
-  if (snap.empty) return null;
-  const doc = snap.docs[0];
-  const veri = { id: doc.id, ...doc.data() } as any;
-  return mutfakRoluMu(veri.rol) ? veri : null;
+  const kayitlar = await koleksiyonFiltreliGetir<any>('kullanicilar', alanAdi, 'in', adaylar, 10);
+  const uygun = kayitlar.find((veri) => mutfakRoluMu(veri?.rol));
+  return uygun || null;
 }
 
 async function baskaRoldeKayitVarMi(adaylar: string[]): Promise<boolean> {
-  const kolRef = collection(firebaseVeritabani, 'kullanicilar');
   for (const alanAdi of ['telefon_numarasi', 'telefon'] as const) {
     try {
-      const q = query(kolRef, where(alanAdi, 'in', adaylar), limit(5));
-      const snap = await getDocs(q);
-      if (snap.docs.some((d) => !mutfakRoluMu((d.data() as any)?.rol))) {
+      const kayitlar = await koleksiyonFiltreliGetir<any>('kullanicilar', alanAdi, 'in', adaylar, 10);
+      if (kayitlar.some((d) => !mutfakRoluMu(d?.rol))) {
         return true;
       }
     } catch {

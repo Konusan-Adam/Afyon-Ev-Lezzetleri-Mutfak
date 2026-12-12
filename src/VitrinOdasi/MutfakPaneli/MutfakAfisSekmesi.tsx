@@ -97,7 +97,7 @@ export const MutfakAfisSekmesi: React.FC<MutfakAfisSekmesiProps> = ({
       if (olculer) {
         setBoyutAnalizi(gorselOlculeriniAnalizEt(olculer.genislik, olculer.yukseklik));
       }
-      const sonuc = await sunucuyaGorselYukle(dosya, 'afisler');
+      const sonuc = await sunucuyaGorselYukle(dosya, 'afisler', baslik || mutfakAdi);
       if (sonuc.basarili && sonuc.url) {
         setGorselUrl(sonuc.url);
       } else {

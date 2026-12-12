@@ -194,7 +194,7 @@ export function useMutfakBildirimleri(
         mutfakTeslimZiliCal(kod);
       }
 
-      if (detay.durum === 'iptal') {
+      if (detay.durum === 'iptal' || detay.durum === 'iptal_edildi') {
         const sipId = detay.siparisKimligi || detay.id;
         if (sipId) {
           const dahaOnceBiliniyorMu = bilinenIptalEdilenler.current.has(sipId);
@@ -232,7 +232,7 @@ export function useMutfakBildirimleri(
             if (s.durum === 'teslim_edildi' || s.asama === 'teslim_edildi') {
               bilinenTeslimEdilenler.current.add(s.id);
             }
-            if (s.durum === 'iptal') {
+            if (s.durum === 'iptal' || s.durum === 'iptal_edildi') {
               bilinenIptalEdilenler.current.add(s.id);
             }
           });
@@ -250,7 +250,7 @@ export function useMutfakBildirimleri(
 
           // İPTAL KONTROLÜ: Önceden aktif olan sipariş müşteri tarafından iptal olduysa (Mutfak kendi iptal ettiyse alarm çalma)
           if (
-            s.durum === 'iptal' &&
+            (s.durum === 'iptal' || s.durum === 'iptal_edildi') &&
             s.iptal_kaynagi !== 'mutfak' &&
             !bilinenIptalEdilenler.current.has(s.id) &&
             (oncekiDurum === 'beklemede' || oncekiDurum === 'hazirlaniyor' || oncekiDurum === 'paketlendi' || oncekiDurum === 'yolda' || !oncekiDurum)
@@ -280,7 +280,7 @@ export function useMutfakBildirimleri(
         const yeniGelenler = liste.filter((s) => {
           if (bilinenSiparisIdleri.current.has(s.id)) return false;
           const sipMutfak = s.mutfak_id || s.mutfakId;
-          const aktifSiparisMi = s.durum !== 'teslim_edildi' && s.durum !== 'iptal';
+          const aktifSiparisMi = s.durum !== 'teslim_edildi' && s.durum !== 'iptal' && s.durum !== 'iptal_edildi';
           return siparisBuMutfagaAitMi(sipMutfak) && aktifSiparisMi;
         });
 

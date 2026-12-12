@@ -3,7 +3,6 @@ import {
   belgeKaydet,
   koleksiyonGetir,
   koleksiyonFiltreliGetir,
-  belgeSil,
   belgeGetir,
 } from '@/src/veritabani/FirebaseKoleksiyonServisi';
 import { yerelSiparisDurumGuncelle } from '@/src/MalzemeCekmeceleri/useMusteriSiparisleri';
@@ -112,60 +111,78 @@ export async function mutfakSiparisDurumuGuncelle(
       }
 
       const eslesenFbSiparisler = await eslesenSiparisDokumanlariniBul(siparisId, siparisKodu);
-      const eslesenDocIdler: string[] = [];
+      const bulunanKayitVarMi = eslesenFbSiparisler.some((d) => Boolean(d?.id));
 
-      for (const fbDoc of eslesenFbSiparisler) {
-        if (fbDoc?.id) {
-          await belgeKaydet('siparisler', fbDoc.id, guncellenecekVeri);
-          eslesenDocIdler.push(fbDoc.id);
-        }
-      }
-
-      if (eslesenDocIdler.length === 0 && siparisId) {
+      if (!bulunanKayitVarMi && siparisId) {
         console.warn('Güncellenecek sipariş belgesi Firestore’da bulunamadı:', siparisId);
       }
 
-      // 4. Sipariş Tamamlandıysa Taşı & Hakediş Tahakkuku Yaz (Kurye ücreti hariç urun_tutari üzerinden)
+      // 4. Sipariş Tamamlandıysa ÖNCE MariaDB Arşivine Yaz & Doğrula, Aktif Firestore Belgesini Silme
       if (yeniDurum === 'teslim_edildi') {
         const komisyonAyarlari = await koleksiyonGetir<KomisyonAyarTipi>('komisyon_ayarlari').catch(() => []);
-        for (const hedefId of eslesenDocIdler) {
-          const tamSiparis = await belgeGetir<any>('siparisler', hedefId);
-          if (tamSiparis) {
-            const mutfakKaydi = tamSiparis.mutfak_id
-              ? await belgeGetir<any>('mutfaklar', tamSiparis.mutfak_id).catch(() => null)
-              : null;
-            const hakedisKaydi = await hakedisHareketiYazVeyaGuncelle(
-              tamSiparis,
-              komisyonAyarlari || [],
-              mutfakKaydi
-            );
-            const hakedisHesap = hakedisKaydi
-              ? {
-                  toplamTutar: hakedisKaydi.toplam_tutar,
-                  teslimatUcreti: hakedisKaydi.teslimat_ucreti,
-                  urunTutari: hakedisKaydi.urun_tutari,
-                  komisyonOrani: hakedisKaydi.komisyon_orani,
-                  komisyonTutari: hakedisKaydi.komisyon_tutari,
-                  platformBedeli: hakedisKaydi.platform_bedeli,
-                  netHakedis: hakedisKaydi.net_hakedis,
-                }
-              : siparisHakedisHesapla(tamSiparis, komisyonAyarlari || [], mutfakKaydi);
+        for (const fbDoc of eslesenFbSiparisler) {
+          if (!fbDoc?.id) continue;
+          const hedefId = fbDoc.id;
+          const mutfakKaydi = fbDoc.mutfak_id
+            ? await belgeGetir<any>('mutfaklar', fbDoc.mutfak_id).catch(() => null)
+            : null;
+          const hakedisKaydi = await hakedisHareketiYazVeyaGuncelle(
+            fbDoc,
+            komisyonAyarlari || [],
+            mutfakKaydi
+          );
+          const hakedisHesap = hakedisKaydi
+            ? {
+                toplamTutar: hakedisKaydi.toplam_tutar,
+                teslimatUcreti: hakedisKaydi.teslimat_ucreti,
+                urunTutari: hakedisKaydi.urun_tutari,
+                komisyonOrani: hakedisKaydi.komisyon_orani,
+                komisyonTutari: hakedisKaydi.komisyon_tutari,
+                platformBedeli: hakedisKaydi.platform_bedeli,
+                netHakedis: hakedisKaydi.net_hakedis,
+              }
+            : siparisHakedisHesapla(fbDoc, komisyonAyarlari || [], mutfakKaydi);
 
-            const tamamlananKayit = {
-              ...tamSiparis,
-              ...guncellenecekVeri,
-              toplam_tutar: hakedisHesap.toplamTutar,
-              teslimat_ucreti: hakedisHesap.teslimatUcreti,
-              urun_tutari: hakedisHesap.urunTutari,
-              komisyon_orani: hakedisHesap.komisyonOrani,
-              komisyon_tutari: hakedisHesap.komisyonTutari,
-              platform_bedeli: hakedisHesap.platformBedeli,
-              net_hakedis: hakedisHesap.netHakedis,
-              tamamlanma_tarihi: new Date().toISOString()
-            };
+          const tamamlanmaTarihi = new Date().toISOString();
+          const tamamlananKayit = {
+            ...fbDoc,
+            ...guncellenecekVeri,
+            id: hedefId,
+            toplam_tutar: hakedisHesap.toplamTutar,
+            teslimat_ucreti: hakedisHesap.teslimatUcreti,
+            urun_tutari: hakedisHesap.urunTutari,
+            komisyon_orani: hakedisHesap.komisyonOrani,
+            komisyon_tutari: hakedisHesap.komisyonTutari,
+            platform_bedeli: hakedisHesap.platformBedeli,
+            net_hakedis: hakedisHesap.netHakedis,
+            tamamlanma_tarihi: tamamlanmaTarihi,
+            arsivlendi_mi: true,
+            arsivlenme_zamani: tamamlanmaTarihi,
+          };
 
-            await belgeKaydet('tamamlanan_siparisler', hedefId, tamamlananKayit);
-            await belgeSil('siparisler', hedefId);
+          const arsivBasarili = await belgeKaydet('tamamlanan_siparisler', hedefId, tamamlananKayit);
+          if (!arsivBasarili) {
+            console.warn('Teslim edilen sipariş MariaDB tamamlanan_siparisler arşivine yazılamadı:', hedefId);
+          }
+
+          await belgeKaydet('siparisler', hedefId, {
+            ...guncellenecekVeri,
+            toplam_tutar: hakedisHesap.toplamTutar,
+            teslimat_ucreti: hakedisHesap.teslimatUcreti,
+            urun_tutari: hakedisHesap.urunTutari,
+            komisyon_orani: hakedisHesap.komisyonOrani,
+            komisyon_tutari: hakedisHesap.komisyonTutari,
+            platform_bedeli: hakedisHesap.platformBedeli,
+            net_hakedis: hakedisHesap.netHakedis,
+            tamamlanma_tarihi: tamamlanmaTarihi,
+            arsivlendi_mi: arsivBasarili,
+            ...(arsivBasarili ? { arsivlenme_zamani: tamamlanmaTarihi } : {}),
+          });
+        }
+      } else {
+        for (const fbDoc of eslesenFbSiparisler) {
+          if (fbDoc?.id) {
+            await belgeKaydet('siparisler', fbDoc.id, guncellenecekVeri);
           }
         }
       }

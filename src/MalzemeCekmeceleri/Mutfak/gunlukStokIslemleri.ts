@@ -180,7 +180,7 @@ export async function siparisStokDusumuUygula(
   siparis: any,
   mutfakYemekleri: Yemek[]
 ): Promise<boolean> {
-  if (!siparis?.id || siparis.stok_dusuldu_mu === true || siparis.durum === 'iptal') {
+  if (!siparis?.id || siparis.stok_dusuldu_mu === true || siparis.durum === 'iptal' || siparis.durum === 'iptal_edildi') {
     return false;
   }
 
@@ -190,7 +190,7 @@ export async function siparisStokDusumuUygula(
   // Mümkünse önce Firebase'deki en güncel siparişi okuyup yarış koşulunu önle
   if (canliFirebaseAktifMi()) {
     const canliSiparis = await belgeGetir<any>('siparisler', siparis.id);
-    if (canliSiparis?.stok_dusuldu_mu === true || canliSiparis?.durum === 'iptal') {
+    if (canliSiparis?.stok_dusuldu_mu === true || canliSiparis?.durum === 'iptal' || canliSiparis?.durum === 'iptal_edildi') {
       return false;
     }
     // İşareti erken bas (çift düşümü engelle)

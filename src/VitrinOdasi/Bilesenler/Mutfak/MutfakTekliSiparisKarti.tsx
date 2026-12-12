@@ -123,7 +123,7 @@ function guvenliZamanMs(veri: any): number {
   const [anlikMs, setAnlikMs] = useState<number>(Date.now());
 
   useEffect(() => {
-    if (durum === 'teslim_edildi' || durum === 'iptal') {
+    if (durum === 'teslim_edildi' || durum === 'iptal' || durum === 'iptal_edildi') {
       mutfakAnonsHafizasiniTemizle(siparisId);
       return;
     }
@@ -280,6 +280,7 @@ function guvenliZamanMs(veri: any): number {
           </span>
         );
       case 'iptal':
+      case 'iptal_edildi':
         return (
           <span className="px-2.5 py-1 rounded-lg bg-red-500/20 text-red-300 border border-red-500/40 text-[11px] font-bold flex items-center gap-1">
             <XCircle className="w-3 h-3" /> İptal Edildi
@@ -295,7 +296,7 @@ function guvenliZamanMs(veri: any): number {
   };
 
   const kartStili =
-    durum === 'iptal'
+    (durum === 'iptal' || durum === 'iptal_edildi')
       ? 'border-red-950/60 bg-[#150616] opacity-75'
       : durum === 'teslim_edildi'
       ? 'border-emerald-950/60 bg-[#0e1613]'
@@ -493,7 +494,7 @@ function guvenliZamanMs(veri: any): number {
         );
       })()}
 
-      {(durum === 'iptal' || durum === 'teslim_edildi') ? (
+      {(durum === 'iptal' || durum === 'iptal_edildi' || durum === 'teslim_edildi') ? (
         (siparis.durum_aciklamasi || siparis.durumAciklamasi || siparis.tamamlanma_tarihi) && (
           <div className="pt-2 flex items-center justify-between gap-2 text-xs text-gray-400 border-t border-purple-900/30">
             <span>{siparis.durum_aciklamasi || siparis.durumAciklamasi || 'İşlem tamamlandı.'}</span>

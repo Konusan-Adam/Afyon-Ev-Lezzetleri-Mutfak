@@ -42,16 +42,31 @@ export function gorselUrlGuvenliYap(url?: string): string {
   return temizUrl;
 }
 
+function seoSlugYap(metin?: string): string {
+  if (!metin || typeof metin !== 'string') return 'gorsel';
+  const trHarfler = { ş: 's', Ş: 's', ı: 'i', İ: 'i', ö: 'o', Ö: 'o', ü: 'u', Ü: 'u', ç: 'c', Ç: 'c', ğ: 'g', Ğ: 'g' };
+  const temiz = metin
+    .trim()
+    .toLowerCase()
+    .replace(/[şŞıİöÖüÜçÇğĞ]/g, (harf) => (trHarfler as any)[harf] || harf)
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return temiz || 'gorsel';
+}
+
 /**
  * Görseli istemci tarafında WebP formatına dönüştürüp doğrudan cPanel sunucusuna aktarır.
  */
 export async function sunucuyaGorselYukle(
   dosya: File,
-  klasor: GorselKlasorTipi = 'yemekler'
+  klasor: GorselKlasorTipi = 'yemekler',
+  baslikVeyaAd?: string
 ): Promise<YuklemeSonucu> {
   if (!dosyaGorselMi(dosya)) {
     return { basarili: false, hata: 'Lütfen geçerli bir görsel dosyası seçin (PNG, JPG, WEBP).' };
   }
+
+  const slug = seoSlugYap(baslikVeyaAd || dosya.name);
 
   // 1. Görseli optimize et (Canvas -> WebP Blob & Base64)
   const optimizasyonSonucu = await new Promise<{ blob: Blob; veriUrl: string; dosyaAdi: string } | null>((resolve) => {
@@ -89,7 +104,7 @@ export async function sunucuyaGorselYukle(
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(resim, 0, 0, genislik, yukseklik);
 
-        const optimizeDosyaAdi = `afyon_${klasor}_${Date.now()}.webp`;
+        const optimizeDosyaAdi = `afyon-${slug}-${Date.now()}.webp`;
         let kalite = 0.84;
         let veriUrl = tuval.toDataURL('image/webp', kalite);
         // Firestore 1MB belge sınırını aşmamak için büyük görselleri kademeli küçült
@@ -120,7 +135,7 @@ export async function sunucuyaGorselYukle(
   });
 
   const yuklenecekDosya = optimizasyonSonucu?.blob || dosya;
-  const nihaiDosyaAdi = optimizasyonSonucu?.dosyaAdi || `afyon_${klasor}_${Date.now()}_${dosya.name}`;
+  const nihaiDosyaAdi = optimizasyonSonucu?.dosyaAdi || `afyon-${slug}-${Date.now()}.webp`;
   const base64Verisi = optimizasyonSonucu?.veriUrl;
 
   // 1. ÖNCELİK: Doğrudan DirectAdmin cPanel sunucusuna POST (CORS & WebP uyumlu)

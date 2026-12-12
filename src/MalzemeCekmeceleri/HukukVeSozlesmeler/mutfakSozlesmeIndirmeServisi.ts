@@ -1,5 +1,5 @@
-import { collection, getDocs, limit, query, where } from 'firebase/firestore';
-import { canliFirebaseAktifMi, firebaseVeritabani } from '@/src/veritabani/FirebaseIstemcisi';
+import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
+import { koleksiyonFiltreliGetir } from '@/src/veritabani/FirebaseKoleksiyonServisi';
 import { telefonAdaylariniUret } from '@/src/MalzemeCekmeceleri/Mutfak/mutfakKullaniciSorgusu';
 import {
   hukukiLoglariGetir,
@@ -133,34 +133,52 @@ export async function mutfakOnayLoglariniGetir(
   }
 
   if (canliFirebaseAktifMi()) {
-    const logRef = collection(firebaseVeritabani, 'hukuki_onay_loglari');
-    const sorgular: Promise<any>[] = [];
+    const sorgular: Promise<HukukiOnayLogu[]>[] = [];
 
     const kimlikSeti = Array.from(
       new Set([ozet.kullaniciKimlik, ozet.mutfakId].filter((v): v is string => Boolean(v)))
     );
     if (kimlikSeti.length === 1) {
-      sorgular.push(getDocs(query(logRef, where('kullaniciKimlik', '==', kimlikSeti[0]), limit(60))));
-      sorgular.push(getDocs(query(logRef, where('ilgiliKayitId', '==', kimlikSeti[0]), limit(40))));
+      sorgular.push(
+        koleksiyonFiltreliGetir<HukukiOnayLogu>('hukuki_onay_loglari', 'kullaniciKimlik', '==', kimlikSeti[0], 60)
+      );
+      sorgular.push(
+        koleksiyonFiltreliGetir<HukukiOnayLogu>('hukuki_onay_loglari', 'ilgiliKayitId', '==', kimlikSeti[0], 40)
+      );
     } else if (kimlikSeti.length > 1) {
-      sorgular.push(getDocs(query(logRef, where('kullaniciKimlik', 'in', kimlikSeti.slice(0, 10)), limit(60))));
-      sorgular.push(getDocs(query(logRef, where('ilgiliKayitId', 'in', kimlikSeti.slice(0, 10)), limit(40))));
+      sorgular.push(
+        koleksiyonFiltreliGetir<HukukiOnayLogu>('hukuki_onay_loglari', 'kullaniciKimlik', 'in', kimlikSeti.slice(0, 10), 60)
+      );
+      sorgular.push(
+        koleksiyonFiltreliGetir<HukukiOnayLogu>('hukuki_onay_loglari', 'ilgiliKayitId', 'in', kimlikSeti.slice(0, 10), 40)
+      );
     }
 
     const telefonAdaylari = ozet.telefon ? telefonAdaylariniUret(ozet.telefon) : [];
-    if (telefonAdaylari.length > 0) {
+    if (telefonAdaylari.length === 1) {
       sorgular.push(
-        getDocs(query(logRef, where('kullaniciTelefon', 'in', telefonAdaylari.slice(0, 10)), limit(60)))
+        koleksiyonFiltreliGetir<HukukiOnayLogu>('hukuki_onay_loglari', 'kullaniciTelefon', '==', telefonAdaylari[0], 60)
+      );
+    } else if (telefonAdaylari.length > 1) {
+      sorgular.push(
+        koleksiyonFiltreliGetir<HukukiOnayLogu>(
+          'hukuki_onay_loglari',
+          'kullaniciTelefon',
+          'in',
+          telefonAdaylari.slice(0, 10),
+          60
+        )
       );
     }
 
     const sonuclar = await Promise.allSettled(sorgular);
     for (const sonuc of sonuclar) {
-      if (sonuc.status === 'fulfilled') {
-        sonuc.value.docs.forEach((docSnap: any) => {
-          const veri = docSnap.data() as HukukiOnayLogu;
-          const kimlik = veri.kimlik || docSnap.id;
-          birlesik.set(kimlik, { ...veri, kimlik });
+      if (sonuc.status === 'fulfilled' && Array.isArray(sonuc.value)) {
+        sonuc.value.forEach((veri: any) => {
+          const kimlik = veri?.kimlik || veri?.id;
+          if (kimlik) {
+            birlesik.set(kimlik, { ...veri, kimlik });
+          }
         });
       }
     }

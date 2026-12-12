@@ -56,6 +56,17 @@ export interface YemekTipi {
   tukendi_mi?: boolean;
   onay_durumu?: string;
   onayli_mi?: boolean;
+  tarif?: string;
+  malzemeler?: string[];
+  alerjenler?: string[];
+  kalori_bilgisi?: {
+    kalori: number;
+    protein?: number;
+    karbonhidrat?: number;
+    yag?: number;
+    porsiyon_bilgisi?: string;
+  };
+  otomatik_besin_onaylandi?: boolean;
 }
 
 export interface CokluMenuKalemiTipi {

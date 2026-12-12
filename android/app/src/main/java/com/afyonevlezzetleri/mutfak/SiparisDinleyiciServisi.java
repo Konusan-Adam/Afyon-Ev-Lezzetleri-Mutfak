@@ -358,32 +358,7 @@ public class SiparisDinleyiciServisi extends Service {
             conn.setReadTimeout(8000);
             conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
 
-            JSONObject structuredQuery = new JSONObject();
-            JSONArray fromArr = new JSONArray();
-            fromArr.put(new JSONObject().put("collectionId", "kacirilan_siparisler"));
-            structuredQuery.put("from", fromArr);
-            structuredQuery.put("limit", 10);
-
-            if (!tumMutfaklar && !gecerliKimlikler.isEmpty()) {
-                JSONArray idValues = new JSONArray();
-                int sayac = 0;
-                for (String kimlik : gecerliKimlikler) {
-                    if (kimlik != null && !kimlik.trim().isEmpty()) {
-                        idValues.put(new JSONObject().put("stringValue", kimlik.trim()));
-                        sayac++;
-                        if (sayac >= 30) break;
-                    }
-                }
-                if (idValues.length() > 0) {
-                    JSONObject fieldFilter = new JSONObject()
-                            .put("field", new JSONObject().put("fieldPath", "mutfak_id"))
-                            .put("op", "IN")
-                            .put("value", new JSONObject().put("arrayValue", new JSONObject().put("values", idValues)));
-                    structuredQuery.put("where", new JSONObject().put("fieldFilter", fieldFilter));
-                }
-            }
-
-            String sorguGovde = new JSONObject().put("structuredQuery", structuredQuery).toString();
+            String sorguGovde = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"kacirilan_siparisler\"}],\"limit\":15}}";
             byte[] govdeBayt = sorguGovde.getBytes(StandardCharsets.UTF_8);
             try (OutputStream os = conn.getOutputStream()) {
                 os.write(govdeBayt);

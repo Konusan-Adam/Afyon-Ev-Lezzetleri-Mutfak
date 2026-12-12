@@ -6,12 +6,14 @@ interface YemekGorselSeciciProps {
   secilenGorsel: string;
   onGorselSec: (gorselUrl: string) => void;
   onYukleniyor?: (durum: boolean) => void;
+  yemekAdi?: string;
 }
 
 export const YemekGorselSecici: React.FC<YemekGorselSeciciProps> = ({
   secilenGorsel,
   onGorselSec,
   onYukleniyor,
+  yemekAdi,
 }) => {
   const dosyaGirdiReferansi = useRef<HTMLInputElement>(null);
   const [yukleniyor, setYukleniyor] = useState(false);
@@ -28,7 +30,7 @@ export const YemekGorselSecici: React.FC<YemekGorselSeciciProps> = ({
     onYukleniyor?.(true);
 
     try {
-      const sonuc = await sunucuyaGorselYukle(dosya, 'yemekler');
+      const sonuc = await sunucuyaGorselYukle(dosya, 'yemekler', yemekAdi);
       if (sonuc.basarili && sonuc.url) {
         onGorselSec(sonuc.url);
       } else {

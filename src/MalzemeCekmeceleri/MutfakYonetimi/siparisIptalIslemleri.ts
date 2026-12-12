@@ -2,6 +2,7 @@ import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
 import {
   belgeGetir,
   belgeGuncelle,
+  belgeKaydet,
   koleksiyonFiltreliGetir,
 } from '@/src/veritabani/FirebaseKoleksiyonServisi';
 import { patronBildirimiEkle } from '@/src/MalzemeCekmeceleri/PatronBildirimServisi';
@@ -55,9 +56,29 @@ export async function siparisIptalEt(
         guncellenme_zamani: new Date().toISOString()
       };
 
-      for (const hedefId of eslesenBelgeler.keys()) {
+      for (const [hedefId, mevcutBelge] of eslesenBelgeler.entries()) {
         await siparisStokIadeUygula(hedefId);
-        await belgeGuncelle('siparisler', hedefId, guncelleme);
+        const simdiIso = new Date().toISOString();
+        const tamamlananKayit = {
+          ...mevcutBelge,
+          ...guncelleme,
+          id: hedefId,
+          iptal_tarihi: simdiIso,
+          tamamlanma_tarihi: simdiIso,
+          arsivlendi_mi: true,
+          arsivlenme_zamani: simdiIso,
+        };
+        const arsivBasarili = await belgeKaydet('tamamlanan_siparisler', hedefId, tamamlananKayit);
+        if (!arsivBasarili) {
+          console.warn('İptal edilen sipariş MariaDB tamamlanan_siparisler arşivine yazılamadı:', hedefId);
+        }
+        await belgeGuncelle('siparisler', hedefId, {
+          ...guncelleme,
+          iptal_tarihi: simdiIso,
+          tamamlanma_tarihi: simdiIso,
+          arsivlendi_mi: arsivBasarili,
+          ...(arsivBasarili ? { arsivlenme_zamani: simdiIso } : {}),
+        });
       }
     } catch (hata) {
       console.warn('Firebase sipariş iptal güncelleme hatası:', hata);

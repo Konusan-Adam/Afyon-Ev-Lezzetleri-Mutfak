@@ -134,17 +134,15 @@ export const GunlukStokPlanlayiciPenceresi: React.FC<GunlukStokPlanlayiciPencere
     setKaydediliyor(true);
     try {
       const hedefler = yemekler.filter((y) => degisenIdler.has(y.id));
-      await Promise.all(
-        hedefler.map((y) => {
-          const taslak = taslaklar[y.id];
-          if (!taslak) return Promise.resolve(true);
-          return yemekGunlukStokKaydet(y, {
-            sinirsizMi: taslak.sinirsizMi,
-            gunlukStok: taslak.gunlukStok,
-            kalanStok: taslak.kalanStok,
-          });
-        })
-      );
+      for (const y of hedefler) {
+        const taslak = taslaklar[y.id];
+        if (!taslak) continue;
+        await yemekGunlukStokKaydet(y, {
+          sinirsizMi: taslak.sinirsizMi,
+          gunlukStok: taslak.gunlukStok,
+          kalanStok: taslak.kalanStok,
+        });
+      }
       setDegisenIdler(new Set());
       setBasariMesaji(`${hedefler.length} ürünün günlük stoğu vitrin ile senkronize kaydedildi!`);
       setTimeout(() => {

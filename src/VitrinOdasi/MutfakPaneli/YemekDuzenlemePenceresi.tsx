@@ -9,6 +9,8 @@ import { type SecenekGrubu } from '@/src/MalzemeCekmeceleri/UrunSecenekleri/Urun
 import { YemekSecenekDuzenleyici } from '@/src/VitrinOdasi/Bilesenler/YemekSecenekDuzenleyici';
 import { YemekGorselSecici } from './YemekGorselSecici';
 import { porsiyonBelirle, yemekPorsiyonGetir } from '@/src/MalzemeCekmeceleri/OnSiparisVePorsiyon/PorsiyonServisi';
+import { TarifVeBesinFormBolumu } from '@/src/VitrinOdasi/Bilesenler/TarifVeBesin/TarifVeBesinFormBolumu';
+import { KaloriBesinDegeri, YasalAlerjenKodu } from '@/src/MalzemeCekmeceleri/TarifVeBesin/tipler';
 
 interface YemekDuzenlemePenceresiProps {
   yemek: Yemek;
@@ -50,6 +52,29 @@ export const YemekDuzenlemePenceresi: React.FC<YemekDuzenlemePenceresiProps> = (
   const [gorselUrl, setGorselUrl] = useState(yemek.gorsel_url || '');
   const [gorselYukleniyor, setGorselYukleniyor] = useState(false);
   const [secenekGruplari, setSecenekGruplari] = useState<SecenekGrubu[]>(yemek.secenek_gruplari || []);
+  const [tarif, setTarif] = useState(yemek.tarif || '');
+  const [malzemeler, setMalzemeler] = useState(
+    Array.isArray(yemek.malzemeler) ? yemek.malzemeler.join(', ') : ''
+  );
+  const [alerjenler, setAlerjenler] = useState<YasalAlerjenKodu[]>(
+    (yemek.alerjenler as YasalAlerjenKodu[]) || []
+  );
+  const [kaloriBilgisi, setKaloriBilgisi] = useState<KaloriBesinDegeri>(
+    yemek.kalori_bilgisi
+      ? {
+          kalori: Number(yemek.kalori_bilgisi.kalori) || 0,
+          protein: Number(yemek.kalori_bilgisi.protein) || 0,
+          karbonhidrat: Number(yemek.kalori_bilgisi.karbonhidrat) || 0,
+          yag: Number(yemek.kalori_bilgisi.yag) || 0,
+          porsiyon_bilgisi: yemek.kalori_bilgisi.porsiyon_bilgisi,
+        }
+      : {
+          kalori: 0,
+          protein: 0,
+          karbonhidrat: 0,
+          yag: 0,
+        }
+  );
   const [kaydediliyor, setKaydediliyor] = useState(false);
   const [silmeOnayiAcik, setSilmeOnayiAcik] = useState(false);
   const [hata, setHata] = useState('');
@@ -94,6 +119,13 @@ export const YemekDuzenlemePenceresi: React.FC<YemekDuzenlemePenceresiProps> = (
       hazirlanma_suresi: hazirlanmaSuresi,
       gorsel_url: gorselUrl.trim() || yemek.gorsel_url,
       secenek_gruplari: secenekGruplari,
+      tarif: tarif.trim() || undefined,
+      malzemeler: malzemeler
+        ? malzemeler.split(/[\n,;•-]+/).map((s) => s.trim()).filter(Boolean)
+        : [],
+      alerjenler: alerjenler || [],
+      kalori_bilgisi: kaloriBilgisi.kalori > 0 ? kaloriBilgisi : undefined,
+      otomatik_besin_onaylandi: true,
       guncellenme_zamani: new Date().toISOString()
     };
 
@@ -345,6 +377,7 @@ export const YemekDuzenlemePenceresi: React.FC<YemekDuzenlemePenceresiProps> = (
             secilenGorsel={gorselUrl}
             onGorselSec={setGorselUrl}
             onYukleniyor={setGorselYukleniyor}
+            yemekAdi={baslik}
           />
 
           {/* Varyasyon ve Porsiyon Düzenleyici (Yemeksepeti Modeli) */}
@@ -354,9 +387,21 @@ export const YemekDuzenlemePenceresi: React.FC<YemekDuzenlemePenceresiProps> = (
             onChange={setSecenekGruplari}
           />
 
-          {/* Açıklama */}
+          {/* Tarif, Malzeme, Yasal Alerjen ve Kalori Hesaplama Bölümü */}
+          <TarifVeBesinFormBolumu
+            tarif={tarif}
+            onTarifDegisti={setTarif}
+            malzemeler={malzemeler}
+            onMalzemelerDegisti={setMalzemeler}
+            alerjenler={alerjenler}
+            onAlerjenlerDegisti={setAlerjenler}
+            kaloriBilgisi={kaloriBilgisi}
+            onKaloriBilgisiDegisti={setKaloriBilgisi}
+          />
+
+          {/* Kısa Tanıtım Açıklaması */}
           <div>
-            <label className="block text-gray-300 font-semibold mb-1">Lezzet Tarifi & Malzeme Notu</label>
+            <label className="block text-gray-300 font-semibold mb-1">Menü Kısa Vitrin Notu</label>
             <textarea
               rows={2}
               value={aciklama}

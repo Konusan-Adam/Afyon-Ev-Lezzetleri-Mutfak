@@ -10,6 +10,8 @@ import { YemekSecenekDuzenleyici } from '@/src/VitrinOdasi/Bilesenler/YemekSecen
 import { YemekGorselSecici } from './YemekGorselSecici';
 import { patronBildirimiEkle } from '@/src/MalzemeCekmeceleri/PatronBildirimServisi';
 import { porsiyonBelirle } from '@/src/MalzemeCekmeceleri/OnSiparisVePorsiyon/PorsiyonServisi';
+import { TarifVeBesinFormBolumu } from '@/src/VitrinOdasi/Bilesenler/TarifVeBesin/TarifVeBesinFormBolumu';
+import { KaloriBesinDegeri, YasalAlerjenKodu } from '@/src/MalzemeCekmeceleri/TarifVeBesin/tipler';
 
 interface YeniYemekEklePenceresiOzellikleri {
   mutfakId: string;
@@ -41,6 +43,15 @@ export const YeniYemekEklePenceresi: React.FC<YeniYemekEklePenceresiOzellikleri>
   const [gorselUrl, setGorselUrl] = useState('');
   const [gorselYukleniyor, setGorselYukleniyor] = useState(false);
   const [secenekGruplari, setSecenekGruplari] = useState<SecenekGrubu[]>([]);
+  const [tarif, setTarif] = useState('');
+  const [malzemeler, setMalzemeler] = useState('');
+  const [alerjenler, setAlerjenler] = useState<YasalAlerjenKodu[]>([]);
+  const [kaloriBilgisi, setKaloriBilgisi] = useState<KaloriBesinDegeri>({
+    kalori: 0,
+    protein: 0,
+    karbonhidrat: 0,
+    yag: 0,
+  });
   const [hata, setHata] = useState('');
 
   const kaydet = async (e: React.FormEvent) => {
@@ -86,6 +97,13 @@ export const YeniYemekEklePenceresi: React.FC<YeniYemekEklePenceresiOzellikleri>
       onay_durumu: 'beklemede', // Admin onayı bekliyor!
       onayli_mi: false,
       secenek_gruplari: secenekGruplari || [],
+      tarif: tarif.trim() || undefined,
+      malzemeler: malzemeler
+        ? malzemeler.split(/[\n,;•-]+/).map((s) => s.trim()).filter(Boolean)
+        : [],
+      alerjenler: alerjenler || [],
+      kalori_bilgisi: kaloriBilgisi.kalori > 0 ? kaloriBilgisi : undefined,
+      otomatik_besin_onaylandi: true,
       guncellenme_zamani: new Date().toISOString()
     };
 
@@ -306,6 +324,7 @@ export const YeniYemekEklePenceresi: React.FC<YeniYemekEklePenceresiOzellikleri>
             secilenGorsel={gorselUrl}
             onGorselSec={setGorselUrl}
             onYukleniyor={setGorselYukleniyor}
+            yemekAdi={baslik}
           />
 
           {/* Varyasyon ve Porsiyon Düzenleyici (Yemeksepeti Modeli) */}
@@ -315,9 +334,21 @@ export const YeniYemekEklePenceresi: React.FC<YeniYemekEklePenceresiOzellikleri>
             onChange={setSecenekGruplari}
           />
 
-          {/* Açıklama */}
+          {/* Tarif, Malzeme, Yasal Alerjen ve Kalori Hesaplama Bölümü */}
+          <TarifVeBesinFormBolumu
+            tarif={tarif}
+            onTarifDegisti={setTarif}
+            malzemeler={malzemeler}
+            onMalzemelerDegisti={setMalzemeler}
+            alerjenler={alerjenler}
+            onAlerjenlerDegisti={setAlerjenler}
+            kaloriBilgisi={kaloriBilgisi}
+            onKaloriBilgisiDegisti={setKaloriBilgisi}
+          />
+
+          {/* Kısa Tanıtım Açıklaması */}
           <div>
-            <label className="block text-gray-300 font-semibold mb-1">Lezzet Tarifi & Malzeme Notu</label>
+            <label className="block text-gray-300 font-semibold mb-1">Menü Kısa Vitrin Notu</label>
             <textarea
               rows={2}
               value={aciklama}

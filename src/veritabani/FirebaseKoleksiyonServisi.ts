@@ -1,9 +1,9 @@
-import { 
-  collection, 
-  getDocs, 
+import {
+  collection,
+  getDocs,
   getDoc,
-  doc, 
-  setDoc, 
+  doc,
+  setDoc,
   updateDoc,
   addDoc,
   deleteDoc,
@@ -11,16 +11,48 @@ import {
   query,
   where,
   limit,
-  WhereFilterOp
+  WhereFilterOp,
 } from 'firebase/firestore';
 import { firebaseVeritabani, canliFirebaseAktifMi } from './FirebaseIstemcisi';
 import { firestoreHatasiniYonet, IslemTipi } from './FirebaseHataYoneticisi';
+import {
+  mariadbBelgeEkle,
+  mariadbBelgeGetir,
+  mariadbBelgeKaydet,
+  mariadbBelgeSil,
+  mariadbDegisiklikDinle,
+  mariadbKoleksiyonGetir,
+  mariadbSorgula,
+} from './MariaDBApiServisi';
 export { canliFirebaseAktifMi };
+
+export const FIRESTORE_CANLI_KOLEKSIYONLAR = new Set<string>([
+  'siparisler',
+  'sube_siparisleri',
+  'kacirilan_siparisler',
+  'kurye_konumlari',
+  'ortak_sepetler',
+  'ortak_sepet_elemanlari',
+  'ortak_sepet_katilimcilari',
+  'sepet_elemanlari',
+  'patron_bildirimleri',
+  'canli_trafik',
+]);
+
+const MARIADB_CANLI_YOKLAMA_MS = 25000;
+
+export function firestoreCanliKoleksiyonMu(koleksiyonAdi: string): boolean {
+  return FIRESTORE_CANLI_KOLEKSIYONLAR.has(koleksiyonAdi);
+}
 
 function yetkiHatasiMi(hata: unknown): boolean {
   if (!hata) return false;
   const mesaj = hata instanceof Error ? hata.message : String(hata);
-  return mesaj.includes('permission') || mesaj.includes('insufficient') || (hata as any)?.code === 'permission-denied';
+  return (
+    mesaj.includes('permission') ||
+    mesaj.includes('insufficient') ||
+    (hata as any)?.code === 'permission-denied'
+  );
 }
 
 function tanimsizAlanlariTemizle(obj: any): any {
@@ -36,10 +68,15 @@ function tanimsizAlanlariTemizle(obj: any): any {
   return sonuc;
 }
 
-function filtreDegeriHazirla(operator: WhereFilterOp, deger: unknown): { gecerli: boolean; deger: unknown } {
+function filtreDegeriHazirla(
+  operator: WhereFilterOp,
+  deger: unknown
+): { gecerli: boolean; deger: unknown } {
   if (operator === 'in' || operator === 'array-contains-any' || operator === 'not-in') {
     if (!Array.isArray(deger)) return { gecerli: false, deger: [] };
-    const temizListe = Array.from(new Set(deger.filter((x) => x !== undefined && x !== null && String(x).trim() !== '')));
+    const temizListe = Array.from(
+      new Set(deger.filter((x) => x !== undefined && x !== null && String(x).trim() !== ''))
+    );
     if (temizListe.length === 0) return { gecerli: false, deger: [] };
     return { gecerli: true, deger: temizListe.slice(0, 30) };
   }
@@ -47,10 +84,159 @@ function filtreDegeriHazirla(operator: WhereFilterOp, deger: unknown): { gecerli
   return { gecerli: true, deger };
 }
 
+function istemciTarafindaFiltrele<T>(
+  liste: T[],
+  alanAdi: string,
+  operator: WhereFilterOp,
+  deger: unknown
+): T[] {
+  return liste.filter((kayit: any) => {
+    const alanDegeri = kayit?.[alanAdi];
+    if (operator === '==') return alanDegeri === deger;
+    if (operator === '!=') return alanDegeri !== deger;
+    if (operator === 'in' && Array.isArray(deger)) return deger.includes(alanDegeri);
+    if (operator === 'not-in' && Array.isArray(deger)) return !deger.includes(alanDegeri);
+    if (operator === 'array-contains' && Array.isArray(alanDegeri)) {
+      return alanDegeri.includes(deger);
+    }
+    if (operator === 'array-contains-any' && Array.isArray(alanDegeri) && Array.isArray(deger)) {
+      return deger.some((v) => alanDegeri.includes(v));
+    }
+    if (operator === '>' && alanDegeri !== undefined) return alanDegeri > (deger as any);
+    if (operator === '>=') return alanDegeri !== undefined && alanDegeri >= (deger as any);
+    if (operator === '<' && alanDegeri !== undefined) return alanDegeri < (deger as any);
+    if (operator === '<=' && alanDegeri !== undefined) return alanDegeri <= (deger as any);
+    return true;
+  });
+}
+
+async function mariadbFiltreliSorguCalistir<T>(
+  koleksiyonAdi: string,
+  alanAdi: string,
+  operator: WhereFilterOp,
+  hazirDeger: unknown,
+  maxKayit: number
+): Promise<T[]> {
+  if (alanAdi === '__name__' || alanAdi === 'id') {
+    const idListesi = Array.isArray(hazirDeger)
+      ? hazirDeger.map((v) => String(v))
+      : [String(hazirDeger)];
+    return mariadbSorgula<T>(koleksiyonAdi, {
+      belge_idleri: idListesi,
+      maks: maxKayit,
+    });
+  }
+
+  if (operator === '==') {
+    return mariadbSorgula<T>(koleksiyonAdi, {
+      alan: alanAdi,
+      deger: hazirDeger,
+      maks: maxKayit,
+    });
+  }
+
+  if (operator === 'in' && Array.isArray(hazirDeger)) {
+    return mariadbSorgula<T>(koleksiyonAdi, {
+      alan: alanAdi,
+      degerler: hazirDeger,
+      maks: maxKayit,
+    });
+  }
+
+  const tumu = await mariadbKoleksiyonGetir<T>(koleksiyonAdi, Math.max(maxKayit, 300));
+  return istemciTarafindaFiltrele(tumu, alanAdi, operator, hazirDeger).slice(0, maxKayit);
+}
+
+function mariadbCanliYoklamaBaslat<T>(
+  koleksiyonAdi: string,
+  veriCek: () => Promise<T>,
+  geriCagirim: (veri: T) => void,
+  aralikMs = MARIADB_CANLI_YOKLAMA_MS
+): () => void {
+  let kapandi = false;
+  let devamEdiyor = false;
+  let bekleyenYenileme = false;
+  let sonImza: string | null = null;
+
+  const sekmeGizliMi = () =>
+    typeof document !== 'undefined' &&
+    (document.hidden || document.visibilityState === 'hidden');
+
+  const yenile = async () => {
+    if (kapandi) return;
+    if (sekmeGizliMi()) {
+      bekleyenYenileme = true;
+      return;
+    }
+    if (devamEdiyor) {
+      bekleyenYenileme = true;
+      return;
+    }
+    devamEdiyor = true;
+    bekleyenYenileme = false;
+    try {
+      const sonuc = await veriCek();
+      if (kapandi) return;
+      const yeniImza = JSON.stringify(sonuc);
+      if (sonImza === null || yeniImza !== sonImza) {
+        sonImza = yeniImza;
+        geriCagirim(sonuc);
+      }
+    } catch (hata) {
+      console.warn(`MariaDB ${koleksiyonAdi} canlı yenileme hatası:`, hata);
+    } finally {
+      devamEdiyor = false;
+      if (bekleyenYenileme && !kapandi && !sekmeGizliMi()) {
+        bekleyenYenileme = false;
+        void yenile();
+      }
+    }
+  };
+
+  void yenile();
+
+  const yazmaAbonelikDurdur = mariadbDegisiklikDinle(koleksiyonAdi, () => {
+    void yenile();
+  });
+
+  const zamanlayici =
+    typeof window !== 'undefined'
+      ? window.setInterval(() => {
+          if (!sekmeGizliMi()) {
+            void yenile();
+          }
+        }, Math.max(15000, aralikMs))
+      : null;
+
+  const gorunurlukDinle = () => {
+    if (!sekmeGizliMi()) {
+      void yenile();
+    }
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', gorunurlukDinle);
+  }
+
+  return () => {
+    kapandi = true;
+    yazmaAbonelikDurdur();
+    if (zamanlayici !== null && typeof window !== 'undefined') {
+      window.clearInterval(zamanlayici);
+    }
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', gorunurlukDinle);
+    }
+  };
+}
+
 export async function koleksiyonGetir<T>(
   koleksiyonAdi: string,
   maxKayit = 300
 ): Promise<T[]> {
+  if (!firestoreCanliKoleksiyonMu(koleksiyonAdi)) {
+    return mariadbKoleksiyonGetir<T>(koleksiyonAdi, maxKayit);
+  }
+
   try {
     const kolRef = collection(firebaseVeritabani, koleksiyonAdi);
     const q = query(kolRef, limit(Math.max(1, maxKayit)));
@@ -75,6 +261,16 @@ export async function koleksiyonFiltreliGetir<T>(
   const hazirlanan = filtreDegeriHazirla(operator, deger);
   if (!hazirlanan.gecerli) return [];
 
+  if (!firestoreCanliKoleksiyonMu(koleksiyonAdi)) {
+    return mariadbFiltreliSorguCalistir<T>(
+      koleksiyonAdi,
+      alanAdi,
+      operator,
+      hazirlanan.deger,
+      Math.max(1, maxKayit)
+    );
+  }
+
   try {
     const kolRef = collection(firebaseVeritabani, koleksiyonAdi);
     const q = query(
@@ -98,6 +294,14 @@ export function koleksiyonuCanliDinle<T>(
   geriCagirim: (veriler: T[]) => void,
   maxKayit = 300
 ): () => void {
+  if (!firestoreCanliKoleksiyonMu(koleksiyonAdi)) {
+    return mariadbCanliYoklamaBaslat<T[]>(
+      koleksiyonAdi,
+      () => mariadbKoleksiyonGetir<T>(koleksiyonAdi, maxKayit),
+      geriCagirim
+    );
+  }
+
   try {
     const kolRef = collection(firebaseVeritabani, koleksiyonAdi);
     const q = query(kolRef, limit(Math.max(1, maxKayit)));
@@ -132,6 +336,21 @@ export function koleksiyonFiltreliCanliDinle<T>(
   if (!hazirlanan.gecerli) {
     geriCagirim([]);
     return () => {};
+  }
+
+  if (!firestoreCanliKoleksiyonMu(koleksiyonAdi)) {
+    return mariadbCanliYoklamaBaslat<T[]>(
+      koleksiyonAdi,
+      () =>
+        mariadbFiltreliSorguCalistir<T>(
+          koleksiyonAdi,
+          alanAdi,
+          operator,
+          hazirlanan.deger,
+          Math.max(1, maxKayit)
+        ),
+      geriCagirim
+    );
   }
 
   try {
@@ -170,6 +389,14 @@ export function belgeCanliDinle<T>(
     return () => {};
   }
 
+  if (!firestoreCanliKoleksiyonMu(koleksiyonAdi)) {
+    return mariadbCanliYoklamaBaslat<T | null>(
+      koleksiyonAdi,
+      () => mariadbBelgeGetir<T>(koleksiyonAdi, belgeId),
+      geriCagirim
+    );
+  }
+
   try {
     const docRef = doc(firebaseVeritabani, koleksiyonAdi, belgeId);
     return onSnapshot(
@@ -194,8 +421,16 @@ export function belgeCanliDinle<T>(
   }
 }
 
-export async function belgeKaydet(koleksiyonAdi: string, belgeId: string, veri: any): Promise<boolean> {
+export async function belgeKaydet(
+  koleksiyonAdi: string,
+  belgeId: string,
+  veri: any
+): Promise<boolean> {
   const temizVeri = tanimsizAlanlariTemizle(veri);
+  if (!firestoreCanliKoleksiyonMu(koleksiyonAdi)) {
+    return mariadbBelgeKaydet(koleksiyonAdi, belgeId, temizVeri, true);
+  }
+
   try {
     const docRef = doc(firebaseVeritabani, koleksiyonAdi, belgeId);
     await setDoc(docRef, temizVeri, { merge: true });
@@ -209,8 +444,16 @@ export async function belgeKaydet(koleksiyonAdi: string, belgeId: string, veri: 
   }
 }
 
-export async function belgeGuncelle(koleksiyonAdi: string, belgeId: string, veri: any): Promise<boolean> {
+export async function belgeGuncelle(
+  koleksiyonAdi: string,
+  belgeId: string,
+  veri: any
+): Promise<boolean> {
   const temizVeri = tanimsizAlanlariTemizle(veri);
+  if (!firestoreCanliKoleksiyonMu(koleksiyonAdi)) {
+    return mariadbBelgeKaydet(koleksiyonAdi, belgeId, temizVeri, true);
+  }
+
   try {
     const docRef = doc(firebaseVeritabani, koleksiyonAdi, belgeId);
     await updateDoc(docRef, temizVeri);
@@ -224,7 +467,14 @@ export async function belgeGuncelle(koleksiyonAdi: string, belgeId: string, veri
   }
 }
 
-export async function belgeGetir<T>(koleksiyonAdi: string, belgeId: string): Promise<T | null> {
+export async function belgeGetir<T>(
+  koleksiyonAdi: string,
+  belgeId: string
+): Promise<T | null> {
+  if (!firestoreCanliKoleksiyonMu(koleksiyonAdi)) {
+    return mariadbBelgeGetir<T>(koleksiyonAdi, belgeId);
+  }
+
   try {
     const docRef = doc(firebaseVeritabani, koleksiyonAdi, belgeId);
     const docSnap = await getDoc(docRef);
@@ -242,6 +492,10 @@ export async function belgeGetir<T>(koleksiyonAdi: string, belgeId: string): Pro
 }
 
 export async function belgeSil(koleksiyonAdi: string, belgeId: string): Promise<boolean> {
+  if (!firestoreCanliKoleksiyonMu(koleksiyonAdi)) {
+    return mariadbBelgeSil(koleksiyonAdi, belgeId);
+  }
+
   try {
     const docRef = doc(firebaseVeritabani, koleksiyonAdi, belgeId);
     await deleteDoc(docRef);
@@ -257,6 +511,10 @@ export async function belgeSil(koleksiyonAdi: string, belgeId: string): Promise<
 
 export async function belgeEkle(koleksiyonAdi: string, veri: any): Promise<string | null> {
   const temizVeri = tanimsizAlanlariTemizle(veri);
+  if (!firestoreCanliKoleksiyonMu(koleksiyonAdi)) {
+    return mariadbBelgeEkle(koleksiyonAdi, temizVeri);
+  }
+
   try {
     const kolRef = collection(firebaseVeritabani, koleksiyonAdi);
     const docRef = await addDoc(kolRef, temizVeri);

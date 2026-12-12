@@ -97,7 +97,7 @@ export const MutfakKapakFotografiSekmesi: React.FC<MutfakKapakFotografiSekmesiPr
       if (olculer) {
         setBoyutAnalizi(gorselOlculeriniAnalizEt(olculer.genislik, olculer.yukseklik));
       }
-      const sonuc = await sunucuyaGorselYukle(dosya, 'mutfaklar');
+      const sonuc = await sunucuyaGorselYukle(dosya, 'mutfaklar', mutfakAdi);
       if (sonuc.basarili && sonuc.url) {
         kaydedilmemisSecimRef.current = true;
         setGorselUrl(sonuc.url);

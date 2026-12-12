@@ -26,7 +26,7 @@ export const BelgeGorselYuklemeKutusu: React.FC<BelgeGorselYuklemeKutusuProps> =
 
     setYukleniyor(true);
     try {
-      const sonuc = await sunucuyaGorselYukle(dosya, 'belgeler');
+      const sonuc = await sunucuyaGorselYukle(dosya, 'belgeler', etiket);
       if (sonuc.basarili && sonuc.url) {
         onGorselDegistir(sonuc.url);
       } else {

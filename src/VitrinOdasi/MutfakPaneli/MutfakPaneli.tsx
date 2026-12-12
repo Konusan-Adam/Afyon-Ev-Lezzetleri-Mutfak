@@ -456,9 +456,11 @@ export const MutfakPaneli: React.FC = () => {
     [canliSiparisler, gecerliMutfakKimlikleri]
   );
 
+  const iptalDurumuMu = (durum?: string) => durum === 'iptal' || durum === 'iptal_edildi';
+
   // Aktif Ocak & Fırın siparişleri (teslim edilmiş ve iptal edilmiş olanlar hariç)
   const aktifMutfakSiparisleri = useMemo(
-    () => buMutfaginCanliSiparisleri.filter((s) => s.durum !== 'teslim_edildi' && s.durum !== 'iptal'),
+    () => buMutfaginCanliSiparisleri.filter((s) => s.durum !== 'teslim_edildi' && !iptalDurumuMu(s.durum)),
     [buMutfaginCanliSiparisleri]
   );
 
@@ -472,7 +474,7 @@ export const MutfakPaneli: React.FC = () => {
     });
 
     buMutfaginCanliSiparisleri
-      .filter((s) => s.durum === 'teslim_edildi' || s.durum === 'iptal')
+      .filter((s) => s.durum === 'teslim_edildi' || iptalDurumuMu(s.durum))
       .forEach((s) => {
         const anahtar = s.siparis_kodu || s.siparisKodu || s.id;
         if (anahtar && !harita.has(anahtar)) {
@@ -488,7 +490,7 @@ export const MutfakPaneli: React.FC = () => {
     const harita = new Map<string, any>();
 
     [...buMutfaginCanliSiparisleri, ...tamamlananKoleksiyonSiparisleri].forEach((s) => {
-      if (s.durum === 'iptal') return;
+      if (iptalDurumuMu(s.durum)) return;
       const anahtar = s.siparis_kodu || s.siparisKodu || s.id;
       if (anahtar) harita.set(anahtar, s);
     });
@@ -528,7 +530,7 @@ export const MutfakPaneli: React.FC = () => {
       if (!sip?.id) return;
 
       if (
-        sip.durum !== 'iptal' &&
+        !iptalDurumuMu(sip.durum) &&
         sip.durum !== 'teslim_edildi' &&
         sip.stok_dusuldu_mu !== true &&
         !islenenStokSiparisleriRef.current.has(sip.id)
@@ -540,7 +542,7 @@ export const MutfakPaneli: React.FC = () => {
       }
 
       if (
-        sip.durum === 'iptal' &&
+        iptalDurumuMu(sip.durum) &&
         sip.stok_dusuldu_mu === true &&
         sip.stok_iade_edildi_mi !== true &&
         !iadeEdilenStokSiparisleriRef.current.has(sip.id)

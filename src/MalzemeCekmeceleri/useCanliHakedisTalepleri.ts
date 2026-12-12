@@ -37,8 +37,14 @@ export function useCanliHakedisTalepleri(mutfakKimlikleri?: string[]) {
       if (!aktif) return;
       if (!sahteKayitTemizlendiRef.current && guncel?.some((t) => t.id === 'hak-1' || t.id === 'hak-2')) {
         sahteKayitTemizlendiRef.current = true;
-        belgeSil('hakedis_talepleri', 'hak-1').catch(() => {});
-        belgeSil('hakedis_talepleri', 'hak-2').catch(() => {});
+        void (async () => {
+          if (guncel.some((t) => t.id === 'hak-1')) {
+            await belgeSil('hakedis_talepleri', 'hak-1').catch(() => {});
+          }
+          if (guncel.some((t) => t.id === 'hak-2')) {
+            await belgeSil('hakedis_talepleri', 'hak-2').catch(() => {});
+          }
+        })();
       }
       const gercekTalepler = (guncel || []).filter((t) => t.id !== 'hak-1' && t.id !== 'hak-2');
       setTalepler(gercekTalepler);
