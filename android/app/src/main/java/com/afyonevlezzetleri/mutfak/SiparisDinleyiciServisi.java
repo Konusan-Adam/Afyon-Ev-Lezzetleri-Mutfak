@@ -159,7 +159,7 @@ public class SiparisDinleyiciServisi extends Service {
                 } catch (Throwable ignored) {
                 }
             }
-        }, 0, 15, TimeUnit.SECONDS);
+        }, 0, 45, TimeUnit.SECONDS);
     }
 
     private void siparisleriKontrolEt() {
@@ -205,13 +205,14 @@ public class SiparisDinleyiciServisi extends Service {
             gecerliKimlikler.addAll(M1_ESLESENLER);
         }
 
-        // 1. Dükkan açıksa canlı onay bekleyen siparişleri kontrol et (her 15 saniyede bir)
+        // 1. Dükkan açıksa canlı onay bekleyen siparişleri kontrol et (her 45 saniyede bir)
         if (acikMi) {
             canliSiparisleriKontrolEt(gecerliKimlikler, tumMutfaklar, varsayilanMutfak);
         }
 
-        // 2. Kaçırılan siparişleri ilk yüklemede veya her 4 döngüde bir (~60 saniye) kontrol et
-        if (ilkKacirilanYukleme || (donguSayaci % 4 == 0)) {
+        // 2. Kaçırılan siparişleri ilk yüklemede veya açıkken ~3 dk (4 döngü), kapalıyken ~5 dk (7 döngü) kontrol et
+        int kacirilanMod = acikMi ? 4 : 7;
+        if (ilkKacirilanYukleme || (donguSayaci % kacirilanMod == 0)) {
             kacirilanSiparisleriKontrolEt(gecerliKimlikler, tumMutfaklar, varsayilanMutfak);
         }
         donguSayaci++;
@@ -233,7 +234,7 @@ public class SiparisDinleyiciServisi extends Service {
             conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
 
             // Yalnızca onay bekleyen ('beklemede') siparişleri sınırlı adetle çek
-            String sorguGovde = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"siparisler\"}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":\"durum\"},\"op\":\"EQUAL\",\"value\":{\"stringValue\":\"beklemede\"}}},\"limit\":25}}";
+            String sorguGovde = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"siparisler\"}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":\"durum\"},\"op\":\"EQUAL\",\"value\":{\"stringValue\":\"beklemede\"}}},\"limit\":10}}";
             byte[] govdeBayt = sorguGovde.getBytes(StandardCharsets.UTF_8);
             try (OutputStream os = conn.getOutputStream()) {
                 os.write(govdeBayt);
@@ -358,7 +359,36 @@ public class SiparisDinleyiciServisi extends Service {
             conn.setReadTimeout(8000);
             conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
 
-            String sorguGovde = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"kacirilan_siparisler\"}],\"limit\":15}}";
+            JSONObject structuredQuery = new JSONObject();
+            JSONArray fromArr = new JSONArray();
+            fromArr.put(new JSONObject().put("collectionId", "kacirilan_siparisler"));
+            structuredQuery.put("from", fromArr);
+            structuredQuery.put("limit", 5);
+
+            if (!tumMutfaklar && !varsayilanMutfak && !gecerliKimlikler.isEmpty()) {
+                JSONArray degerler = new JSONArray();
+                int sayac = 0;
+                for (String kimlik : gecerliKimlikler) {
+                    if (kimlik != null && !kimlik.trim().isEmpty()) {
+                        degerler.put(new JSONObject().put("stringValue", kimlik.trim()));
+                        sayac++;
+                        if (sayac >= 10) break;
+                    }
+                }
+                if (sayac == 1) {
+                    structuredQuery.put("where", new JSONObject().put("fieldFilter", new JSONObject()
+                            .put("field", new JSONObject().put("fieldPath", "mutfak_id"))
+                            .put("op", "EQUAL")
+                            .put("value", degerler.getJSONObject(0))));
+                } else if (sayac > 1) {
+                    structuredQuery.put("where", new JSONObject().put("fieldFilter", new JSONObject()
+                            .put("field", new JSONObject().put("fieldPath", "mutfak_id"))
+                            .put("op", "IN")
+                            .put("value", new JSONObject().put("arrayValue", new JSONObject().put("values", degerler)))));
+                }
+            }
+
+            String sorguGovde = new JSONObject().put("structuredQuery", structuredQuery).toString();
             byte[] govdeBayt = sorguGovde.getBytes(StandardCharsets.UTF_8);
             try (OutputStream os = conn.getOutputStream()) {
                 os.write(govdeBayt);

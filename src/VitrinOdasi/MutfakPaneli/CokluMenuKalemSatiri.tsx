@@ -3,12 +3,15 @@ import { ArrowUp, ArrowDown, Trash2, Camera, Loader2, MessageSquarePlus } from '
 import { CokluMenuKalemiTipi } from '@/src/veritabani/VeriTipleri';
 import { sunucuyaGorselYukle, gorselUrlGuvenliYap } from '@/src/MalzemeCekmeceleri/sunucuGorselYukleyici';
 
+import { CokluMenuKalemBesinBolumu } from './CokluMenuKalemBesinBolumu';
+
 interface CokluMenuKalemSatiriProps {
   kalem: CokluMenuKalemiTipi;
   indeks: number;
   toplamSayi: number;
   paketFiyatModu: boolean;
   onDegistir: (guncel: CokluMenuKalemiTipi) => void;
+  onParcaDegistir: (parca: Partial<CokluMenuKalemiTipi>) => void;
   onYukari: () => void;
   onAsagi: () => void;
   onSil: () => void;
@@ -20,6 +23,7 @@ export const CokluMenuKalemSatiri: React.FC<CokluMenuKalemSatiriProps> = ({
   toplamSayi,
   paketFiyatModu,
   onDegistir,
+  onParcaDegistir,
   onYukari,
   onAsagi,
   onSil,
@@ -168,6 +172,8 @@ export const CokluMenuKalemSatiri: React.FC<CokluMenuKalemSatiriProps> = ({
           </label>
         </div>
       </div>
+
+      <CokluMenuKalemBesinBolumu kalem={kalem} onParcaDegistir={onParcaDegistir} />
     </div>
   );
 };

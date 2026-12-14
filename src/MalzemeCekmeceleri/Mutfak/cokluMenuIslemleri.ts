@@ -69,17 +69,44 @@ export async function cokluMenuKaydet(
   yeniKayitMi: boolean
 ): Promise<boolean> {
   const duzenliKalemler = (menu.kalemler || [])
-    .map((k, indeks) => ({
-      id: k.id || `kalem_${Date.now()}_${indeks}`,
-      sira: indeks,
-      ad: String(k.ad || (k as any).baslik || (k as any).yemek_adi || '').trim(),
-      aciklama: String(k.aciklama || '').trim(),
-      fiyat: Math.max(0, Number(k.fiyat) || 0),
-      gorsel_url: String(k.gorsel_url || '').trim(),
-      not_izinli_mi: k.not_izinli_mi !== false,
-      varsayilan_secili: k.varsayilan_secili !== false,
-      zorunlu_mu: Boolean(k.zorunlu_mu),
-    }))
+    .map((k, indeks) => {
+      const temizTarif = typeof k.tarif === 'string' && k.tarif.trim() ? k.tarif.trim() : undefined;
+      const temizMalzemeler = Array.isArray(k.malzemeler)
+        ? k.malzemeler.map((m) => String(m).trim()).filter(Boolean)
+        : [];
+      const temizAlerjenler = Array.isArray(k.alerjenler)
+        ? k.alerjenler.map((a) => String(a).trim()).filter(Boolean)
+        : [];
+      const kaloriSayi = Number(k.kalori_bilgisi?.kalori) || 0;
+
+      return {
+        id: k.id || `kalem_${Date.now()}_${indeks}`,
+        sira: indeks,
+        ad: String(k.ad || (k as any).baslik || (k as any).yemek_adi || '').trim(),
+        aciklama: String(k.aciklama || '').trim(),
+        fiyat: Math.max(0, Number(k.fiyat) || 0),
+        gorsel_url: String(k.gorsel_url || '').trim(),
+        not_izinli_mi: k.not_izinli_mi !== false,
+        varsayilan_secili: k.varsayilan_secili !== false,
+        zorunlu_mu: Boolean(k.zorunlu_mu),
+        ...(temizTarif ? { tarif: temizTarif } : {}),
+        malzemeler: temizMalzemeler,
+        alerjenler: temizAlerjenler,
+        ...(kaloriSayi > 0
+          ? {
+              kalori_bilgisi: {
+                kalori: kaloriSayi,
+                protein: Number(k.kalori_bilgisi?.protein) || 0,
+                karbonhidrat: Number(k.kalori_bilgisi?.karbonhidrat) || 0,
+                yag: Number(k.kalori_bilgisi?.yag) || 0,
+                ...(k.kalori_bilgisi?.porsiyon_bilgisi
+                  ? { porsiyon_bilgisi: String(k.kalori_bilgisi.porsiyon_bilgisi) }
+                  : {}),
+              },
+            }
+          : {}),
+      };
+    })
     .filter((k) => k.ad !== '')
     .map((k, indeks) => ({ ...k, sira: indeks }));
 

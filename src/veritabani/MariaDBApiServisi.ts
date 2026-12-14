@@ -83,6 +83,18 @@ function zamanAsimiSinyali(ms = 12000): AbortSignal | undefined {
   return undefined;
 }
 
+const VARSAYILAN_PHP_API_ANAHTARI = '5v2rJMA9-afyonevlezzetleri-5v2rJMA9';
+
+export const PHP_API_ANAHTARI: string = (() => {
+  const ozelAnahtar =
+    (import.meta as any).env?.PHP_API_GIZLI_ANAHTARI ||
+    (import.meta as any).env?.VITE_PHP_API_GIZLI_ANAHTARI;
+  if (typeof ozelAnahtar === 'string' && ozelAnahtar.trim()) {
+    return ozelAnahtar.trim();
+  }
+  return VARSAYILAN_PHP_API_ANAHTARI;
+})();
+
 async function getIstegi<T = any>(params: Record<string, string | number>): Promise<ApiSonuc<T> | null> {
   const arama = new URLSearchParams();
   Object.entries(params).forEach(([k, v]) => {
@@ -91,6 +103,9 @@ async function getIstegi<T = any>(params: Record<string, string | number>): Prom
   const url = `${MARIADB_API_URL}?${arama.toString()}`;
   const yanit = await fetch(url, {
     method: 'GET',
+    headers: {
+      'X-Api-Key': PHP_API_ANAHTARI,
+    },
     signal: zamanAsimiSinyali(12000),
   });
   if (!yanit.ok) {
@@ -106,7 +121,10 @@ async function postIstegi<T = any>(
   const url = `${MARIADB_API_URL}?islem=${encodeURIComponent(islem)}`;
   const yanit = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Api-Key': PHP_API_ANAHTARI,
+    },
     body: JSON.stringify(tanimsizAlanlariTemizle(govde)),
     signal: zamanAsimiSinyali(12000),
   });

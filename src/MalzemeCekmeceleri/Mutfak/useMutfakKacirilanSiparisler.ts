@@ -226,7 +226,7 @@ export function useMutfakKacirilanSiparisler(
           setYukleniyor(false);
         }
       },
-      200
+      30
     );
 
     return () => {

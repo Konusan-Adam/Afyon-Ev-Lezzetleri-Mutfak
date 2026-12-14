@@ -259,8 +259,8 @@ export function useMusteriSiparisleri(
     if (canliFirebaseAktifMi()) {
       try {
         const fbSiparisler = temizMutfakKimlikleri.length > 0
-          ? await koleksiyonFiltreliGetir<any>('siparisler', 'mutfak_id', 'in', temizMutfakKimlikleri, 200)
-          : await koleksiyonGetir<any>('siparisler');
+          ? await koleksiyonFiltreliGetir<any>('siparisler', 'mutfak_id', 'in', temizMutfakKimlikleri, 50)
+          : await koleksiyonGetir<any>('siparisler', 50);
         if (fbSiparisler && Array.isArray(fbSiparisler)) {
           const donusturulenler = hamFbSiparisleriDonustur(fbSiparisler);
           setSiparisler(filtreleSiparisler(donusturulenler));
@@ -292,8 +292,8 @@ export function useMusteriSiparisleri(
       };
 
       abonelikDurdur = temizMutfakKimlikleri.length > 0
-        ? koleksiyonFiltreliCanliDinle<any>('siparisler', 'mutfak_id', 'in', temizMutfakKimlikleri, canliIsleyici, 200)
-        : koleksiyonuCanliDinle<any>('siparisler', canliIsleyici);
+        ? koleksiyonFiltreliCanliDinle<any>('siparisler', 'mutfak_id', 'in', temizMutfakKimlikleri, canliIsleyici, 50)
+        : koleksiyonuCanliDinle<any>('siparisler', canliIsleyici, 50);
     } else {
       yerelYedekSiparisleriYukle();
     }

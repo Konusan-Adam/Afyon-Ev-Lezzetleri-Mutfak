@@ -3,7 +3,6 @@ import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
 import { 
   belgeKaydet, 
   belgeSil, 
-  koleksiyonGetir, 
   koleksiyonuCanliDinle 
 } from '@/src/veritabani/FirebaseKoleksiyonServisi';
 
@@ -246,24 +245,9 @@ export function usePatronBildirimleri() {
   useEffect(() => {
     let aktif = true;
 
-    // 1. Canlı Firebase dinle
+    // 1. Canlı Firebase dinle (tek dinleyici ile ilk yükleme ve güncellemeleri al)
     let abonelikDurdur = () => {};
     if (canliFirebaseAktifMi()) {
-      koleksiyonGetir<PatronBildirimi>('patron_bildirimleri').then((fbListe) => {
-        if (!aktif) return;
-        if (fbListe && Array.isArray(fbListe) && fbListe.length > 0) {
-          fbListe.sort((a, b) => (b.id > a.id ? 1 : -1));
-          setBildirimler(fbListe);
-          fbListe.forEach(b => bilinenIdlerRef.current.add(b.id));
-          ilkYuklemeBittiRef.current = true;
-          try {
-            localStorage.setItem(YEREL_PATRON_BILDIRIMLERI_KEY, JSON.stringify(fbListe));
-          } catch {}
-        } else {
-          ilkYuklemeBittiRef.current = true;
-        }
-      });
-
       abonelikDurdur = koleksiyonuCanliDinle<PatronBildirimi>('patron_bildirimleri', (fbBildirimler) => {
         if (!aktif) return;
         if (fbBildirimler && Array.isArray(fbBildirimler)) {
@@ -279,6 +263,8 @@ export function usePatronBildirimleri() {
                 masaustuBildirimGonder(enSon.baslik, enSon.detay);
               }
             }
+          } else {
+            ilkYuklemeBittiRef.current = true;
           }
 
           fbBildirimler.forEach(b => bilinenIdlerRef.current.add(b.id));
@@ -286,8 +272,10 @@ export function usePatronBildirimleri() {
           try {
             localStorage.setItem(YEREL_PATRON_BILDIRIMLERI_KEY, JSON.stringify(fbBildirimler));
           } catch {}
+        } else {
+          ilkYuklemeBittiRef.current = true;
         }
-      });
+      }, 40);
     } else {
       ilkYuklemeBittiRef.current = true;
     }

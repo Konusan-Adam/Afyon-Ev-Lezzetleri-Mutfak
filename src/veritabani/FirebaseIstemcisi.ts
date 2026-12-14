@@ -33,7 +33,13 @@ export const auth = firebaseAuth || ({} as any);
 async function baglantiTestiYap() {
   if (!canliFirebaseAktifMi() || !firestoreDb) return;
   try {
+    if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('afyon_fb_baglanti_ok') === '1') {
+      return;
+    }
     await getDocFromServer(doc(db, 'test', 'connection'));
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem('afyon_fb_baglanti_ok', '1');
+    }
   } catch (hata) {
     if (hata instanceof Error && hata.message.includes('the client is offline')) {
       console.warn('Firebase çevrimdışı, lütfen yapılandırmanızı kontrol ediniz.');

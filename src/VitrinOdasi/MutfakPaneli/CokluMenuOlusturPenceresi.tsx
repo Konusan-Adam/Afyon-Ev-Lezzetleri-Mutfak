@@ -55,6 +55,18 @@ export const CokluMenuOlusturPenceresi: React.FC<CokluMenuOlusturPenceresiProps>
           aciklama: String(k.aciklama || ''),
           fiyat: Number(k.fiyat) || 0,
           gorsel_url: String(k.gorsel_url || ''),
+          tarif: typeof k.tarif === 'string' ? k.tarif : undefined,
+          malzemeler: Array.isArray(k.malzemeler) ? k.malzemeler : [],
+          alerjenler: Array.isArray(k.alerjenler) ? k.alerjenler : [],
+          kalori_bilgisi: k.kalori_bilgisi
+            ? {
+                kalori: Number(k.kalori_bilgisi.kalori) || 0,
+                protein: Number(k.kalori_bilgisi.protein) || 0,
+                karbonhidrat: Number(k.kalori_bilgisi.karbonhidrat) || 0,
+                yag: Number(k.kalori_bilgisi.yag) || 0,
+                porsiyon_bilgisi: k.kalori_bilgisi.porsiyon_bilgisi,
+              }
+            : undefined,
         }))
       : [bosKalemOlustur(0), bosKalemOlustur(1)]
   );
@@ -78,6 +90,10 @@ export const CokluMenuOlusturPenceresi: React.FC<CokluMenuOlusturPenceresiProps>
 
   const kalemGuncelle = (indeks: number, guncel: CokluMenuKalemiTipi) => {
     setKalemler((prev) => prev.map((k, i) => (i === indeks ? guncel : k)));
+  };
+
+  const kalemParcaGuncelle = (kalemId: string, parca: Partial<CokluMenuKalemiTipi>) => {
+    setKalemler((prev) => prev.map((k) => (k.id === kalemId ? { ...k, ...parca } : k)));
   };
 
   const kalemTasi = (indeks: number, yon: -1 | 1) => {
@@ -298,6 +314,7 @@ export const CokluMenuOlusturPenceresi: React.FC<CokluMenuOlusturPenceresiProps>
                 toplamSayi={kalemler.length}
                 paketFiyatModu={fiyatTipi === 'paket'}
                 onDegistir={(guncel) => kalemGuncelle(indeks, guncel)}
+                onParcaDegistir={(parca) => kalemParcaGuncelle(kalem.id, parca)}
                 onYukari={() => kalemTasi(indeks, -1)}
                 onAsagi={() => kalemTasi(indeks, 1)}
                 onSil={() => kalemSil(indeks)}

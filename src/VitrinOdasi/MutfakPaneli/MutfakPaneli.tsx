@@ -74,6 +74,7 @@ import {
   siparisStokDusumuUygula,
   siparisStokIadeUygula,
 } from '@/src/MalzemeCekmeceleri/Mutfak/gunlukStokIslemleri';
+import { arsivlenmisEskiSiparisleriTemizle } from '@/src/MalzemeCekmeceleri/Mutfak/siparisArsivTemizleyici';
 import { MutfakDurumUyariKarti } from './MutfakDurumUyariKarti';
 import { MutfakBelgelerSekmesi } from './MutfakBelgelerSekmesi';
 import { MutfakEksikBelgeUyarisi } from './MutfakEksikBelgeUyarisi';
@@ -554,6 +555,12 @@ export const MutfakPaneli: React.FC = () => {
       }
     });
   }, [canliOperasyonYetkiliMi, buMutfaginCanliSiparisleri, mutfakYemekleri]);
+
+  // MariaDB'ye arşivlendikten en az 3 saat geçmiş eski siparişleri Firestore'dan kontrollü temizle
+  useEffect(() => {
+    if (!canliOperasyonYetkiliMi || buMutfaginCanliSiparisleri.length === 0) return;
+    void arsivlenmisEskiSiparisleriTemizle(buMutfaginCanliSiparisleri);
+  }, [canliOperasyonYetkiliMi, buMutfaginCanliSiparisleri]);
 
   const menuKategorileri = useMemo(() => {
     const set = new Set<string>(['Tümü']);
