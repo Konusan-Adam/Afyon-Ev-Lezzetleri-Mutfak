@@ -48,9 +48,8 @@ public class SiparisDinleyiciServisi extends Service {
     private static final int SERVIS_BILDIRIM_ID = 1001;
     private static final int ALARM_BILDIRIM_ID = 2001;
 
-    private static final String FIREBASE_PROJECT_ID = "tfy-smart-fishing-511521";
-    private static final String FIRESTORE_DB_ID = "ai-studio-afyonevlezzetler-373e291d-b34e-4126-ac5e-613533550d71";
-    private static final String FIREBASE_API_KEY = "AIzaSyDiyim-knoseypbgWphWupiCaHqw9VHi6g";
+    private static final String MARIADB_API_URL = "https://api.afyonevlezzetleri.com.tr/api.php";
+    private static final String MARIADB_API_KEY = "5v2rJMA9-afyonevlezzetleri-5v2rJMA9";
 
     private static final Set<String> M1_ESLESENLER = new HashSet<>(Arrays.asList(
             "m1", "asci_fatma_01", "mutfak-fatma-teyze", "mutfak-1"
@@ -159,11 +158,11 @@ public class SiparisDinleyiciServisi extends Service {
                 } catch (Throwable ignored) {
                 }
             }
-        }, 0, 45, TimeUnit.SECONDS);
+        }, 0, 3, TimeUnit.SECONDS);
     }
 
     private void siparisleriKontrolEt() {
-        // Uygulama ön plandayken WebView içindeki canlı Firestore dinleyicisi zaten aktif; ekstra REST sorgusu atma
+        // Uygulama ön plandayken WebView içindeki MariaDB api.php yoklaması zaten aktif; ekstra servis sorgusu atma
         if (uygulamaOnPlanda) {
             oncekiOnPlanda = true;
             return;
@@ -205,44 +204,38 @@ public class SiparisDinleyiciServisi extends Service {
             gecerliKimlikler.addAll(M1_ESLESENLER);
         }
 
-        // 1. Dükkan açıksa canlı onay bekleyen siparişleri kontrol et (her 45 saniyede bir)
+        // 1. Dükkan açıksa canlı onay bekleyen siparişleri MariaDB api.php üzerinden kontrol et (her 8 saniyede bir)
         if (acikMi) {
             canliSiparisleriKontrolEt(gecerliKimlikler, tumMutfaklar, varsayilanMutfak);
         }
 
-        // 2. Kaçırılan siparişleri ilk yüklemede veya açıkken ~3 dk (4 döngü), kapalıyken ~5 dk (7 döngü) kontrol et
-        int kacirilanMod = acikMi ? 4 : 7;
+        // 2. Kaçırılan siparişleri ilk yüklemede veya açıkken ~56 sn (7 döngü), kapalıyken ~80 sn (10 döngü) kontrol et
+        int kacirilanMod = acikMi ? 7 : 10;
         if (ilkKacirilanYukleme || (donguSayaci % kacirilanMod == 0)) {
             kacirilanSiparisleriKontrolEt(gecerliKimlikler, tumMutfaklar, varsayilanMutfak);
         }
         donguSayaci++;
     }
 
-    private void canliSiparisleriKontrolEt(Set<String> gecerliKimlikler, boolean tumMutfaklar, boolean varsayilanMutfak) {
-        String endpoint = "https://firestore.googleapis.com/v1/projects/" + FIREBASE_PROJECT_ID
-                + "/databases/" + FIRESTORE_DB_ID
-                + "/documents:runQuery?key=" + FIREBASE_API_KEY;
-
+    private JSONArray mariadbPostSorgu(JSONObject govde) {
         HttpURLConnection conn = null;
         try {
-            URL url = new URL(endpoint);
+            URL url = new URL(MARIADB_API_URL + "?islem=sorgula");
             conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("POST");
             conn.setDoOutput(true);
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(8000);
             conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+            conn.setRequestProperty("X-Api-Key", MARIADB_API_KEY);
 
-            // Yalnızca onay bekleyen ('beklemede') siparişleri sınırlı adetle çek
-            String sorguGovde = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"siparisler\"}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":\"durum\"},\"op\":\"EQUAL\",\"value\":{\"stringValue\":\"beklemede\"}}},\"limit\":10}}";
-            byte[] govdeBayt = sorguGovde.getBytes(StandardCharsets.UTF_8);
+            byte[] govdeBayt = govde.toString().getBytes(StandardCharsets.UTF_8);
             try (OutputStream os = conn.getOutputStream()) {
                 os.write(govdeBayt);
                 os.flush();
             }
 
-            int code = conn.getResponseCode();
-            if (code != 200) return;
+            if (conn.getResponseCode() != 200) return null;
 
             BufferedReader reader = new BufferedReader(
                     new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8)
@@ -254,13 +247,63 @@ public class SiparisDinleyiciServisi extends Service {
             }
             reader.close();
 
-            JSONArray sonuclar = new JSONArray(sb.toString());
+            JSONObject yanit = new JSONObject(sb.toString());
+            if (!"basarili".equals(yanit.optString("durum"))) return null;
+            return yanit.optJSONArray("veriler");
+        } catch (Throwable ignored) {
+            return null;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    private JSONArray mariadbGetKoleksiyon(String koleksiyon, int maks) {
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(MARIADB_API_URL + "?islem=koleksiyon_getir&koleksiyon=" + koleksiyon + "&maks=" + maks);
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(8000);
+            conn.setRequestProperty("X-Api-Key", MARIADB_API_KEY);
+
+            if (conn.getResponseCode() != 200) return null;
+
+            BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8)
+            );
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                sb.append(line);
+            }
+            reader.close();
+
+            JSONObject yanit = new JSONObject(sb.toString());
+            if (!"basarili".equals(yanit.optString("durum"))) return null;
+            return yanit.optJSONArray("veriler");
+        } catch (Throwable ignored) {
+            return null;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    private void canliSiparisleriKontrolEt(Set<String> gecerliKimlikler, boolean tumMutfaklar, boolean varsayilanMutfak) {
+        try {
+            JSONObject govde = new JSONObject();
+            govde.put("koleksiyon", "siparisler");
+            govde.put("alan", "durum");
+            govde.put("deger", "beklemede");
+            govde.put("maks", 100);
+
+            JSONArray sonuclar = mariadbPostSorgu(govde);
+            if (sonuclar == null) return;
 
             if (ilkYukleme) {
                 for (int i = 0; i < sonuclar.length(); i++) {
-                    JSONObject satir = sonuclar.optJSONObject(i);
-                    JSONObject doc = satir != null ? satir.optJSONObject("document") : null;
-                    String docId = docIdCikar(doc);
+                    JSONObject kayit = sonuclar.optJSONObject(i);
+                    String docId = belgeIdCikar(kayit);
                     if (!docId.isEmpty()) bilinenSiparisIdleri.add(docId);
                 }
                 ilkYukleme = false;
@@ -275,17 +318,13 @@ public class SiparisDinleyiciServisi extends Service {
             boolean yeniBekleyenGeldi = false;
 
             for (int i = 0; i < sonuclar.length(); i++) {
-                JSONObject satir = sonuclar.optJSONObject(i);
-                JSONObject doc = satir != null ? satir.optJSONObject("document") : null;
-                if (doc == null) continue;
-                String docId = docIdCikar(doc);
+                JSONObject kayit = sonuclar.optJSONObject(i);
+                if (kayit == null) continue;
+                String docId = belgeIdCikar(kayit);
                 if (docId.isEmpty()) continue;
 
-                JSONObject fields = doc.optJSONObject("fields");
-                if (fields == null) continue;
-
-                String sipMutfakId = alanMetin(fields, "mutfak_id");
-                if (sipMutfakId.isEmpty()) sipMutfakId = alanMetin(fields, "mutfakId");
+                String sipMutfakId = kayitMetin(kayit, "mutfak_id");
+                if (sipMutfakId.isEmpty()) sipMutfakId = kayitMetin(kayit, "mutfakId");
 
                 boolean mutfakUygun = tumMutfaklar
                         || (sipMutfakId.isEmpty() && varsayilanMutfak)
@@ -295,15 +334,15 @@ public class SiparisDinleyiciServisi extends Service {
 
                 aktifAlarmHalaBeklemede = true;
 
-                String kod = alanMetin(fields, "siparis_kodu");
-                if (kod.isEmpty()) kod = alanMetin(fields, "siparisKodu");
+                String kod = kayitMetin(kayit, "siparis_kodu");
+                if (kod.isEmpty()) kod = kayitMetin(kayit, "siparisKodu");
                 if (kod.isEmpty()) kod = docId;
 
-                String musteri = alanMetin(fields, "musteri_adi");
+                String musteri = kayitMetin(kayit, "musteri_adi");
                 if (musteri.isEmpty()) musteri = "Müşteri";
 
-                double tutar = alanSayi(fields, "toplam_tutar");
-                if (tutar <= 0) tutar = alanSayi(fields, "tutar");
+                double tutar = kayitSayi(kayit, "toplam_tutar");
+                if (tutar <= 0) tutar = kayitSayi(kayit, "tutar");
 
                 if (ilkBekleyenDocId == null) {
                     ilkBekleyenDocId = docId;
@@ -339,82 +378,41 @@ public class SiparisDinleyiciServisi extends Service {
                 bildirimiKaldir();
             }
         } catch (Throwable ignored) {
-        } finally {
-            if (conn != null) conn.disconnect();
         }
     }
 
     private void kacirilanSiparisleriKontrolEt(Set<String> gecerliKimlikler, boolean tumMutfaklar, boolean varsayilanMutfak) {
-        String endpoint = "https://firestore.googleapis.com/v1/projects/" + FIREBASE_PROJECT_ID
-                + "/databases/" + FIRESTORE_DB_ID
-                + "/documents:runQuery?key=" + FIREBASE_API_KEY;
-
-        HttpURLConnection conn = null;
         try {
-            URL url = new URL(endpoint);
-            conn = (HttpURLConnection) url.openConnection();
-            conn.setRequestMethod("POST");
-            conn.setDoOutput(true);
-            conn.setConnectTimeout(8000);
-            conn.setReadTimeout(8000);
-            conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
-
-            JSONObject structuredQuery = new JSONObject();
-            JSONArray fromArr = new JSONArray();
-            fromArr.put(new JSONObject().put("collectionId", "kacirilan_siparisler"));
-            structuredQuery.put("from", fromArr);
-            structuredQuery.put("limit", 5);
-
+            JSONArray sonuclar;
             if (!tumMutfaklar && !varsayilanMutfak && !gecerliKimlikler.isEmpty()) {
+                JSONObject govde = new JSONObject();
+                govde.put("koleksiyon", "kacirilan_siparisler");
+                govde.put("alan", "mutfak_id");
+                govde.put("maks", 5);
+
                 JSONArray degerler = new JSONArray();
-                int sayac = 0;
                 for (String kimlik : gecerliKimlikler) {
                     if (kimlik != null && !kimlik.trim().isEmpty()) {
-                        degerler.put(new JSONObject().put("stringValue", kimlik.trim()));
-                        sayac++;
-                        if (sayac >= 10) break;
+                        degerler.put(kimlik.trim());
+                        if (degerler.length() >= 10) break;
                     }
                 }
-                if (sayac == 1) {
-                    structuredQuery.put("where", new JSONObject().put("fieldFilter", new JSONObject()
-                            .put("field", new JSONObject().put("fieldPath", "mutfak_id"))
-                            .put("op", "EQUAL")
-                            .put("value", degerler.getJSONObject(0))));
-                } else if (sayac > 1) {
-                    structuredQuery.put("where", new JSONObject().put("fieldFilter", new JSONObject()
-                            .put("field", new JSONObject().put("fieldPath", "mutfak_id"))
-                            .put("op", "IN")
-                            .put("value", new JSONObject().put("arrayValue", new JSONObject().put("values", degerler)))));
+                if (degerler.length() == 1) {
+                    govde.put("deger", degerler.getString(0));
+                } else if (degerler.length() > 1) {
+                    govde.put("degerler", degerler);
                 }
+                sonuclar = mariadbPostSorgu(govde);
+            } else {
+                sonuclar = mariadbGetKoleksiyon("kacirilan_siparisler", 10);
             }
 
-            String sorguGovde = new JSONObject().put("structuredQuery", structuredQuery).toString();
-            byte[] govdeBayt = sorguGovde.getBytes(StandardCharsets.UTF_8);
-            try (OutputStream os = conn.getOutputStream()) {
-                os.write(govdeBayt);
-                os.flush();
-            }
-
-            int code = conn.getResponseCode();
-            if (code != 200) return;
-
-            BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8)
-            );
-            StringBuilder sb = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                sb.append(line);
-            }
-            reader.close();
-
-            JSONArray sonuclar = new JSONArray(sb.toString());
+            if (sonuclar == null) return;
 
             if (ilkKacirilanYukleme) {
                 for (int i = 0; i < sonuclar.length(); i++) {
-                    JSONObject satir = sonuclar.optJSONObject(i);
-                    JSONObject doc = satir != null ? satir.optJSONObject("document") : null;
-                    String docId = docIdCikar(doc);
+                    JSONObject kayit = sonuclar.optJSONObject(i);
+                    String docId = belgeIdCikar(kayit);
                     if (!docId.isEmpty()) bilinenKacirilanIdleri.add(docId);
                 }
                 ilkKacirilanYukleme = false;
@@ -425,17 +423,13 @@ public class SiparisDinleyiciServisi extends Service {
             double kacirilanTutar = 0;
 
             for (int i = 0; i < sonuclar.length(); i++) {
-                JSONObject satir = sonuclar.optJSONObject(i);
-                JSONObject doc = satir != null ? satir.optJSONObject("document") : null;
-                if (doc == null) continue;
-                String docId = docIdCikar(doc);
+                JSONObject kayit = sonuclar.optJSONObject(i);
+                if (kayit == null) continue;
+                String docId = belgeIdCikar(kayit);
                 if (docId.isEmpty()) continue;
 
-                JSONObject fields = doc.optJSONObject("fields");
-                if (fields == null) continue;
-
-                String sipMutfakId = alanMetin(fields, "mutfak_id");
-                if (sipMutfakId.isEmpty()) sipMutfakId = alanMetin(fields, "mutfakId");
+                String sipMutfakId = kayitMetin(kayit, "mutfak_id");
+                if (sipMutfakId.isEmpty()) sipMutfakId = kayitMetin(kayit, "mutfakId");
 
                 boolean mutfakUygun = tumMutfaklar
                         || (sipMutfakId.isEmpty() && varsayilanMutfak)
@@ -446,9 +440,9 @@ public class SiparisDinleyiciServisi extends Service {
                 if (!bilinenKacirilanIdleri.contains(docId)) {
                     bilinenKacirilanIdleri.add(docId);
                     yeniKacirilanId = docId;
-                    kacirilanTutar = alanSayi(fields, "sepet_tutari");
-                    if (kacirilanTutar <= 0) kacirilanTutar = alanSayi(fields, "toplam_tutar");
-                    if (kacirilanTutar <= 0) kacirilanTutar = alanSayi(fields, "tutar");
+                    kacirilanTutar = kayitSayi(kayit, "sepet_tutari");
+                    if (kacirilanTutar <= 0) kacirilanTutar = kayitSayi(kayit, "toplam_tutar");
+                    if (kacirilanTutar <= 0) kacirilanTutar = kayitSayi(kayit, "tutar");
                 }
             }
 
@@ -464,8 +458,6 @@ public class SiparisDinleyiciServisi extends Service {
                 );
             }
         } catch (Throwable ignored) {
-        } finally {
-            if (conn != null) conn.disconnect();
         }
     }
 
@@ -832,30 +824,29 @@ public class SiparisDinleyiciServisi extends Service {
         return null;
     }
 
-    private static String docIdCikar(JSONObject doc) {
-        if (doc == null) return "";
-        String name = doc.optString("name", "");
-        int idx = name.lastIndexOf('/');
-        return idx >= 0 ? name.substring(idx + 1) : name;
+    private static String belgeIdCikar(JSONObject kayit) {
+        if (kayit == null) return "";
+        String id = kayitMetin(kayit, "id");
+        if (!id.isEmpty()) return id;
+        id = kayitMetin(kayit, "belge_id");
+        if (!id.isEmpty()) return id;
+        return kayitMetin(kayit, "kimlik");
     }
 
-    private static String alanMetin(JSONObject fields, String key) {
-        JSONObject obj = fields.optJSONObject(key);
-        if (obj == null) return "";
-        if (obj.has("stringValue")) return obj.optString("stringValue", "");
-        return "";
+    private static String kayitMetin(JSONObject kayit, String key) {
+        if (kayit == null || kayit.isNull(key)) return "";
+        String val = kayit.optString(key, "");
+        return "null".equals(val) ? "" : val.trim();
     }
 
-    private static double alanSayi(JSONObject fields, String key) {
-        JSONObject obj = fields.optJSONObject(key);
-        if (obj == null) return 0;
-        if (obj.has("doubleValue")) return obj.optDouble("doubleValue", 0);
-        if (obj.has("integerValue")) {
-            try {
-                return Double.parseDouble(obj.optString("integerValue", "0"));
-            } catch (NumberFormatException ignored) {
-            }
+    private static double kayitSayi(JSONObject kayit, String key) {
+        if (kayit == null || kayit.isNull(key)) return 0;
+        double d = kayit.optDouble(key, Double.NaN);
+        if (!Double.isNaN(d)) return d;
+        try {
+            return Double.parseDouble(kayit.optString(key, "0"));
+        } catch (NumberFormatException ignored) {
+            return 0;
         }
-        return 0;
     }
 }
