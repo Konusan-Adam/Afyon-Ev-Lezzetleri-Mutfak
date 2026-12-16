@@ -1,15 +1,17 @@
 import { canliFirebaseAktifMi } from './FirebaseIstemcisi';
 import {
+  mariadbAktifSiparislerGetir,
   mariadbBelgeEkle,
   mariadbBelgeGetir,
   mariadbBelgeKaydet,
   mariadbBelgeSil,
   mariadbDegisiklikDinle,
   mariadbKoleksiyonGetir,
+  mariadbSiparisOlusturAtomik,
   mariadbSorgula,
 } from './MariaDBApiServisi';
 
-export { canliFirebaseAktifMi };
+export { canliFirebaseAktifMi, mariadbSiparisOlusturAtomik };
 
 export type WhereFilterOp =
   | '<'
@@ -22,9 +24,6 @@ export type WhereFilterOp =
   | 'in'
   | 'not-in'
   | 'array-contains-any';
-
-// %100 MariaDB (php_api) modu: hiçbir koleksiyon Firestore'a yönlendirilmez
-export const FIRESTORE_CANLI_KOLEKSIYONLAR = new Set<string>();
 
 const CANLI_KRITIK_KOLEKSIYONLAR = new Set<string>([
   'siparisler',
@@ -39,12 +38,15 @@ const CANLI_KRITIK_KOLEKSIYONLAR = new Set<string>([
   'canli_trafik',
 ]);
 
+// Aktif sipariş ve alarm koleksiyonları sekme arka plandayken de yoklamayı sürdürür (sekmeGizliMi engeli yok)
+const ARKA_PLANDA_AKTIF_KOLEKSIYONLAR = new Set<string>([
+  'siparisler',
+  'sube_siparisleri',
+  'kacirilan_siparisler',
+]);
+
 const CANLI_KRITIK_YOKLAMA_MS = 3000;
 const STANDART_YOKLAMA_MS = 5000;
-
-export function firestoreCanliKoleksiyonMu(_koleksiyonAdi: string): boolean {
-  return false;
-}
 
 function koleksiyonYoklamaAraligiGetir(koleksiyonAdi: string): number {
   return CANLI_KRITIK_KOLEKSIYONLAR.has(koleksiyonAdi)
@@ -148,7 +150,7 @@ function mariadbCanliYoklamaBaslat<T>(
   koleksiyonAdi: string,
   veriCek: () => Promise<T>,
   geriCagirim: (veri: T) => void,
-  aralikMs = koleksiyonYoklamaAraligiGetir(koleksiyonAdi)
+  secenekler?: { aralikMs?: number; arkaPlandaDurdur?: boolean }
 ): () => void {
   let kapandi = false;
   let devamEdiyor = false;
@@ -156,9 +158,13 @@ function mariadbCanliYoklamaBaslat<T>(
   let sonImza: string | null = null;
   let zamanlayiciId: number | null = null;
 
-  const guvenliAralik = Math.max(5000, Math.min(10000, aralikMs));
+  const arkaPlandaDurdur =
+    secenekler?.arkaPlandaDurdur ?? !ARKA_PLANDA_AKTIF_KOLEKSIYONLAR.has(koleksiyonAdi);
+  const hedeflenenAralik = secenekler?.aralikMs ?? koleksiyonYoklamaAraligiGetir(koleksiyonAdi);
+  const guvenliAralik = Math.max(3000, Math.min(10000, hedeflenenAralik));
 
   const sekmeGizliMi = () =>
+    arkaPlandaDurdur &&
     typeof document !== 'undefined' &&
     (document.hidden || document.visibilityState === 'hidden');
 
@@ -191,7 +197,7 @@ function mariadbCanliYoklamaBaslat<T>(
         geriCagirim(sonuc);
       }
     } catch (hata) {
-      console.warn(`MariaDB ${koleksiyonAdi} canlı yenileme hatası:`, hata);
+      console.warn(`MySQL ${koleksiyonAdi} canlı yenileme hatası:`, hata);
     } finally {
       devamEdiyor = false;
       if (bekleyenYenileme && !kapandi && !sekmeGizliMi()) {
@@ -227,6 +233,14 @@ function mariadbCanliYoklamaBaslat<T>(
     }
   });
 
+  const fcmTetikDinle = () => {
+    if (!ARKA_PLANDA_AKTIF_KOLEKSIYONLAR.has(koleksiyonAdi)) return;
+    void yenile();
+  };
+  if (typeof window !== 'undefined') {
+    window.addEventListener('afyon_fcm_bildirim_geldi', fcmTetikDinle);
+  }
+
   const gorunurlukDinle = () => {
     if (sekmeGizliMi()) {
       zamanlayiciDurdur();
@@ -235,7 +249,7 @@ function mariadbCanliYoklamaBaslat<T>(
       void yenile();
     }
   };
-  if (typeof document !== 'undefined') {
+  if (typeof document !== 'undefined' && arkaPlandaDurdur) {
     document.addEventListener('visibilitychange', gorunurlukDinle);
   }
 
@@ -243,10 +257,88 @@ function mariadbCanliYoklamaBaslat<T>(
     kapandi = true;
     yazmaAbonelikDurdur();
     zamanlayiciDurdur();
-    if (typeof document !== 'undefined') {
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('afyon_fcm_bildirim_geldi', fcmTetikDinle);
+    }
+    if (typeof document !== 'undefined' && arkaPlandaDurdur) {
       document.removeEventListener('visibilitychange', gorunurlukDinle);
     }
   };
+}
+
+export async function aktifSiparisleriGetir<T = any>(secenek?: {
+  mutfakIdleri?: string[];
+  kuryeId?: string;
+  subeId?: string;
+  maks?: number;
+}): Promise<T[]> {
+  const sonuc = await mariadbAktifSiparislerGetir<T>({
+    mutfakIdleri: secenek?.mutfakIdleri,
+    kuryeId: secenek?.kuryeId,
+    subeId: secenek?.subeId,
+    maks: secenek?.maks ?? 500,
+  });
+  return sonuc.veriler;
+}
+
+export function aktifSiparisleriCanliDinle<T = any>(
+  secenek: {
+    mutfakIdleri?: string[];
+    kuryeId?: string;
+    subeId?: string;
+    maks?: number;
+  },
+  geriCagirim: (veriler: T[]) => void
+): () => void {
+  const siparisHaritasi = new Map<string, T>();
+  let sonZaman: string | undefined = undefined;
+  let yoklamaSayaci = 0;
+
+  return mariadbCanliYoklamaBaslat<T[]>(
+    'siparisler',
+    async () => {
+      const tamYenilemeMi = yoklamaSayaci === 0 || yoklamaSayaci % 15 === 0 || !sonZaman;
+      yoklamaSayaci += 1;
+
+      const sonuc = await mariadbAktifSiparislerGetir<T>({
+        mutfakIdleri: secenek?.mutfakIdleri,
+        kuryeId: secenek?.kuryeId,
+        subeId: secenek?.subeId,
+        sonZaman: tamYenilemeMi ? undefined : sonZaman,
+        maks: secenek?.maks ?? 500,
+      });
+
+      if (tamYenilemeMi || sonuc.tamListe) {
+        siparisHaritasi.clear();
+        sonuc.veriler.forEach((kayit: any) => {
+          const id = String(kayit?.id || kayit?.belge_id || kayit?.kimlik || '');
+          if (id) siparisHaritasi.set(id, kayit);
+        });
+      } else if (!sonuc.degisiklikYok && sonuc.veriler.length > 0) {
+        sonuc.veriler.forEach((kayit: any) => {
+          const id = String(kayit?.id || kayit?.belge_id || kayit?.kimlik || '');
+          if (id) siparisHaritasi.set(id, kayit);
+        });
+      }
+
+      if (sonuc.sonZaman) {
+        sonZaman = sonuc.sonZaman;
+      } else {
+        let enYeni = sonZaman || '';
+        sonuc.veriler.forEach((kayit: any) => {
+          const aday = String(kayit?.guncellenme_zamani || kayit?.olusturma_tarihi || '');
+          if (aday && (!enYeni || aday > enYeni)) {
+            enYeni = aday;
+          }
+        });
+        if (enYeni) sonZaman = enYeni;
+      }
+
+      return Array.from(siparisHaritasi.values());
+    },
+    geriCagirim,
+    { aralikMs: CANLI_KRITIK_YOKLAMA_MS, arkaPlandaDurdur: false }
+  );
 }
 
 export async function koleksiyonGetir<T>(
@@ -363,5 +455,9 @@ export async function belgeSil(koleksiyonAdi: string, belgeId: string): Promise<
 
 export async function belgeEkle(koleksiyonAdi: string, veri: any): Promise<string | null> {
   const temizVeri = tanimsizAlanlariTemizle(veri);
+  if (koleksiyonAdi === 'siparisler') {
+    const atomik = await mariadbSiparisOlusturAtomik(temizVeri);
+    return atomik.basarili ? atomik.id || null : null;
+  }
   return mariadbBelgeEkle(koleksiyonAdi, temizVeri);
 }

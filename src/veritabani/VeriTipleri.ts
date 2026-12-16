@@ -208,6 +208,8 @@ export interface GelAlSubesi {
 export interface Kullanici {
   id?: string;
   kimlik?: string;
+  mutfak_id?: string;
+  sube_id?: string;
   ad_soyad: string;
   telefon: string;
   eposta?: string;

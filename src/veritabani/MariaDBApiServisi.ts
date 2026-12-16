@@ -8,6 +8,17 @@ export const MARIADB_API_URL: string = (() => {
   return VARSAYILAN_MARIADB_API_URL;
 })();
 
+export type ApiPanelTuru =
+  | 'mutfak'
+  | 'kurye'
+  | 'sube'
+  | 'admin'
+  | 'patron'
+  | 'vitrin'
+  | 'musteri';
+
+export type FcmHedefTablo = 'mutfaklar' | 'gel_al_subeleri' | 'kullanicilar';
+
 export interface SubeStokKalem {
   urunId: string;
   adet: number;
@@ -19,6 +30,25 @@ export interface ApiSonuc<T = any> {
   veriler?: T[];
   id?: string;
   mesaj?: string;
+  son_zaman?: string;
+  sunucu_zamani?: string;
+  tam_liste?: boolean;
+  degisiklik_yok?: boolean;
+}
+
+let aktifPanelTuru: ApiPanelTuru = 'mutfak';
+
+export function aktifApiPaneliAyarla(panel: ApiPanelTuru): void {
+  aktifPanelTuru = panel;
+}
+
+export function aktifApiPaneliGetir(): ApiPanelTuru {
+  return aktifPanelTuru;
+}
+
+export function yetkiBasligiGerekliMi(panelTuru?: ApiPanelTuru): boolean {
+  const hedef = panelTuru || aktifPanelTuru;
+  return hedef !== 'vitrin' && hedef !== 'musteri';
 }
 
 const koleksiyonDinleyicileri = new Map<string, Set<() => void>>();
@@ -87,15 +117,32 @@ const VARSAYILAN_PHP_API_ANAHTARI = '5v2rJMA9-afyonevlezzetleri-5v2rJMA9';
 
 export const PHP_API_ANAHTARI: string = (() => {
   const ozelAnahtar =
-    (import.meta as any).env?.PHP_API_GIZLI_ANAHTARI ||
-    (import.meta as any).env?.VITE_PHP_API_GIZLI_ANAHTARI;
+    (import.meta as any).env?.VITE_PHP_API_GIZLI_ANAHTARI ||
+    (import.meta as any).env?.PHP_API_GIZLI_ANAHTARI;
   if (typeof ozelAnahtar === 'string' && ozelAnahtar.trim()) {
     return ozelAnahtar.trim();
   }
   return VARSAYILAN_PHP_API_ANAHTARI;
 })();
 
-async function getIstegi<T = any>(params: Record<string, string | number>): Promise<ApiSonuc<T> | null> {
+export function phpApiBasliklariOlustur(
+  jsonIcerikMi = false,
+  panelTuru?: ApiPanelTuru
+): Record<string, string> {
+  const basliklar: Record<string, string> = {};
+  if (jsonIcerikMi) {
+    basliklar['Content-Type'] = 'application/json';
+  }
+  if (yetkiBasligiGerekliMi(panelTuru)) {
+    basliklar['X-Api-Key'] = PHP_API_ANAHTARI;
+  }
+  return basliklar;
+}
+
+async function getIstegi<T = any>(
+  params: Record<string, string | number>,
+  panelTuru?: ApiPanelTuru
+): Promise<ApiSonuc<T> | null> {
   const arama = new URLSearchParams();
   Object.entries(params).forEach(([k, v]) => {
     arama.set(k, String(v));
@@ -103,33 +150,29 @@ async function getIstegi<T = any>(params: Record<string, string | number>): Prom
   const url = `${MARIADB_API_URL}?${arama.toString()}`;
   const yanit = await fetch(url, {
     method: 'GET',
-    headers: {
-      'X-Api-Key': PHP_API_ANAHTARI,
-    },
+    headers: phpApiBasliklariOlustur(false, panelTuru),
     signal: zamanAsimiSinyali(12000),
   });
   if (!yanit.ok) {
-    throw new Error(`MariaDB API GET hatası (${yanit.status})`);
+    throw new Error(`MySQL PHP API GET hatası (${yanit.status})`);
   }
   return (await yanit.json()) as ApiSonuc<T>;
 }
 
 async function postIstegi<T = any>(
   islem: string,
-  govde: Record<string, unknown>
+  govde: Record<string, unknown>,
+  panelTuru?: ApiPanelTuru
 ): Promise<ApiSonuc<T> | null> {
   const url = `${MARIADB_API_URL}?islem=${encodeURIComponent(islem)}`;
   const yanit = await fetch(url, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Api-Key': PHP_API_ANAHTARI,
-    },
+    headers: phpApiBasliklariOlustur(true, panelTuru),
     body: JSON.stringify(tanimsizAlanlariTemizle(govde)),
     signal: zamanAsimiSinyali(12000),
   });
   if (!yanit.ok) {
-    throw new Error(`MariaDB API POST (${islem}) hatası (${yanit.status})`);
+    throw new Error(`MySQL PHP API POST (${islem}) hatası (${yanit.status})`);
   }
   return (await yanit.json()) as ApiSonuc<T>;
 }
@@ -158,7 +201,7 @@ export async function mariadbKoleksiyonGetir<T>(
     }
     return [];
   } catch (hata) {
-    console.warn(`MariaDB ${koleksiyon} okuma hatası:`, hata);
+    console.warn(`MySQL ${koleksiyon} okuma hatası:`, hata);
     return [];
   }
 }
@@ -179,7 +222,7 @@ export async function mariadbBelgeGetir<T>(
     }
     return null;
   } catch (hata) {
-    console.warn(`MariaDB ${koleksiyon}/${belgeId} okuma hatası:`, hata);
+    console.warn(`MySQL ${koleksiyon}/${belgeId} okuma hatası:`, hata);
     return null;
   }
 }
@@ -218,8 +261,132 @@ export async function mariadbSorgula<T>(
     }
     return [];
   } catch (hata) {
-    console.warn(`MariaDB ${koleksiyon} sorgula hatası:`, hata);
+    console.warn(`MySQL ${koleksiyon} sorgula hatası:`, hata);
     return [];
+  }
+}
+
+export async function mariadbAktifSiparislerGetir<T = any>(secenek?: {
+  koleksiyon?: string;
+  mutfakIdleri?: string[];
+  kuryeId?: string;
+  subeId?: string;
+  sonZaman?: string;
+  maks?: number;
+}): Promise<{
+  veriler: T[];
+  sonZaman?: string;
+  tamListe: boolean;
+  degisiklikYok: boolean;
+}> {
+  try {
+    const params: Record<string, string | number> = {
+      islem: 'aktif_siparisler_getir',
+      koleksiyon: secenek?.koleksiyon || 'siparisler',
+      maks: Math.max(1, secenek?.maks ?? 500),
+    };
+
+    const temizMutfaklar = Array.from(
+      new Set((secenek?.mutfakIdleri || []).map((k) => String(k || '').trim()).filter(Boolean))
+    );
+    if (temizMutfaklar.length === 1) {
+      params.mutfak_id = temizMutfaklar[0];
+    } else if (temizMutfaklar.length > 1) {
+      params.mutfak_idleri = temizMutfaklar.join(',');
+    }
+
+    if (secenek?.kuryeId) {
+      params.kurye_id = secenek.kuryeId;
+    }
+    if (secenek?.subeId) {
+      params.sube_id = secenek.subeId;
+    }
+    if (secenek?.sonZaman) {
+      params.son_zaman = secenek.sonZaman;
+    }
+
+    const sonuc = await getIstegi<T>(params);
+    if (sonuc?.durum === 'basarili') {
+      const liste = Array.isArray(sonuc.veriler)
+        ? sonuc.veriler.map((k) => belgeNormalizeEt<T>(k))
+        : [];
+      return {
+        veriler: liste,
+        sonZaman: sonuc.son_zaman || sonuc.sunucu_zamani,
+        tamListe: sonuc.tam_liste === true || !secenek?.sonZaman,
+        degisiklikYok: sonuc.degisiklik_yok === true,
+      };
+    }
+  } catch (hata) {
+    console.warn('MySQL aktif_siparisler_getir hatası:', hata);
+  }
+
+  return {
+    veriler: [],
+    tamListe: false,
+    degisiklikYok: false,
+  };
+}
+
+export async function mariadbSiparisOlusturAtomik<T = any>(
+  siparisVerisi: Record<string, unknown>,
+  panelTuru?: ApiPanelTuru
+): Promise<{ basarili: boolean; id?: string; mesaj?: string; veri?: T }> {
+  try {
+    const temizVeri = tanimsizAlanlariTemizle(siparisVerisi);
+    const sonuc = await postIstegi<T>(
+      'siparis_olustur_atomik',
+      {
+        koleksiyon: 'siparisler',
+        veri: temizVeri,
+        ...temizVeri,
+      },
+      panelTuru
+    );
+    if (sonuc?.durum === 'basarili') {
+      mariadbDegisiklikBildir('siparisler');
+      const cozulmusId = sonuc.id || (sonuc.veri as any)?.id || (temizVeri as any)?.id;
+      return {
+        basarili: true,
+        id: cozulmusId ? String(cozulmusId) : undefined,
+        veri: sonuc.veri ? belgeNormalizeEt<T>(sonuc.veri) : undefined,
+      };
+    }
+    return {
+      basarili: false,
+      mesaj: sonuc?.mesaj || 'Atomik sipariş oluşturulamadı.',
+    };
+  } catch (hata: any) {
+    console.error('MySQL atomik sipariş oluşturma hatası:', hata);
+    return {
+      basarili: false,
+      mesaj: hata?.message || 'Atomik sipariş oluşturma hatası.',
+    };
+  }
+}
+
+export async function mariadbFcmTokenKaydet(parametreler: {
+  koleksiyon: FcmHedefTablo;
+  hedef_tablo: FcmHedefTablo;
+  hedef_id: string;
+  fcm_token: string;
+  rol?: string;
+  platform?: string;
+}): Promise<boolean> {
+  if (!parametreler.hedef_id || !parametreler.fcm_token) return false;
+  try {
+    const sonuc = await postIstegi('fcm_token_kaydet', {
+      koleksiyon: parametreler.koleksiyon,
+      hedef_tablo: parametreler.hedef_tablo,
+      hedef_id: parametreler.hedef_id,
+      fcm_token: parametreler.fcm_token,
+      rol: parametreler.rol,
+      platform: parametreler.platform || 'web',
+    });
+    return sonuc?.durum === 'basarili';
+  } catch (hata) {
+    console.warn('MySQL FCM token kayıt hatası:', hata);
+    return false;
   }
 }
 
@@ -242,10 +409,10 @@ export async function mariadbBelgeKaydet(
       mariadbDegisiklikBildir(koleksiyon);
       return true;
     }
-    console.warn(`MariaDB ${koleksiyon}/${belgeId} kaydetme başarısız:`, sonuc?.mesaj || sonuc);
+    console.warn(`MySQL ${koleksiyon}/${belgeId} kaydetme başarısız:`, sonuc?.mesaj || sonuc);
     return false;
   } catch (hata) {
-    console.error(`MariaDB ${koleksiyon}/${belgeId} yazma hatası:`, hata);
+    console.error(`MySQL ${koleksiyon}/${belgeId} yazma hatası:`, hata);
     return false;
   }
 }
@@ -254,6 +421,10 @@ export async function mariadbBelgeEkle(
   koleksiyon: string,
   veri: any
 ): Promise<string | null> {
+  if (koleksiyon === 'siparisler') {
+    const atomikSonuc = await mariadbSiparisOlusturAtomik(veri || {});
+    return atomikSonuc.basarili ? atomikSonuc.id || null : null;
+  }
   try {
     const temizVeri = tanimsizAlanlariTemizle(veri);
     const sonuc = await postIstegi('belge_ekle', {
@@ -266,7 +437,7 @@ export async function mariadbBelgeEkle(
     }
     return null;
   } catch (hata) {
-    console.error(`MariaDB ${koleksiyon} ekleme hatası:`, hata);
+    console.error(`MySQL ${koleksiyon} ekleme hatası:`, hata);
     return null;
   }
 }
@@ -287,7 +458,7 @@ export async function mariadbBelgeSil(
     }
     return false;
   } catch (hata) {
-    console.error(`MariaDB ${koleksiyon}/${belgeId} silme hatası:`, hata);
+    console.error(`MySQL ${koleksiyon}/${belgeId} silme hatası:`, hata);
     return false;
   }
 }
@@ -351,7 +522,7 @@ export async function mariadbTopluAktar(
     }
     return false;
   } catch (hata) {
-    console.error(`MariaDB ${koleksiyon} toplu aktarım hatası:`, hata);
+    console.error(`MySQL ${koleksiyon} toplu aktarım hatası:`, hata);
     return false;
   }
 }

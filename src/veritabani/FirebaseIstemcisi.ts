@@ -1,5 +1,6 @@
-export const canliFirebaseAktifMi = (): boolean => true;
+// Veritabanı altyapısı %100 MySQL / PHP API (api.afyonevlezzetleri.com.tr/api.php) üzerinden çalışır.
+// Eski Firestore / Realtime Database bağlantıları tamamen kaldırılmıştır.
+export const canliVeritabaniAktifMi = (): boolean => true;
 
-export const db = {} as any;
-export const firebaseVeritabani = db;
-export const auth = {} as any;
+// Geriye dönük modül uyumluluğu için canlı veritabanı bayrağı
+export const canliFirebaseAktifMi = canliVeritabaniAktifMi;

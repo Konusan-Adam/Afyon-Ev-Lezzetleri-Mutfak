@@ -38,7 +38,7 @@ export const VARSAYILAN_MUSTERILERI = TEST_MUSTERILERI;
 export const VARSAYILAN_VARYASYON_SABLONLARI = TEST_VARYASYON_SABLONLARI;
 export const VARSAYILAN_IPTAL_GEREKCELERI = TEST_IPTAL_GEREKCELERI;
 
-// Hibrit mimari ve MariaDB servisi devrede olduğu için eski test stubs temizlendi.
+// %100 MySQL (PHP API) servisi devrede olduğu için eski test stubs temizlendi.
 
 
 export const TEST_GEL_AL_SUBELERI: GelAlSubesi[] = [];

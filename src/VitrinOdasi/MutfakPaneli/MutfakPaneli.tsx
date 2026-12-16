@@ -85,6 +85,7 @@ import {
 } from '@/src/MalzemeCekmeceleri/MutfakYonetimi/BelgelerVeIzinler';
 import { mutfakRoluMu, telefonAdaylariniUret } from '@/src/MalzemeCekmeceleri/Mutfak/mutfakKullaniciSorgusu';
 import { mutfakHesapDurumuKontrolEt } from '@/src/MalzemeCekmeceleri/kullaniciIslemleri';
+import { fcmBildirimleriniBaslatVeTokenKaydet } from '@/src/MalzemeCekmeceleri/FcmBildirimServisi';
 
 function telefonRakamTemizle(tel?: string): string {
   if (!tel) return '';
@@ -390,6 +391,16 @@ export const MutfakPaneli: React.FC = () => {
     });
     androidZilTercihiniSenkronizeEt();
   }, [oturumYetkiliMi, canliSatisYetkiliMi, mutfakId, mutfakAdi, mutfakAcik, mutfakKaydi?.id, mutfakKaydi?.kimlik, aktifKullanici?.rol]);
+
+  // Web/PWA oturumu açıldığında FCM bildirim izni isteyip token'ı mutfaklar/hedef_id altına kaydet
+  useEffect(() => {
+    if (!oturumYetkiliMi || !aktifKullanici) return;
+    const hedefKayitId = mutfakKaydi?.id || mutfakKaydi?.kimlik || mutfakId || aktifKullanici.id;
+    void fcmBildirimleriniBaslatVeTokenKaydet({
+      kullanici: aktifKullanici,
+      hedefKayitId,
+    });
+  }, [oturumYetkiliMi, aktifKullanici, mutfakId, mutfakKaydi?.id, mutfakKaydi?.kimlik]);
 
   useEffect(() => {
     setKapakGorselHatali(false);

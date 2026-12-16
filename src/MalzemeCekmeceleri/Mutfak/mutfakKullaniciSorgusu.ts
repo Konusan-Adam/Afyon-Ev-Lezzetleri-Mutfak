@@ -1,6 +1,5 @@
 import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
 import { koleksiyonFiltreliGetir } from '@/src/veritabani/FirebaseKoleksiyonServisi';
-import { firestoreHatasiniYonet, IslemTipi } from '@/src/veritabani/FirebaseHataYoneticisi';
 
 export const YETKILI_MUTFAK_ROLLERI = ['mutfak', 'ev_mutfagi', 'ticari_restoran'] as const;
 export const YETKISIZ_ROL_UYARISI = 'Bu panel yalnızca yetkili mutfak personeli içindir.';
@@ -34,12 +33,6 @@ export function telefonAdaylariniUret(telefon: string): string[] {
   }
   if (temiz) adaySeti.add(temiz);
   return Array.from(adaySeti).slice(0, 10);
-}
-
-function yetkiHatasiMi(hata: unknown): boolean {
-  if (!hata) return false;
-  const mesaj = hata instanceof Error ? hata.message : String(hata);
-  return mesaj.includes('permission') || mesaj.includes('insufficient') || (hata as any)?.code === 'permission-denied';
 }
 
 async function alanIleMutfakSorgula(alanAdi: 'telefon_numarasi' | 'telefon', adaylar: string[]): Promise<any | null> {
@@ -77,9 +70,6 @@ export async function mutfakKullanicisiniSorgula(telefon: string): Promise<Mutfa
     const yetkisizRolVarMi = await baskaRoldeKayitVarMi(adaylar);
     return { kullanici: null, yetkisizRolVarMi };
   } catch (hata) {
-    if (yetkiHatasiMi(hata)) {
-      firestoreHatasiniYonet(hata, IslemTipi.LIST, 'kullanicilar');
-    }
     console.warn('Mutfak kullanıcı sorgu hatası:', hata);
     return { kullanici: null, yetkisizRolVarMi: false };
   }

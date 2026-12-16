@@ -13,6 +13,8 @@ import {
   mutfakRoluMu,
   YETKISIZ_ROL_UYARISI,
 } from '@/src/MalzemeCekmeceleri/Mutfak/mutfakKullaniciSorgusu';
+import { aktifApiPaneliAyarla } from '@/src/veritabani/MariaDBApiServisi';
+import { fcmBildirimleriniBaslatVeTokenKaydet } from '@/src/MalzemeCekmeceleri/FcmBildirimServisi';
 
 export type PanelTipi = 'vitrin' | 'patron' | 'musteri' | 'mutfak' | 'kurye';
 
@@ -84,6 +86,10 @@ export const KullaniciSaglayici: React.FC<{ children: React.ReactNode }> = ({ ch
   const [yukleniyor, setYukleniyor] = useState<boolean>(false);
   const [goruntulenenPanel, setGoruntulenenPanel] = useState<PanelTipi>('mutfak');
 
+  useEffect(() => {
+    aktifApiPaneliAyarla(goruntulenenPanel);
+  }, [goruntulenenPanel]);
+
   // Oturum değiştikçe localStorage güncelle
   useEffect(() => {
     if (aktifKullanici && mutfakRoluMu(aktifKullanici.rol)) {
@@ -132,6 +138,10 @@ export const KullaniciSaglayici: React.FC<{ children: React.ReactNode }> = ({ ch
       setAktifKullanici(temizKullanici);
       setPencereAcik(false);
       roleGorePaneleYonlendir(temizKullanici);
+      void fcmBildirimleriniBaslatVeTokenKaydet({
+        kullanici: temizKullanici,
+        hedefKayitId: temizKullanici.mutfak_id || temizKullanici.kimlik || temizKullanici.id,
+      });
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('afyon_oturum_degisti', { detail: { aktifKullanici: temizKullanici } }));
       }
@@ -180,6 +190,10 @@ export const KullaniciSaglayici: React.FC<{ children: React.ReactNode }> = ({ ch
         setAktifKullanici(temizKayit);
         setPencereAcik(false);
         roleGorePaneleYonlendir(temizKayit);
+        void fcmBildirimleriniBaslatVeTokenKaydet({
+          kullanici: temizKayit,
+          hedefKayitId: temizKayit.mutfak_id || temizKayit.kimlik || temizKayit.id,
+        });
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('afyon_oturum_degisti', { detail: { aktifKullanici: temizKayit } }));
         }
@@ -196,7 +210,7 @@ export const KullaniciSaglayici: React.FC<{ children: React.ReactNode }> = ({ ch
     localStorage.removeItem('afyon_secili_mahalle');
     localStorage.removeItem('afyon_son_misafir_telefon');
     localStorage.removeItem('afyon_son_misafir_ad');
-    setGoruntulenenPanel('vitrin');
+    setGoruntulenenPanel('mutfak');
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('afyon_oturum_degisti', { detail: { aktifKullanici: null } }));
     }

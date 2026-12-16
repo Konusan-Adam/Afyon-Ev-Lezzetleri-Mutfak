@@ -2,10 +2,8 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { TEST_SIPARISLERI, TestSiparis } from '@/src/veritabani/CanliVeriYardimcisi';
 import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
 import {
-  koleksiyonGetir,
-  koleksiyonFiltreliGetir,
-  koleksiyonuCanliDinle,
-  koleksiyonFiltreliCanliDinle,
+  aktifSiparisleriGetir,
+  aktifSiparisleriCanliDinle,
 } from '@/src/veritabani/FirebaseKoleksiyonServisi';
 
 const SIPARIS_YEREL_DEPO_ANAHTARI = 'afyon_ev_lezzetleri_siparisleri_v1';
@@ -258,9 +256,10 @@ export function useMusteriSiparisleri(
 
     if (canliFirebaseAktifMi()) {
       try {
-        const fbSiparisler = temizMutfakKimlikleri.length > 0
-          ? await koleksiyonFiltreliGetir<any>('siparisler', 'mutfak_id', 'in', temizMutfakKimlikleri, 500)
-          : await koleksiyonGetir<any>('siparisler', 500);
+        const fbSiparisler = await aktifSiparisleriGetir<any>({
+          mutfakIdleri: temizMutfakKimlikleri.length > 0 ? temizMutfakKimlikleri : undefined,
+          maks: 500,
+        });
         if (fbSiparisler && Array.isArray(fbSiparisler)) {
           const donusturulenler = hamFbSiparisleriDonustur(fbSiparisler);
           setSiparisler(filtreleSiparisler(donusturulenler));
@@ -268,7 +267,7 @@ export function useMusteriSiparisleri(
           return;
         }
       } catch (err: any) {
-        console.warn('Firebase siparişler okunurken hata:', err);
+        console.warn('MySQL aktif siparişler okunurken hata:', err);
       }
     }
 
@@ -291,9 +290,13 @@ export function useMusteriSiparisleri(
         setYukleniyor(false);
       };
 
-      abonelikDurdur = temizMutfakKimlikleri.length > 0
-        ? koleksiyonFiltreliCanliDinle<any>('siparisler', 'mutfak_id', 'in', temizMutfakKimlikleri, canliIsleyici, 500)
-        : koleksiyonuCanliDinle<any>('siparisler', canliIsleyici, 500);
+      abonelikDurdur = aktifSiparisleriCanliDinle<any>(
+        {
+          mutfakIdleri: temizMutfakKimlikleri.length > 0 ? temizMutfakKimlikleri : undefined,
+          maks: 500,
+        },
+        canliIsleyici
+      );
     } else {
       yerelYedekSiparisleriYukle();
     }

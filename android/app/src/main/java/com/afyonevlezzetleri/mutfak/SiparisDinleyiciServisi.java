@@ -61,9 +61,12 @@ public class SiparisDinleyiciServisi extends Service {
     private PowerManager.WakeLock dinlemeWakeLock;
     private PowerManager.WakeLock ekranWakeLock;
     private final Set<String> bilinenSiparisIdleri = new HashSet<>();
+    private final Set<String> aktifBekleyenSiparisIdleri = new HashSet<>();
     private final Set<String> bilinenKacirilanIdleri = new HashSet<>();
     private boolean ilkYukleme = true;
     private boolean ilkKacirilanYukleme = true;
+    private String sonAktifZaman = "";
+    private int tamYenilemeSayaci = 0;
     private String aktifAlarmSiparisId = null;
     private volatile boolean manuelOnizlemeAktif = false;
     private volatile boolean aktifKesintisizMod = false;
@@ -146,7 +149,10 @@ public class SiparisDinleyiciServisi extends Service {
         ilkYukleme = true;
         ilkKacirilanYukleme = true;
         donguSayaci = 0;
+        tamYenilemeSayaci = 0;
+        sonAktifZaman = "";
         bilinenSiparisIdleri.clear();
+        aktifBekleyenSiparisIdleri.clear();
         bilinenKacirilanIdleri.clear();
 
         zamanlayici = Executors.newSingleThreadScheduledExecutor();
@@ -257,10 +263,10 @@ public class SiparisDinleyiciServisi extends Service {
         }
     }
 
-    private JSONArray mariadbGetKoleksiyon(String koleksiyon, int maks) {
+    private JSONObject mariadbGetIstegiTam(String urlMetni) {
         HttpURLConnection conn = null;
         try {
-            URL url = new URL(MARIADB_API_URL + "?islem=koleksiyon_getir&koleksiyon=" + koleksiyon + "&maks=" + maks);
+            URL url = new URL(urlMetni);
             conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("GET");
             conn.setConnectTimeout(8000);
@@ -281,7 +287,7 @@ public class SiparisDinleyiciServisi extends Service {
 
             JSONObject yanit = new JSONObject(sb.toString());
             if (!"basarili".equals(yanit.optString("durum"))) return null;
-            return yanit.optJSONArray("veriler");
+            return yanit;
         } catch (Throwable ignored) {
             return null;
         } finally {
@@ -289,28 +295,77 @@ public class SiparisDinleyiciServisi extends Service {
         }
     }
 
+    private JSONArray mariadbGetKoleksiyon(String koleksiyon, int maks) {
+        JSONObject yanit = mariadbGetIstegiTam(
+                MARIADB_API_URL + "?islem=koleksiyon_getir&koleksiyon=" + koleksiyon + "&maks=" + maks
+        );
+        return yanit != null ? yanit.optJSONArray("veriler") : null;
+    }
+
     private void canliSiparisleriKontrolEt(Set<String> gecerliKimlikler, boolean tumMutfaklar, boolean varsayilanMutfak) {
         try {
-            JSONObject govde = new JSONObject();
-            govde.put("koleksiyon", "siparisler");
-            govde.put("alan", "durum");
-            govde.put("deger", "beklemede");
-            govde.put("maks", 100);
+            boolean tamYenileme = ilkYukleme || (tamYenilemeSayaci % 15 == 0) || sonAktifZaman.isEmpty();
+            tamYenilemeSayaci++;
 
-            JSONArray sonuclar = mariadbPostSorgu(govde);
-            if (sonuclar == null) return;
+            StringBuilder urlBuilder = new StringBuilder(MARIADB_API_URL)
+                    .append("?islem=aktif_siparisler_getir&koleksiyon=siparisler&maks=100");
+            if (!tumMutfaklar && !varsayilanMutfak && !gecerliKimlikler.isEmpty()) {
+                if (gecerliKimlikler.size() == 1) {
+                    String tekId = gecerliKimlikler.iterator().next();
+                    urlBuilder.append("&mutfak_id=").append(java.net.URLEncoder.encode(tekId, "UTF-8"));
+                } else {
+                    StringBuilder joined = new StringBuilder();
+                    for (String k : gecerliKimlikler) {
+                        if (k == null || k.trim().isEmpty()) continue;
+                        if (joined.length() > 0) joined.append(",");
+                        joined.append(k.trim());
+                    }
+                    if (joined.length() > 0) {
+                        urlBuilder.append("&mutfak_idleri=").append(java.net.URLEncoder.encode(joined.toString(), "UTF-8"));
+                    }
+                }
+            }
+            if (!tamYenileme && !sonAktifZaman.isEmpty()) {
+                urlBuilder.append("&son_zaman=").append(java.net.URLEncoder.encode(sonAktifZaman, "UTF-8"));
+            }
+
+            JSONObject yanit = mariadbGetIstegiTam(urlBuilder.toString());
+            if (yanit == null) return;
+
+            boolean yanitTamListe = yanit.optBoolean("tam_liste", tamYenileme);
+            JSONArray sonuclar = yanit.optJSONArray("veriler");
+            if (sonuclar == null) sonuclar = new JSONArray();
+
+            String yeniSonZaman = yanit.optString("son_zaman", yanit.optString("sunucu_zamani", ""));
+            if (!yeniSonZaman.isEmpty()) {
+                sonAktifZaman = yeniSonZaman;
+            }
 
             if (ilkYukleme) {
                 for (int i = 0; i < sonuclar.length(); i++) {
                     JSONObject kayit = sonuclar.optJSONObject(i);
                     String docId = belgeIdCikar(kayit);
-                    if (!docId.isEmpty()) bilinenSiparisIdleri.add(docId);
+                    if (!docId.isEmpty()) {
+                        bilinenSiparisIdleri.add(docId);
+                        String durum = kayitMetin(kayit, "durum");
+                        if ("beklemede".equals(durum) || durum.isEmpty()) {
+                            aktifBekleyenSiparisIdleri.add(docId);
+                        }
+                    }
+                    String guncelleme = kayitMetin(kayit, "guncellenme_zamani");
+                    if (guncelleme.isEmpty()) guncelleme = kayitMetin(kayit, "olusturma_tarihi");
+                    if (!guncelleme.isEmpty() && (sonAktifZaman.isEmpty() || guncelleme.compareTo(sonAktifZaman) > 0)) {
+                        sonAktifZaman = guncelleme;
+                    }
                 }
                 ilkYukleme = false;
                 return;
             }
 
-            boolean aktifAlarmHalaBeklemede = false;
+            if (yanitTamListe) {
+                aktifBekleyenSiparisIdleri.clear();
+            }
+
             String ilkBekleyenDocId = null;
             String ilkBekleyenKod = "";
             String ilkBekleyenMusteri = "Müşteri";
@@ -323,6 +378,12 @@ public class SiparisDinleyiciServisi extends Service {
                 String docId = belgeIdCikar(kayit);
                 if (docId.isEmpty()) continue;
 
+                String guncelleme = kayitMetin(kayit, "guncellenme_zamani");
+                if (guncelleme.isEmpty()) guncelleme = kayitMetin(kayit, "olusturma_tarihi");
+                if (!guncelleme.isEmpty() && (sonAktifZaman.isEmpty() || guncelleme.compareTo(sonAktifZaman) > 0)) {
+                    sonAktifZaman = guncelleme;
+                }
+
                 String sipMutfakId = kayitMetin(kayit, "mutfak_id");
                 if (sipMutfakId.isEmpty()) sipMutfakId = kayitMetin(kayit, "mutfakId");
 
@@ -332,7 +393,14 @@ public class SiparisDinleyiciServisi extends Service {
 
                 if (!mutfakUygun) continue;
 
-                aktifAlarmHalaBeklemede = true;
+                String durum = kayitMetin(kayit, "durum");
+                boolean beklemedeMi = "beklemede".equals(durum) || durum.isEmpty();
+                if (!beklemedeMi) {
+                    aktifBekleyenSiparisIdleri.remove(docId);
+                    continue;
+                }
+
+                aktifBekleyenSiparisIdleri.add(docId);
 
                 String kod = kayitMetin(kayit, "siparis_kodu");
                 if (kod.isEmpty()) kod = kayitMetin(kayit, "siparisKodu");
@@ -360,6 +428,8 @@ public class SiparisDinleyiciServisi extends Service {
                     ilkBekleyenTutar = tutar;
                 }
             }
+
+            boolean aktifAlarmHalaBeklemede = !aktifBekleyenSiparisIdleri.isEmpty();
 
             if (yeniBekleyenGeldi && ilkBekleyenDocId != null) {
                 aktifAlarmSiparisId = ilkBekleyenDocId;

@@ -2,23 +2,19 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
-// Canli mod: Baslangic tohumlamasi kapali, veriler dogrudan Firestore'dan yonetilir.
+// Canlı mod: Veriler %100 MySQL PHP API üzerinden yönetilir; Firebase yalnızca FCM bildirimleri içindir.
 
 import { geriTusuKorumasiniBaslat } from './MalzemeCekmeceleri/GeriTusuKorumasi';
 import { arkaPlanCanliTutucuBaslat } from './MalzemeCekmeceleri/ArkaPlanCanliTutucu';
+import { fcmServiceWorkerKaydet } from './MalzemeCekmeceleri/FcmBildirimServisi';
 
-// Service Worker kaydı
 if (typeof window !== 'undefined') {
   geriTusuKorumasiniBaslat();
   arkaPlanCanliTutucuBaslat();
 
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('/sw.js').catch((err) => {
-        console.warn('Service Worker kayıt uyarısı:', err);
-      });
-    });
-  }
+  window.addEventListener('load', () => {
+    void fcmServiceWorkerKaydet();
+  });
 }
 
 createRoot(document.getElementById('root')!).render(
