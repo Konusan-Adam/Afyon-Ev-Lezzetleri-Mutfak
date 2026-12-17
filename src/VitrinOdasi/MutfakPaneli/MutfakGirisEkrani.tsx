@@ -22,11 +22,33 @@ import {
   formGuvenlikKontrolu,
   useFormKilitSayaci,
 } from '@/src/MalzemeCekmeceleri/Dogrulama/botVeHizKorumasi';
+import {
+  UcZorunluBelgeGirdisi,
+  ucZorunluBelgeDogrula,
+} from '@/src/MalzemeCekmeceleri/MutfakYonetimi/BelgelerVeIzinler';
 import { ApkGuncellemeUyarisi } from './ApkGuncellemeUyarisi';
 import { MutfakSifreKurtarmaPenceresi } from './MutfakSifreKurtarmaPenceresi';
 import { MutfakSozlesmeOkumaModali } from './MutfakSozlesmeOkumaModali';
 import { MutfakKayitFormu, MutfakTuruSecimi } from './MutfakKayitFormu';
 import { GorunmezBotTuzagi } from './GorunmezBotTuzagi';
+
+const BOS_BELGE_GIRDISI: UcZorunluBelgeGirdisi = {
+  hijyenBeyan: '',
+  hijyenBarkodNo: '',
+  hijyenKurum: '',
+  hijyenVerilisTarihi: '',
+  hijyenBelgeGorseliUrl: '',
+  muafiyetBeyan: '',
+  vergiMuafiyetNo: '',
+  vergiDairesi: '',
+  muafiyetVerilisTarihi: '',
+  muafiyetBelgeGorseliUrl: '',
+  gidaKayitBeyan: '',
+  gidaKayitNo: '',
+  gidaKayitKurum: '',
+  gidaKayitTarihi: '',
+  gidaKayitBelgeGorseliUrl: '',
+};
 
 export const MutfakGirisEkrani: React.FC = () => {
   const { girisYapDetayli, kayitOl, yukleniyor } = kullaniciHafizasiKullan();
@@ -41,6 +63,7 @@ export const MutfakGirisEkrani: React.FC = () => {
   const [adres, setAdres] = useState('');
   const [guvenlikSorusu, setGuvenlikSorusu] = useState<string>(GUVENLIK_SORULARI[0]);
   const [guvenlikCevabi, setGuvenlikCevabi] = useState('');
+  const [belgeGirdisi, setBelgeGirdisi] = useState<UcZorunluBelgeGirdisi>(BOS_BELGE_GIRDISI);
 
   // Bot tuzağı (Honeypot) ve aşırı hızlı gönderim zamanlayıcıları
   const [girisBotTuzagi, setGirisBotTuzagi] = useState('');
@@ -195,6 +218,12 @@ export const MutfakGirisEkrani: React.FC = () => {
       return;
     }
 
+    const belgeHatasi = ucZorunluBelgeDogrula(belgeGirdisi);
+    if (belgeHatasi) {
+      setHataMesaji(belgeHatasi);
+      return;
+    }
+
     const onaylananSozlesmeListesi = kayitSozlesmeleri.filter(
       (s) => Boolean(okunanTurler[s.tur] && onayliTurler[s.tur])
     );
@@ -212,6 +241,12 @@ export const MutfakGirisEkrani: React.FC = () => {
       adres: adres.trim(),
       guvenlik_sorusu: guvenlikSorusu.trim(),
       guvenlik_cevabi: guvenlikCevabi.trim(),
+      hijyen_belgesi_durumu: belgeGirdisi.hijyenBeyan,
+      hijyen_belge_gorsel_url: (belgeGirdisi.hijyenBelgeGorseliUrl || '').trim(),
+      esnaf_muafiyet_durumu: belgeGirdisi.muafiyetBeyan,
+      ikinci_belge_gorsel_url: (belgeGirdisi.muafiyetBelgeGorseliUrl || '').trim(),
+      gida_kayit_durumu: belgeGirdisi.gidaKayitBeyan,
+      belgeGirdisi,
       sozlesme_onayli: Boolean(onayliTurler.mutfak_kayit_sozlesmesi ?? true),
       kvkk_onayli: Boolean(onayliTurler.kvkk_aydinlatma ?? true),
       onaylanan_sozlesmeler: onaylananSozlesmeListesi,
@@ -240,6 +275,7 @@ export const MutfakGirisEkrani: React.FC = () => {
     setAdres('');
     setMutfakTuru('ev_mutfagi');
     setGuvenlikCevabi('');
+    setBelgeGirdisi(BOS_BELGE_GIRDISI);
     setOkunanTurler({});
     setOnayliTurler({});
     setMod('giris');
@@ -452,6 +488,9 @@ export const MutfakGirisEkrani: React.FC = () => {
                 setOnayliTurler((onceki) => ({ ...onceki, [tur]: onayli }))
               }
               sozlesmeOkuAc={(tur) => setAcikSozlesmeTuru(tur)}
+              belgeGirdisi={belgeGirdisi}
+              belgeGirdisiDegistir={setBelgeGirdisi}
+              onBelgeHata={(msg) => setHataMesaji(msg)}
               botTuzagi={kayitBotTuzagi}
               botTuzagiDegistir={setKayitBotTuzagi}
               yukleniyor={yukleniyor}

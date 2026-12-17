@@ -19,6 +19,10 @@ import {
 import type { HukukiSozlesme } from '@/src/MalzemeCekmeceleri/HukukVeSozlesmeler/tipler';
 import { hukukiDelilDamgalaVeKaydet } from '@/src/MalzemeCekmeceleri/HukukVeSozlesmeler/hukukiDelilServisi';
 import {
+  UcZorunluBelgeGirdisi,
+  ucZorunluBelgeDogrula,
+} from '@/src/MalzemeCekmeceleri/MutfakYonetimi/BelgelerVeIzinler';
+import {
   GUVENLIK_SORULARI,
   GUVENLIK_SORUSU_ONEM_ACIKLAMASI,
   guvenlikCevabiniStandartlastir,
@@ -74,7 +78,12 @@ export async function veritabaninaKullaniciKaydet(
     hijyen_belge_gorsel_url?: string;
     esnaf_muafiyet_durumu?: string;
     ikinci_belge_gorsel_url?: string;
+    gida_kayit_durumu?: string;
+    hijyen_onayli_mi?: boolean;
+    esnaf_muafiyet_onayli_mi?: boolean;
+    gida_kayit_onayli_mi?: boolean;
     belgeler?: any;
+    belgeGirdisi?: UcZorunluBelgeGirdisi;
     sozlesme_onayli?: boolean;
     kvkk_onayli?: boolean;
     onaylanan_sozlesmeler?: HukukiSozlesme[];
@@ -97,6 +106,14 @@ export async function veritabaninaKullaniciKaydet(
     return null;
   }
 
+  if (yeniKullanici.belgeGirdisi) {
+    const belgeHatasi = ucZorunluBelgeDogrula(yeniKullanici.belgeGirdisi);
+    if (belgeHatasi) {
+      console.warn('Belge doğrulama hatası nedeniyle kayıt reddedildi:', belgeHatasi);
+      return null;
+    }
+  }
+
   const standartTelefon = telefonTemizle(yeniKullanici.telefon);
 
   // Aynı telefon numarasıyla yalnızca mutfak rolünde ikinci bir kayıt açılmasını engelle; diğer rollere dokunma
@@ -115,23 +132,72 @@ export async function veritabaninaKullaniciKaydet(
   const simdiIso = new Date().toISOString();
 
   const ticariMi = yeniKullanici.rol === 'ticari_restoran';
-  const hijyenGorsel = (yeniKullanici.hijyen_belge_gorsel_url || '').trim();
-  const ikinciGorsel = (yeniKullanici.ikinci_belge_gorsel_url || '').trim();
-  const hijyenVarMi = yeniKullanici.hijyen_belgesi_durumu === 'evet';
-  const muafiyetVarMi = yeniKullanici.esnaf_muafiyet_durumu === 'evet';
+  const g = yeniKullanici.belgeGirdisi;
+
+  const hBeyanRaw = g?.hijyenBeyan || yeniKullanici.hijyen_belgesi_durumu || '';
+  const hijyenBeyanSon: 'var' | 'alacagim' =
+    hBeyanRaw === 'var' || hBeyanRaw === 'evet' ? 'var' : 'alacagim';
+  const hijyenVarMi = hijyenBeyanSon === 'var';
+  const hijyenNoSon = hijyenVarMi ? (g?.hijyenBarkodNo || '').trim() : '';
+  const hijyenKurumSon = hijyenVarMi ? (g?.hijyenKurum || '').trim() : '';
+  const hijyenTarihSon = hijyenVarMi ? (g?.hijyenVerilisTarihi || '').trim() : '';
+  const hijyenGorselSon = hijyenVarMi
+    ? (g?.hijyenBelgeGorseliUrl || yeniKullanici.hijyen_belge_gorsel_url || '').trim()
+    : '';
+  const hijyenGercekBelge = hijyenVarMi && Boolean(hijyenNoSon || hijyenGorselSon);
+
+  const mBeyanRaw = g?.muafiyetBeyan || yeniKullanici.esnaf_muafiyet_durumu || '';
+  const muafiyetBeyanSon: 'var' | 'alacagim' =
+    mBeyanRaw === 'var' || mBeyanRaw === 'evet' ? 'var' : 'alacagim';
+  const muafiyetVarMi = muafiyetBeyanSon === 'var';
+  const muafiyetNoSon = muafiyetVarMi ? (g?.vergiMuafiyetNo || '').trim() : '';
+  const vergiDairesiSon = muafiyetVarMi ? (g?.vergiDairesi || '').trim() : '';
+  const muafiyetTarihSon = muafiyetVarMi ? (g?.muafiyetVerilisTarihi || '').trim() : '';
+  const muafiyetGorselSon = muafiyetVarMi
+    ? (g?.muafiyetBelgeGorseliUrl || yeniKullanici.ikinci_belge_gorsel_url || '').trim()
+    : '';
+  const muafiyetGercekBelge = muafiyetVarMi && Boolean(muafiyetNoSon || muafiyetGorselSon);
+
+  const gBeyanRaw = g?.gidaKayitBeyan || yeniKullanici.gida_kayit_durumu || '';
+  const gidaKayitBeyanSon: 'var' | 'alacagim' =
+    gBeyanRaw === 'var' || gBeyanRaw === 'evet' ? 'var' : 'alacagim';
+  const gidaKayitVarMi = gidaKayitBeyanSon === 'var';
+  const gidaKayitNoSon = gidaKayitVarMi ? (g?.gidaKayitNo || '').trim() : '';
+  const gidaKayitKurumSon = gidaKayitVarMi ? (g?.gidaKayitKurum || '').trim() : '';
+  const gidaKayitTarihSon = gidaKayitVarMi ? (g?.gidaKayitTarihi || '').trim() : '';
+  const gidaKayitGorselSon = gidaKayitVarMi ? (g?.gidaKayitBelgeGorseliUrl || '').trim() : '';
+  const gidaGercekBelge = gidaKayitVarMi && Boolean(gidaKayitNoSon || gidaKayitGorselSon);
 
   const basvuruBelgeleri = yeniKullanici.belgeler || {
     belgeTipi: ticariMi ? 'ticari_isletme' : 'ev_mutfagi',
+    hijyenBeyan: hijyenBeyanSon,
     hijyenBelgesiVarMi: hijyenVarMi,
-    hijyenBeyan: hijyenVarMi ? 'evet' : '',
-    hijyenBelgeGorseliUrl: hijyenVarMi ? hijyenGorsel : '',
-    hijyenOnayDurumu: hijyenVarMi && hijyenGorsel ? 'beklemede' : 'yuklenmedi',
+    hijyenBarkodNo: hijyenNoSon,
+    hijyenKurum: hijyenKurumSon,
+    hijyenVerilisTarihi: hijyenTarihSon,
+    hijyenBelgeGorseliUrl: hijyenGorselSon,
+    hijyenOnayDurumu: hijyenGercekBelge ? 'beklemede' : 'yuklenmedi',
+
+    muafiyetBeyan: muafiyetBeyanSon,
     esnafMuafiyetVarMi: muafiyetVarMi,
-    muafiyetBeyan: muafiyetVarMi ? 'evet' : '',
-    muafiyetBelgeGorseliUrl: muafiyetVarMi ? ikinciGorsel : '',
-    ...(ticariMi ? { vergiLevhasiGorseliUrl: muafiyetVarMi ? ikinciGorsel : '' } : {}),
-    muafiyetOnayDurumu: muafiyetVarMi && ikinciGorsel ? 'beklemede' : 'yuklenmedi',
-    isletmeKayitOnayDurumu: 'yuklenmedi',
+    vergiMuafiyetNo: muafiyetNoSon,
+    vergiDairesi: vergiDairesiSon,
+    muafiyetVerilisTarihi: muafiyetTarihSon,
+    muafiyetBelgeGorseliUrl: muafiyetGorselSon,
+    ...(ticariMi ? { vergiLevhasiGorseliUrl: muafiyetGorselSon } : {}),
+    muafiyetOnayDurumu: muafiyetGercekBelge ? 'beklemede' : 'yuklenmedi',
+
+    gidaKayitBeyan: gidaKayitBeyanSon,
+    gidaKayitVarMi,
+    gidaKayitNo: gidaKayitNoSon,
+    gidaKayitKurum: gidaKayitKurumSon,
+    gidaKayitTarihi: gidaKayitTarihSon,
+    gidaKayitBelgeGorseliUrl: gidaKayitGorselSon,
+    gidaKayitOnayDurumu: gidaGercekBelge ? 'beklemede' : 'yuklenmedi',
+
+    isletmeKayitNo: gidaKayitNoSon,
+    isletmeKayitGorseliUrl: gidaKayitGorselSon,
+    isletmeKayitOnayDurumu: gidaGercekBelge ? 'beklemede' : 'yuklenmedi',
     ...(ticariMi
       ? {
           calismaRuhsatiOnayDurumu: 'yuklenmedi',
@@ -141,6 +207,9 @@ export async function veritabaninaKullaniciKaydet(
     sonHatirlatmaTarihi: simdiIso,
     sonGuncellemeTarihi: simdiIso,
   };
+
+  const enAzBirGercekBelgeGirildiMi =
+    hijyenGercekBelge || muafiyetGercekBelge || gidaGercekBelge;
 
   const tamAdres = (yeniKullanici.adres || '').trim() || `${yeniKullanici.ilce || 'Merkez'}, Afyonkarahisar`;
 
@@ -158,8 +227,12 @@ export async function veritabaninaKullaniciKaydet(
     ilce: yeniKullanici.ilce || 'Merkez',
     adres: tamAdres,
     calisma_modeli: yeniKullanici.calisma_modeli || 'sadece_site_uygulama',
-    hijyen_belgesi_durumu: yeniKullanici.hijyen_belgesi_durumu || '',
-    esnaf_muafiyet_durumu: yeniKullanici.esnaf_muafiyet_durumu || '',
+    hijyen_belgesi_durumu: hijyenBeyanSon,
+    esnaf_muafiyet_durumu: muafiyetBeyanSon,
+    gida_kayit_durumu: gidaKayitBeyanSon,
+    hijyen_onayli_mi: false,
+    esnaf_muafiyet_onayli_mi: false,
+    gida_kayit_onayli_mi: false,
     guvenlik_sorusu: (yeniKullanici.guvenlik_sorusu || '').trim(),
     guvenlik_cevabi: guvenlikCevabiniStandartlastir(yeniKullanici.guvenlik_cevabi || ''),
     aktif: yeniKullanici.rol === 'musteri',
@@ -292,6 +365,14 @@ export async function veritabaninaKullaniciKaydet(
       `${kullaniciKaydi.isletme_adi || kullaniciKaydi.ad_soyad} (${turEtiketi}) sisteme kayıt oldu. Evrak tamamlama sürecinde.`,
       kimlikId
     );
+    if (enAzBirGercekBelgeGirildiMi) {
+      patronBildirimiEkle(
+        'belge_ekle',
+        'Yeni Mutfak Belgesi Eklendi 📜',
+        `${kullaniciKaydi.isletme_adi || kullaniciKaydi.ad_soyad} kayıt sırasında resmi belge bilgisi/görseli yükledi.`,
+        kimlikId
+      );
+    }
   } else if (yeniKullanici.rol === 'kurye') {
     patronBildirimiEkle('yeni_kurye', 'Yeni Kurye Başvurusu 🛵', `${kullaniciKaydi.ad_soyad} kurye olmak için başvurdu. Onay bekliyor.`, kimlikId);
   }
@@ -337,6 +418,7 @@ export async function veritabaninaKullaniciKaydet(
           askida_mi: false,
           hijyen_onayli_mi: false,
           esnaf_muafiyet_onayli_mi: false,
+          gida_kayit_onayli_mi: false,
           belgeler: basvuruBelgeleri,
           olusturma_tarihi: simdiIso,
         });

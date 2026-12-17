@@ -38,17 +38,28 @@ const CANLI_KRITIK_KOLEKSIYONLAR = new Set<string>([
   'canli_trafik',
 ]);
 
-// Aktif sipariş ve alarm koleksiyonları sekme arka plandayken de yoklamayı sürdürür (sekmeGizliMi engeli yok)
+// Aktif sipariş ve bildirim koleksiyonları sekme arka plandayken de yoklamayı sürdürür (document.hidden / sekmeGizliMi engeli yok)
 const ARKA_PLANDA_AKTIF_KOLEKSIYONLAR = new Set<string>([
   'siparisler',
   'sube_siparisleri',
   'kacirilan_siparisler',
+  'patron_bildirimleri',
 ]);
 
+const IMLECLI_AKTIF_KOLEKSIYONLAR = new Set<string>([
+  'siparisler',
+  'sube_siparisleri',
+  'patron_bildirimleri',
+]);
+
+const CANLI_IMLECLI_YOKLAMA_MS = 1000;
 const CANLI_KRITIK_YOKLAMA_MS = 3000;
 const STANDART_YOKLAMA_MS = 5000;
 
 function koleksiyonYoklamaAraligiGetir(koleksiyonAdi: string): number {
+  if (IMLECLI_AKTIF_KOLEKSIYONLAR.has(koleksiyonAdi)) {
+    return CANLI_IMLECLI_YOKLAMA_MS;
+  }
   return CANLI_KRITIK_KOLEKSIYONLAR.has(koleksiyonAdi)
     ? CANLI_KRITIK_YOKLAMA_MS
     : STANDART_YOKLAMA_MS;
@@ -146,9 +157,11 @@ async function mariadbFiltreliSorguCalistir<T>(
   return istemciTarafindaFiltrele(tumu, alanAdi, operator, hazirDeger).slice(0, maxKayit);
 }
 
+const YOKLAMA_DEGISIKLIK_YOK = Symbol('yoklama_degisiklik_yok');
+
 function mariadbCanliYoklamaBaslat<T>(
   koleksiyonAdi: string,
-  veriCek: () => Promise<T>,
+  veriCek: () => Promise<T | typeof YOKLAMA_DEGISIKLIK_YOK>,
   geriCagirim: (veri: T) => void,
   secenekler?: { aralikMs?: number; arkaPlandaDurdur?: boolean }
 ): () => void {
@@ -161,7 +174,7 @@ function mariadbCanliYoklamaBaslat<T>(
   const arkaPlandaDurdur =
     secenekler?.arkaPlandaDurdur ?? !ARKA_PLANDA_AKTIF_KOLEKSIYONLAR.has(koleksiyonAdi);
   const hedeflenenAralik = secenekler?.aralikMs ?? koleksiyonYoklamaAraligiGetir(koleksiyonAdi);
-  const guvenliAralik = Math.max(3000, Math.min(10000, hedeflenenAralik));
+  const guvenliAralik = Math.max(1000, Math.min(10000, hedeflenenAralik));
 
   const sekmeGizliMi = () =>
     arkaPlandaDurdur &&
@@ -190,7 +203,7 @@ function mariadbCanliYoklamaBaslat<T>(
     bekleyenYenileme = false;
     try {
       const sonuc = await veriCek();
-      if (kapandi) return;
+      if (kapandi || sonuc === YOKLAMA_DEGISIKLIK_YOK) return;
       const yeniImza = JSON.stringify(sonuc);
       if (sonImza === null || yeniImza !== sonImza) {
         sonImza = yeniImza;
@@ -267,12 +280,14 @@ function mariadbCanliYoklamaBaslat<T>(
 }
 
 export async function aktifSiparisleriGetir<T = any>(secenek?: {
+  koleksiyon?: string;
   mutfakIdleri?: string[];
   kuryeId?: string;
   subeId?: string;
   maks?: number;
 }): Promise<T[]> {
   const sonuc = await mariadbAktifSiparislerGetir<T>({
+    koleksiyon: secenek?.koleksiyon || 'siparisler',
     mutfakIdleri: secenek?.mutfakIdleri,
     kuryeId: secenek?.kuryeId,
     subeId: secenek?.subeId,
@@ -283,6 +298,7 @@ export async function aktifSiparisleriGetir<T = any>(secenek?: {
 
 export function aktifSiparisleriCanliDinle<T = any>(
   secenek: {
+    koleksiyon?: string;
     mutfakIdleri?: string[];
     kuryeId?: string;
     subeId?: string;
@@ -290,25 +306,41 @@ export function aktifSiparisleriCanliDinle<T = any>(
   },
   geriCagirim: (veriler: T[]) => void
 ): () => void {
+  const hedefKoleksiyon = secenek?.koleksiyon || 'siparisler';
   const siparisHaritasi = new Map<string, T>();
   let sonZaman: string | undefined = undefined;
-  let yoklamaSayaci = 0;
+  let ilkYuklemeTamamlandi = false;
 
   return mariadbCanliYoklamaBaslat<T[]>(
-    'siparisler',
+    hedefKoleksiyon,
     async () => {
-      const tamYenilemeMi = yoklamaSayaci === 0 || yoklamaSayaci % 15 === 0 || !sonZaman;
-      yoklamaSayaci += 1;
-
       const sonuc = await mariadbAktifSiparislerGetir<T>({
+        koleksiyon: hedefKoleksiyon,
         mutfakIdleri: secenek?.mutfakIdleri,
         kuryeId: secenek?.kuryeId,
         subeId: secenek?.subeId,
-        sonZaman: tamYenilemeMi ? undefined : sonZaman,
+        sonZaman,
         maks: secenek?.maks ?? 500,
       });
 
-      if (tamYenilemeMi || sonuc.tamListe) {
+      if (sonuc.sonZaman && String(sonuc.sonZaman).trim() !== '') {
+        sonZaman = String(sonuc.sonZaman).trim();
+      } else if (sonuc.veriler.length > 0) {
+        let enYeni = sonZaman || '';
+        sonuc.veriler.forEach((kayit: any) => {
+          const aday = String(kayit?.guncellenme_zamani || kayit?.olusturma_tarihi || '');
+          if (aday && (!enYeni || aday > enYeni)) {
+            enYeni = aday;
+          }
+        });
+        if (enYeni) sonZaman = enYeni;
+      }
+
+      if (ilkYuklemeTamamlandi && sonuc.degisiklikYok) {
+        return YOKLAMA_DEGISIKLIK_YOK;
+      }
+
+      if (!ilkYuklemeTamamlandi || sonuc.tamListe) {
         siparisHaritasi.clear();
         sonuc.veriler.forEach((kayit: any) => {
           const id = String(kayit?.id || kayit?.belge_id || kayit?.kimlik || '');
@@ -321,23 +353,11 @@ export function aktifSiparisleriCanliDinle<T = any>(
         });
       }
 
-      if (sonuc.sonZaman) {
-        sonZaman = sonuc.sonZaman;
-      } else {
-        let enYeni = sonZaman || '';
-        sonuc.veriler.forEach((kayit: any) => {
-          const aday = String(kayit?.guncellenme_zamani || kayit?.olusturma_tarihi || '');
-          if (aday && (!enYeni || aday > enYeni)) {
-            enYeni = aday;
-          }
-        });
-        if (enYeni) sonZaman = enYeni;
-      }
-
+      ilkYuklemeTamamlandi = true;
       return Array.from(siparisHaritasi.values());
     },
     geriCagirim,
-    { aralikMs: CANLI_KRITIK_YOKLAMA_MS, arkaPlandaDurdur: false }
+    { aralikMs: CANLI_IMLECLI_YOKLAMA_MS, arkaPlandaDurdur: false }
   );
 }
 
@@ -372,6 +392,13 @@ export function koleksiyonuCanliDinle<T>(
   geriCagirim: (veriler: T[]) => void,
   maxKayit = 300
 ): () => void {
+  if (IMLECLI_AKTIF_KOLEKSIYONLAR.has(koleksiyonAdi)) {
+    return aktifSiparisleriCanliDinle<T>(
+      { koleksiyon: koleksiyonAdi, maks: Math.max(1, maxKayit) },
+      geriCagirim
+    );
+  }
+
   return mariadbCanliYoklamaBaslat<T[]>(
     koleksiyonAdi,
     () => mariadbKoleksiyonGetir<T>(koleksiyonAdi, Math.max(1, maxKayit)),
@@ -391,6 +418,39 @@ export function koleksiyonFiltreliCanliDinle<T>(
   if (!hazirlanan.gecerli) {
     geriCagirim([]);
     return () => {};
+  }
+
+  if (IMLECLI_AKTIF_KOLEKSIYONLAR.has(koleksiyonAdi)) {
+    const mutfakIdleri =
+      (alanAdi === 'mutfak_id' || alanAdi === 'mutfakId') &&
+      (operator === '==' || operator === 'in')
+        ? (Array.isArray(hazirlanan.deger)
+            ? hazirlanan.deger.map(String)
+            : [String(hazirlanan.deger)])
+        : undefined;
+    const kuryeId =
+      alanAdi === 'kurye_id' && operator === '==' ? String(hazirlanan.deger) : undefined;
+    const subeId =
+      alanAdi === 'sube_id' && operator === '==' ? String(hazirlanan.deger) : undefined;
+
+    return aktifSiparisleriCanliDinle<T>(
+      {
+        koleksiyon: koleksiyonAdi,
+        mutfakIdleri,
+        kuryeId,
+        subeId,
+        maks: Math.max(1, maxKayit),
+      },
+      (liste) => {
+        if (mutfakIdleri || kuryeId || subeId) {
+          geriCagirim(liste);
+          return;
+        }
+        geriCagirim(
+          istemciTarafindaFiltrele(liste, alanAdi, operator, hazirlanan.deger).slice(0, maxKayit)
+        );
+      }
+    );
   }
 
   return mariadbCanliYoklamaBaslat<T[]>(

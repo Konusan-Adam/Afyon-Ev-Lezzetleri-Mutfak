@@ -121,8 +121,9 @@ public class SiparisDinleyiciServisi extends Service {
         }
 
         SharedPreferences prefs = getSharedPreferences(PREFS_ADI, Context.MODE_PRIVATE);
-        String mutfakId = prefs.getString("mutfak_id", "");
-        String mutfakAdi = prefs.getString("mutfak_adi", "Afyon Ev Mutfağı");
+        String panelRolu = prefs.getString("panel_rolu", "mutfak");
+        String mutfakId = prefs.getString("hedef_id", prefs.getString("mutfak_id", ""));
+        String mutfakAdi = prefs.getString("panel_adi", prefs.getString("mutfak_adi", "Afyon Ev Lezzetleri"));
         boolean acikMi = prefs.getBoolean("mutfak_acik", true);
 
         if (mutfakId == null || mutfakId.isEmpty()) {
@@ -164,7 +165,7 @@ public class SiparisDinleyiciServisi extends Service {
                 } catch (Throwable ignored) {
                 }
             }
-        }, 0, 3, TimeUnit.SECONDS);
+        }, 0, 1, TimeUnit.SECONDS);
     }
 
     private void siparisleriKontrolEt() {
@@ -179,7 +180,8 @@ public class SiparisDinleyiciServisi extends Service {
         }
 
         SharedPreferences prefs = getSharedPreferences(PREFS_ADI, Context.MODE_PRIVATE);
-        String mutfakId = prefs.getString("mutfak_id", "");
+        String panelRolu = prefs.getString("panel_rolu", "mutfak");
+        String mutfakId = prefs.getString("hedef_id", prefs.getString("mutfak_id", ""));
         boolean acikMi = prefs.getBoolean("mutfak_acik", true);
         boolean tumMutfaklar = prefs.getBoolean("tum_mutfaklar", false);
         String ekKimliklerJson = prefs.getString("ek_kimlikler", "[]");
@@ -210,15 +212,17 @@ public class SiparisDinleyiciServisi extends Service {
             gecerliKimlikler.addAll(M1_ESLESENLER);
         }
 
-        // 1. Dükkan açıksa canlı onay bekleyen siparişleri MariaDB api.php üzerinden kontrol et (her 8 saniyede bir)
+        // 1. Dükkan / Şube / Kurye açıksa canlı siparişleri MariaDB api.php üzerinden kontrol et
         if (acikMi) {
-            canliSiparisleriKontrolEt(gecerliKimlikler, tumMutfaklar, varsayilanMutfak);
+            canliSiparisleriKontrolEt(panelRolu, mutfakId, gecerliKimlikler, tumMutfaklar, varsayilanMutfak);
         }
 
-        // 2. Kaçırılan siparişleri ilk yüklemede veya açıkken ~56 sn (7 döngü), kapalıyken ~80 sn (10 döngü) kontrol et
-        int kacirilanMod = acikMi ? 7 : 10;
-        if (ilkKacirilanYukleme || (donguSayaci % kacirilanMod == 0)) {
-            kacirilanSiparisleriKontrolEt(gecerliKimlikler, tumMutfaklar, varsayilanMutfak);
+        // 2. Kaçırılan siparişleri mutfak veya admin için kontrol et
+        if ("mutfak".equalsIgnoreCase(panelRolu) || "admin".equalsIgnoreCase(panelRolu)) {
+            int kacirilanMod = acikMi ? 20 : 30;
+            if (ilkKacirilanYukleme || (donguSayaci % kacirilanMod == 0)) {
+                kacirilanSiparisleriKontrolEt(gecerliKimlikler, tumMutfaklar, varsayilanMutfak);
+            }
         }
         donguSayaci++;
     }
@@ -302,29 +306,38 @@ public class SiparisDinleyiciServisi extends Service {
         return yanit != null ? yanit.optJSONArray("veriler") : null;
     }
 
-    private void canliSiparisleriKontrolEt(Set<String> gecerliKimlikler, boolean tumMutfaklar, boolean varsayilanMutfak) {
+    private void canliSiparisleriKontrolEt(String panelRolu, String hedefId, Set<String> gecerliKimlikler, boolean tumMutfaklar, boolean varsayilanMutfak) {
         try {
             boolean tamYenileme = ilkYukleme || (tamYenilemeSayaci % 15 == 0) || sonAktifZaman.isEmpty();
             tamYenilemeSayaci++;
 
+            String koleksiyon = "sube".equalsIgnoreCase(panelRolu) ? "sube_siparisleri" : "siparisler";
             StringBuilder urlBuilder = new StringBuilder(MARIADB_API_URL)
-                    .append("?islem=aktif_siparisler_getir&koleksiyon=siparisler&maks=100");
-            if (!tumMutfaklar && !varsayilanMutfak && !gecerliKimlikler.isEmpty()) {
-                if (gecerliKimlikler.size() == 1) {
-                    String tekId = gecerliKimlikler.iterator().next();
-                    urlBuilder.append("&mutfak_id=").append(java.net.URLEncoder.encode(tekId, "UTF-8"));
-                } else {
-                    StringBuilder joined = new StringBuilder();
-                    for (String k : gecerliKimlikler) {
-                        if (k == null || k.trim().isEmpty()) continue;
-                        if (joined.length() > 0) joined.append(",");
-                        joined.append(k.trim());
-                    }
-                    if (joined.length() > 0) {
-                        urlBuilder.append("&mutfak_idleri=").append(java.net.URLEncoder.encode(joined.toString(), "UTF-8"));
+                    .append("?islem=aktif_siparisler_getir&koleksiyon=").append(koleksiyon).append("&maks=100");
+
+            if ("sube".equalsIgnoreCase(panelRolu)) {
+                urlBuilder.append("&sube_id=").append(java.net.URLEncoder.encode(hedefId, "UTF-8"));
+            } else if ("kurye".equalsIgnoreCase(panelRolu)) {
+                urlBuilder.append("&kurye_id=").append(java.net.URLEncoder.encode(hedefId, "UTF-8"));
+            } else {
+                if (!tumMutfaklar && !varsayilanMutfak && !gecerliKimlikler.isEmpty()) {
+                    if (gecerliKimlikler.size() == 1) {
+                        String tekId = gecerliKimlikler.iterator().next();
+                        urlBuilder.append("&mutfak_id=").append(java.net.URLEncoder.encode(tekId, "UTF-8"));
+                    } else {
+                        StringBuilder joined = new StringBuilder();
+                        for (String k : gecerliKimlikler) {
+                            if (k == null || k.trim().isEmpty()) continue;
+                            if (joined.length() > 0) joined.append(",");
+                            joined.append(k.trim());
+                        }
+                        if (joined.length() > 0) {
+                            urlBuilder.append("&mutfak_idleri=").append(java.net.URLEncoder.encode(joined.toString(), "UTF-8"));
+                        }
                     }
                 }
             }
+
             if (!tamYenileme && !sonAktifZaman.isEmpty()) {
                 urlBuilder.append("&son_zaman=").append(java.net.URLEncoder.encode(sonAktifZaman, "UTF-8"));
             }
@@ -332,14 +345,18 @@ public class SiparisDinleyiciServisi extends Service {
             JSONObject yanit = mariadbGetIstegiTam(urlBuilder.toString());
             if (yanit == null) return;
 
-            boolean yanitTamListe = yanit.optBoolean("tam_liste", tamYenileme);
-            JSONArray sonuclar = yanit.optJSONArray("veriler");
-            if (sonuclar == null) sonuclar = new JSONArray();
-
-            String yeniSonZaman = yanit.optString("son_zaman", yanit.optString("sunucu_zamani", ""));
+            String yeniSonZaman = yanit.optString("sunucu_zamani", yanit.optString("son_zaman", ""));
             if (!yeniSonZaman.isEmpty()) {
                 sonAktifZaman = yeniSonZaman;
             }
+
+            if (!ilkYukleme && !yanit.optBoolean("degisiklik_var", true)) {
+                return;
+            }
+
+            boolean yanitTamListe = yanit.optBoolean("tam_liste", tamYenileme);
+            JSONArray sonuclar = yanit.optJSONArray("veriler");
+            if (sonuclar == null) sonuclar = new JSONArray();
 
             if (ilkYukleme) {
                 for (int i = 0; i < sonuclar.length(); i++) {
@@ -348,7 +365,7 @@ public class SiparisDinleyiciServisi extends Service {
                     if (!docId.isEmpty()) {
                         bilinenSiparisIdleri.add(docId);
                         String durum = kayitMetin(kayit, "durum");
-                        if ("beklemede".equals(durum) || durum.isEmpty()) {
+                        if (durumUygunMu(durum, panelRolu)) {
                             aktifBekleyenSiparisIdleri.add(docId);
                         }
                     }
@@ -384,17 +401,25 @@ public class SiparisDinleyiciServisi extends Service {
                     sonAktifZaman = guncelleme;
                 }
 
-                String sipMutfakId = kayitMetin(kayit, "mutfak_id");
-                if (sipMutfakId.isEmpty()) sipMutfakId = kayitMetin(kayit, "mutfakId");
-
-                boolean mutfakUygun = tumMutfaklar
-                        || (sipMutfakId.isEmpty() && varsayilanMutfak)
-                        || gecerliKimlikler.contains(sipMutfakId);
-
-                if (!mutfakUygun) continue;
+                if ("sube".equalsIgnoreCase(panelRolu)) {
+                    String sipSubeId = kayitMetin(kayit, "sube_id");
+                    if (sipSubeId.isEmpty()) sipSubeId = kayitMetin(kayit, "subeId");
+                    if (!sipSubeId.isEmpty() && !sipSubeId.equals(hedefId)) continue;
+                } else if ("kurye".equalsIgnoreCase(panelRolu)) {
+                    String sipKuryeId = kayitMetin(kayit, "kurye_id");
+                    if (sipKuryeId.isEmpty()) sipKuryeId = kayitMetin(kayit, "kuryeId");
+                    if (!sipKuryeId.isEmpty() && !sipKuryeId.equals(hedefId)) continue;
+                } else {
+                    String sipMutfakId = kayitMetin(kayit, "mutfak_id");
+                    if (sipMutfakId.isEmpty()) sipMutfakId = kayitMetin(kayit, "mutfakId");
+                    boolean mutfakUygun = tumMutfaklar
+                            || (sipMutfakId.isEmpty() && varsayilanMutfak)
+                            || gecerliKimlikler.contains(sipMutfakId);
+                    if (!mutfakUygun) continue;
+                }
 
                 String durum = kayitMetin(kayit, "durum");
-                boolean beklemedeMi = "beklemede".equals(durum) || durum.isEmpty();
+                boolean beklemedeMi = durumUygunMu(durum, panelRolu);
                 if (!beklemedeMi) {
                     aktifBekleyenSiparisIdleri.remove(docId);
                     continue;
@@ -434,11 +459,11 @@ public class SiparisDinleyiciServisi extends Service {
             if (yeniBekleyenGeldi && ilkBekleyenDocId != null) {
                 aktifAlarmSiparisId = ilkBekleyenDocId;
                 manuelOnizlemeAktif = false;
-                alarmTetikle(ilkBekleyenKod, ilkBekleyenMusteri, ilkBekleyenTutar);
+                alarmTetikleRolle(panelRolu, ilkBekleyenKod, ilkBekleyenMusteri, ilkBekleyenTutar);
             } else if (aktifAlarmHalaBeklemede && ilkBekleyenDocId != null) {
                 if ((alarmOynatici == null || !alarmOynatici.isPlaying()) && !uygulamaOnPlanda && aktifAlarmSiparisId == null) {
                     aktifAlarmSiparisId = ilkBekleyenDocId;
-                    alarmTetikle(ilkBekleyenKod, ilkBekleyenMusteri, ilkBekleyenTutar);
+                    alarmTetikleRolle(panelRolu, ilkBekleyenKod, ilkBekleyenMusteri, ilkBekleyenTutar);
                 }
             }
 
@@ -531,12 +556,38 @@ public class SiparisDinleyiciServisi extends Service {
         }
     }
 
+    private static boolean durumUygunMu(String durum, String panelRolu) {
+        if ("sube".equalsIgnoreCase(panelRolu)) {
+            return "beklemede".equals(durum) || "yeni".equals(durum) || "hazirlaniyor".equals(durum) || durum.isEmpty();
+        }
+        if ("kurye".equalsIgnoreCase(panelRolu)) {
+            return "hazir".equals(durum) || "teslime_hazir".equals(durum) || "kuryede".equals(durum) || "kurye_bekliyor".equals(durum) || "beklemede".equals(durum) || durum.isEmpty();
+        }
+        return "beklemede".equals(durum) || durum.isEmpty();
+    }
+
     private void alarmTetikle(String siparisKodu, String musteriAdi, double tutar) {
+        alarmTetikleRolle("mutfak", siparisKodu, musteriAdi, tutar);
+    }
+
+    private void alarmTetikleRolle(String panelRolu, String siparisKodu, String musteriAdi, double tutar) {
         boolean ekranKapaliVeyaArkaPlan = !uygulamaOnPlanda || !ekranAcikMi();
         ekraniUyandir(ekranKapaliVeyaArkaPlan);
         sireniCal(true, 300, null);
         titret();
-        yuksekOncelikliBildirimGoster(siparisKodu, musteriAdi, tutar, ekranKapaliVeyaArkaPlan);
+
+        String baslik = "🚨 YENİ SİPARİŞ!";
+        if ("sube".equalsIgnoreCase(panelRolu)) {
+            baslik = "🏪 YENİ ŞUBE SİPARİŞİ!";
+        } else if ("kurye".equalsIgnoreCase(panelRolu)) {
+            baslik = "🛵 YENİ KURYE TESLİMATI!";
+        } else if ("mutfak".equalsIgnoreCase(panelRolu)) {
+            baslik = "🚨 YENİ MUTFAK SİPARİŞİ!";
+        }
+
+        String tutarMetni = tutar > 0 ? (" (" + Math.round(tutar) + " ₺)") : "";
+        String icerik = "#" + siparisKodu + " • " + musteriAdi + tutarMetni + " — Hemen onaylayın!";
+        yuksekOncelikliBildirimGosterOzel(baslik, icerik, ekranKapaliVeyaArkaPlan);
     }
 
     private boolean ekranAcikMi() {

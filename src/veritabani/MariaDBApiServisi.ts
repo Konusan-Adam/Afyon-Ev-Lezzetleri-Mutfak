@@ -33,6 +33,7 @@ export interface ApiSonuc<T = any> {
   son_zaman?: string;
   sunucu_zamani?: string;
   tam_liste?: boolean;
+  degisiklik_var?: boolean;
   degisiklik_yok?: boolean;
 }
 
@@ -310,11 +311,12 @@ export async function mariadbAktifSiparislerGetir<T = any>(secenek?: {
       const liste = Array.isArray(sonuc.veriler)
         ? sonuc.veriler.map((k) => belgeNormalizeEt<T>(k))
         : [];
+      const degisiklikYok = sonuc.degisiklik_var === false || sonuc.degisiklik_yok === true;
       return {
         veriler: liste,
-        sonZaman: sonuc.son_zaman || sonuc.sunucu_zamani,
-        tamListe: sonuc.tam_liste === true || !secenek?.sonZaman,
-        degisiklikYok: sonuc.degisiklik_yok === true,
+        sonZaman: sonuc.sunucu_zamani || sonuc.son_zaman,
+        tamListe: sonuc.tam_liste === true || (!secenek?.sonZaman && !degisiklikYok),
+        degisiklikYok,
       };
     }
   } catch (hata) {

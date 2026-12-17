@@ -16,6 +16,7 @@ export interface MutfakTipi {
   kapak_yakinlastirma?: number;
   hijyen_onayli_mi?: boolean;
   esnaf_muafiyet_onayli_mi?: boolean;
+  gida_kayit_onayli_mi?: boolean;
   onayli_mi?: boolean;
   onay_durumu?: string;
   acik_mi?: boolean;
@@ -220,10 +221,12 @@ export interface Kullanici {
   ilce?: string;
   adres?: string;
   calisma_modeli?: 'sube_tedarikcisi' | 'sadece_site_uygulama' | 'her_ikisi' | string;
-  hijyen_belgesi_durumu?: 'evet' | 'hayir_alacagim' | string;
-  esnaf_muafiyet_durumu?: 'evet' | 'hayir_alacagim' | string;
+  hijyen_belgesi_durumu?: 'var' | 'alacagim' | 'evet' | 'hayir_alacagim' | string;
+  esnaf_muafiyet_durumu?: 'var' | 'alacagim' | 'evet' | 'hayir_alacagim' | string;
+  gida_kayit_durumu?: 'var' | 'alacagim' | string;
   hijyen_onayli_mi?: boolean;
   esnaf_muafiyet_onayli_mi?: boolean;
+  gida_kayit_onayli_mi?: boolean;
   onayli_mi?: boolean;
   guvenlik_sorusu?: string;
   guvenlik_cevabi?: string;

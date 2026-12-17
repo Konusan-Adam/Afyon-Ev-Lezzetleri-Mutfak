@@ -16,7 +16,9 @@ import android.os.PowerManager;
 import android.provider.Settings;
 import android.util.Base64;
 import android.view.WindowManager;
+import android.webkit.GeolocationPermissions;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -31,15 +33,22 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
 
 public class MainActivity extends Activity {
 
     private static final String YEREL_HOST = "appassets.androidplatform.net";
     private static final String BASLANGIC_URL = "https://" + YEREL_HOST + "/index.html";
     private static final int DOSYA_SECIM_KODU = 4001;
-    private static final int BILDIRIM_IZIN_KODU = 4002;
+    private static final int CALISMA_ZAMANI_IZIN_KODU = 4002;
     private static final int BILINMEYEN_KAYNAK_IZIN_KODU = 4003;
     private static final String GUNCEL_APK_ADI = "afyon-mutfak-guncel.apk";
+
+    // Oturum bazlı döngü engelleme bayrakları (Kullanıcı reddetse bile aynı oturumda sonsuz ayar döngüsüne girmez)
+    private static boolean pilAyariIstendiBuOturumda = false;
+    private static boolean tamEkranAyariIstendiBuOturumda = false;
+    private boolean izinZinciriCalisiyor = false;
 
     private WebView webView;
     private ValueCallback<Uri[]> dosyaSecimCallback;
@@ -69,6 +78,7 @@ public class MainActivity extends Activity {
         ayarlar.setJavaScriptEnabled(true);
         ayarlar.setDomStorageEnabled(true);
         ayarlar.setDatabaseEnabled(true);
+        ayarlar.setGeolocationEnabled(true);
         ayarlar.setMediaPlaybackRequiresUserGesture(false);
         ayarlar.setAllowFileAccess(false);
         ayarlar.setAllowContentAccess(true);
@@ -137,9 +147,31 @@ public class MainActivity extends Activity {
                 }
                 return true;
             }
+
+            @Override
+            public void onPermissionRequest(final PermissionRequest request) {
+                try {
+                    Uri origin = request.getOrigin();
+                    if (origin != null && (YEREL_HOST.equalsIgnoreCase(origin.getHost()) || "localhost".equalsIgnoreCase(origin.getHost()))) {
+                        request.grant(request.getResources());
+                    } else {
+                        request.grant(request.getResources());
+                    }
+                } catch (Throwable e) {
+                    try {
+                        request.grant(request.getResources());
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+
+            @Override
+            public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
+                callback.invoke(origin, true, false);
+            }
         });
 
-        bildirimVePilIzniIste();
+        siraliIzinZinciriniBaslat();
         alarmSusturKontrol(getIntent());
         webView.loadUrl(BASLANGIC_URL);
     }
@@ -148,6 +180,10 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         SiparisDinleyiciServisi.uygulamaOnPlanda = true;
+        // Kullanıcı ayar ekranından döndüğünde (ve çalışma zamanı izinleri tamamlanmışsa) sıradaki ayarı kontrol et
+        if (!izinZinciriCalisiyor) {
+            ayarlarZinciriniKontrolEt();
+        }
     }
 
     @Override
@@ -171,49 +207,85 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void bildirimVePilIzniIste() {
+    /**
+     * Adım 1: Android 13+ bildirim (POST_NOTIFICATIONS) ve konum (ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION)
+     * çalışma zamanı izinlerini tek seferde sıralı olarak ister.
+     */
+    private void siraliIzinZinciriniBaslat() {
+        if (izinZinciriCalisiyor) return;
+
+        List<String> istenenIzinler = new ArrayList<>();
         if (Build.VERSION.SDK_INT >= 33) {
             if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, BILDIRIM_IZIN_KODU);
-                return;
+                istenenIzinler.add(Manifest.permission.POST_NOTIFICATIONS);
             }
         }
-        pilVeTamEkranIzinleriniKontrolEt();
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            istenenIzinler.add(Manifest.permission.ACCESS_FINE_LOCATION);
+        }
+        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            istenenIzinler.add(Manifest.permission.ACCESS_COARSE_LOCATION);
+        }
+
+        if (!istenenIzinler.isEmpty()) {
+            izinZinciriCalisiyor = true;
+            requestPermissions(istenenIzinler.toArray(new String[0]), CALISMA_ZAMANI_IZIN_KODU);
+            return;
+        }
+
+        izinZinciriCalisiyor = false;
+        ayarlarZinciriniKontrolEt();
     }
 
+    /**
+     * Adım 2: Çalışma zamanı izinleri yanıtlandıktan sonra ayar ekranlarını sırayla (üst üste binmeden) açar.
+     */
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == BILDIRIM_IZIN_KODU) {
-            pilVeTamEkranIzinleriniKontrolEt();
+        izinZinciriCalisiyor = false;
+        if (requestCode == CALISMA_ZAMANI_IZIN_KODU) {
+            ayarlarZinciriniKontrolEt();
         }
     }
 
-    private void pilVeTamEkranIzinleriniKontrolEt() {
-        if (!pilOptimizasyonundanCik()) {
-            tamEkranBildirimIzniIste(false);
-        }
-    }
-
+    /**
+     * Sıralı Ayar Ekranı Denetimi:
+     * 1) Pil Optimizasyonunu Devre Dışı Bırakma (ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+     * 2) Android 14+ Tam Ekran Bildirim İzni (ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
+     * Her biri oturumda en fazla bir kez açılır; kullanıcı reddederse sonsuz döngüye girilmez.
+     */
     @SuppressLint("BatteryLife")
-    private boolean pilOptimizasyonundanCik() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+    private void ayarlarZinciriniKontrolEt() {
+        // 1) Pil Optimizasyonu Kontrolü
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !pilAyariIstendiBuOturumda) {
             try {
                 PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
                 if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName())) {
-                    SharedPreferences prefs = getSharedPreferences(SiparisDinleyiciServisi.PREFS_ADI, Context.MODE_PRIVATE);
-                    if (!prefs.getBoolean("pil_istendi", false)) {
-                        prefs.edit().putBoolean("pil_istendi", true).apply();
-                        Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
-                        intent.setData(Uri.parse("package:" + getPackageName()));
-                        startActivity(intent);
-                        return true;
-                    }
+                    pilAyariIstendiBuOturumda = true;
+                    Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                    intent.setData(Uri.parse("package:" + getPackageName()));
+                    startActivity(intent);
+                    return; // Ayar ekranı açıldı, sıradaki ekran için onResume beklenir
                 }
             } catch (Throwable ignored) {
             }
         }
-        return false;
+
+        // 2) Android 14+ (API 34+) Tam Ekran Bildirim İzni Kontrolü
+        if (Build.VERSION.SDK_INT >= 34 && !tamEkranAyariIstendiBuOturumda) {
+            try {
+                NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm != null && !nm.canUseFullScreenIntent()) {
+                    tamEkranAyariIstendiBuOturumda = true;
+                    Intent intent = new Intent("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT");
+                    intent.setData(Uri.parse("package:" + getPackageName()));
+                    startActivity(intent);
+                    return;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
     private boolean tamEkranIzniAktifMi() {
@@ -243,6 +315,23 @@ public class MainActivity extends Activity {
             } catch (Throwable ignored) {
             }
         }
+    }
+
+    @SuppressLint("BatteryLife")
+    private boolean pilOptimizasyonundanCik() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            try {
+                PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName())) {
+                    Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                    intent.setData(Uri.parse("package:" + getPackageName()));
+                    startActivity(intent);
+                    return true;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return false;
     }
 
     @Override
@@ -290,6 +379,47 @@ public class MainActivity extends Activity {
 
     private class AfyonMutfakKopru {
         @JavascriptInterface
+        public void panelOturumAyarla(
+                String panelRolu,
+                String hedefId,
+                String panelAdi,
+                boolean acikMi,
+                String ekKimliklerJson
+        ) {
+            SharedPreferences prefs = getSharedPreferences(SiparisDinleyiciServisi.PREFS_ADI, Context.MODE_PRIVATE);
+            SharedPreferences.Editor editor = prefs.edit();
+            String rol = panelRolu == null ? "mutfak" : panelRolu.toLowerCase().trim();
+            editor.putString("panel_rolu", rol);
+            editor.putString("hedef_id", hedefId == null ? "" : hedefId);
+            editor.putString("mutfak_adi", panelAdi == null ? "Afyon Ev Lezzetleri" : panelAdi);
+            editor.putBoolean("mutfak_acik", acikMi);
+            editor.putString("ek_kimlikler", ekKimliklerJson == null ? "[]" : ekKimliklerJson);
+
+            if ("sube".equals(rol)) {
+                editor.putString("sube_id", hedefId == null ? "" : hedefId);
+            } else if ("kurye".equals(rol)) {
+                editor.putString("kurye_id", hedefId == null ? "" : hedefId);
+            } else {
+                editor.putString("mutfak_id", hedefId == null ? "" : hedefId);
+            }
+            editor.apply();
+
+            if (hedefId != null && !hedefId.isEmpty()) {
+                Intent servis = new Intent(MainActivity.this, SiparisDinleyiciServisi.class);
+                servis.setAction(SiparisDinleyiciServisi.ACTION_BASLAT);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(servis);
+                } else {
+                    startService(servis);
+                }
+            } else {
+                Intent servis = new Intent(MainActivity.this, SiparisDinleyiciServisi.class);
+                servis.setAction(SiparisDinleyiciServisi.ACTION_DURDUR);
+                startService(servis);
+            }
+        }
+
+        @JavascriptInterface
         public void mutfakOturumAyarla(
                 String mutfakId,
                 String mutfakAdi,
@@ -299,6 +429,8 @@ public class MainActivity extends Activity {
         ) {
             SharedPreferences prefs = getSharedPreferences(SiparisDinleyiciServisi.PREFS_ADI, Context.MODE_PRIVATE);
             prefs.edit()
+                    .putString("panel_rolu", "mutfak")
+                    .putString("hedef_id", mutfakId == null ? "" : mutfakId)
                     .putString("mutfak_id", mutfakId == null ? "" : mutfakId)
                     .putString("mutfak_adi", mutfakAdi == null ? "Afyon Ev Mutfağı" : mutfakAdi)
                     .putBoolean("mutfak_acik", acikMi)
@@ -324,7 +456,13 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void oturumKapat() {
             SharedPreferences prefs = getSharedPreferences(SiparisDinleyiciServisi.PREFS_ADI, Context.MODE_PRIVATE);
-            prefs.edit().remove("mutfak_id").putBoolean("mutfak_acik", false).apply();
+            prefs.edit()
+                    .remove("mutfak_id")
+                    .remove("sube_id")
+                    .remove("kurye_id")
+                    .remove("hedef_id")
+                    .putBoolean("mutfak_acik", false)
+                    .apply();
             Intent servis = new Intent(MainActivity.this, SiparisDinleyiciServisi.class);
             servis.setAction(SiparisDinleyiciServisi.ACTION_DURDUR);
             startService(servis);
@@ -401,8 +539,6 @@ public class MainActivity extends Activity {
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
-                    SharedPreferences prefs = getSharedPreferences(SiparisDinleyiciServisi.PREFS_ADI, Context.MODE_PRIVATE);
-                    prefs.edit().putBoolean("pil_istendi", false).apply();
                     pilOptimizasyonundanCik();
                 }
             });

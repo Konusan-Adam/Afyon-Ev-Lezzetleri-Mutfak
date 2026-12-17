@@ -127,7 +127,8 @@ export async function fcmBildirimleriniBaslatVeTokenKaydet(parametreler: {
     rol === 'gel_al' ||
     rol === 'kurye' ||
     rol === 'yonetici' ||
-    rol === 'admin';
+    rol === 'admin' ||
+    rol === 'patron';
   if (!uygunRol) return null;
 
   try {
@@ -156,11 +157,19 @@ export async function fcmBildirimleriniBaslatVeTokenKaydet(parametreler: {
     if (!token) return null;
 
     const hedefTablo = fcmHedefTabloBelirle(kullanici.rol);
-    const hedefId = String(
-      hedefKayitId ||
-        (hedefTablo === 'mutfaklar' ? kullanici.mutfak_id || kullanici.id : kullanici.id) ||
-        ''
-    ).trim();
+    let cozulmusHedefId = '';
+    if (hedefTablo === 'mutfaklar') {
+      cozulmusHedefId = String(
+        hedefKayitId || kullanici.mutfak_id || kullanici.kimlik || kullanici.id || ''
+      ).trim();
+    } else if (hedefTablo === 'gel_al_subeleri') {
+      cozulmusHedefId = String(
+        hedefKayitId || kullanici.sube_id || kullanici.kimlik || kullanici.id || ''
+      ).trim();
+    } else {
+      cozulmusHedefId = String(hedefKayitId || kullanici.id || kullanici.kimlik || '').trim();
+    }
+    const hedefId = cozulmusHedefId;
     if (!hedefId) return token;
 
     const imza = `${hedefTablo}:${hedefId}:${token}`;

@@ -1,8 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
 import {
-  koleksiyonuCanliDinle,
-  koleksiyonFiltreliCanliDinle,
+  aktifSiparisleriCanliDinle,
 } from '@/src/veritabani/FirebaseKoleksiyonServisi';
 import { mutfakZiliCal, mutfakZiliDurdur } from './MutfakZilServisi';
 import { androidKopruMevcutMu, androidZilSustur } from './AndroidKopruServisi';
@@ -305,16 +304,14 @@ export function useMutfakBildirimleri(
       bildirimIsleyiciRef.current = bildirimListesiniIsle;
 
       if (!disaridanBesleniyor) {
-        abonelikDurdur = tumMutfaklariDinle
-          ? koleksiyonuCanliDinle<any>('siparisler', bildirimListesiniIsle)
-          : koleksiyonFiltreliCanliDinle<any>(
-              'siparisler',
-              'mutfak_id',
-              'in',
-              Array.from(tumGecerliKimlikler),
-              bildirimListesiniIsle,
-              150
-            );
+        abonelikDurdur = aktifSiparisleriCanliDinle<any>(
+          {
+            koleksiyon: 'siparisler',
+            mutfakIdleri: tumMutfaklariDinle ? undefined : Array.from(tumGecerliKimlikler),
+            maks: 150,
+          },
+          bildirimListesiniIsle
+        );
       }
     } else {
       bildirimIsleyiciRef.current = null;

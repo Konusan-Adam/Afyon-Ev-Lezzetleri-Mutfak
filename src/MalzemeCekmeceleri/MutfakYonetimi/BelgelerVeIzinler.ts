@@ -17,7 +17,7 @@ export type BelgeOnayDurumu =
 
 export interface AsciYasalBelgeleri {
   hijyenBelgesiVarMi: boolean;
-  hijyenBeyan?: 'evet' | 'alacagim' | 'hayir_alacagim' | string;
+  hijyenBeyan?: 'var' | 'alacagim' | 'evet' | 'hayir_alacagim' | string;
   hijyenBarkodNo?: string;
   hijyenBelgeGorseliUrl?: string;
   hijyenVerilisTarihi?: string;
@@ -26,7 +26,7 @@ export interface AsciYasalBelgeleri {
   hijyenRedSebebi?: string;
 
   esnafMuafiyetVarMi: boolean;
-  muafiyetBeyan?: 'evet' | 'alacagim' | 'hayir_alacagim' | string;
+  muafiyetBeyan?: 'var' | 'alacagim' | 'evet' | 'hayir_alacagim' | string;
   vergiMuafiyetNo?: string;
   vergiDairesi?: string;
   muafiyetBelgeGorseliUrl?: string;
@@ -34,6 +34,15 @@ export interface AsciYasalBelgeleri {
   muafiyetVerilisTarihi?: string;
   muafiyetOnayDurumu: BelgeOnayDurumu;
   muafiyetRedSebebi?: string;
+
+  gidaKayitBeyan?: 'var' | 'alacagim' | string;
+  gidaKayitVarMi?: boolean;
+  gidaKayitNo?: string;
+  gidaKayitKurum?: string;
+  gidaKayitTarihi?: string;
+  gidaKayitBelgeGorseliUrl?: string;
+  gidaKayitOnayDurumu?: BelgeOnayDurumu;
+  gidaKayitRedSebebi?: string;
 
   isletmeKayitNo?: string;
   isletmeKayitGorseliUrl?: string;
@@ -104,7 +113,7 @@ export const RESMI_BELGE_REHBERI = {
   },
 };
 
-export type BelgeBeyanDurumu = 'evet' | 'hayir_alacagim' | '';
+export type BelgeBeyanDurumu = 'var' | 'alacagim' | '';
 
 export interface BelgeDurumOzeti {
   rozetMetni: string;
@@ -120,24 +129,19 @@ export function belgeBeyaniniCozumle(
   belgeKayitBeyani?: string
 ): BelgeBeyanDurumu {
   if (
-    belgelerVarMi === false ||
     belgeKayitBeyani === 'alacagim' ||
-    belgeKayitBeyani === 'hayir_alacagim'
+    belgeKayitBeyani === 'hayir_alacagim' ||
+    belgelerVarMi === false
   ) {
-    return 'hayir_alacagim';
+    return 'alacagim';
   }
   if ((belgeNo && belgeNo.trim() !== '') || (gorselUrl && gorselUrl.trim() !== '')) {
-    return 'evet';
+    return 'var';
   }
-  if (belgeKayitBeyani === 'evet') return 'evet';
-  if (
-    kullaniciBeyani === 'evet' ||
-    kullaniciBeyani === 'hayir_alacagim' ||
-    kullaniciBeyani === 'alacagim'
-  ) {
-    return kullaniciBeyani === 'alacagim' ? 'hayir_alacagim' : kullaniciBeyani;
-  }
-  if (belgelerVarMi === true) return 'evet';
+  if (belgeKayitBeyani === 'var' || belgeKayitBeyani === 'evet') return 'var';
+  if (kullaniciBeyani === 'var' || kullaniciBeyani === 'evet') return 'var';
+  if (kullaniciBeyani === 'alacagim' || kullaniciBeyani === 'hayir_alacagim') return 'alacagim';
+  if (belgelerVarMi === true) return 'var';
   return '';
 }
 
@@ -151,7 +155,7 @@ export function belgeGercektenOnayliMi(params: {
   const { kokOnayFlag, onayDurumu, belgeVarMi, belgeBeyan, seciliBeyan } = params;
 
   if (
-    seciliBeyan === 'hayir_alacagim' ||
+    seciliBeyan === 'alacagim' ||
     belgeVarMi === false ||
     belgeBeyan === 'alacagim' ||
     belgeBeyan === 'hayir_alacagim' ||
@@ -176,11 +180,11 @@ export function belgeDurumOzetiGetir(
   onayDurumu?: string,
   redSebebi?: string
 ): BelgeDurumOzeti {
-  if (beyan === 'hayir_alacagim') {
+  if (beyan === 'alacagim') {
     return {
       rozetMetni: 'Belge Yok (Alacağım)',
       rozetSinifi: 'bg-rose-950/80 text-rose-300 border-rose-700',
-      bilgiNotu: `Belge Yok (Alacağım) beyanında bulundunuz. Belgenizi aldıktan sonra ${numaraAdi} bilginizi veya fotoğrafını buraya ekleyip kaydediniz.`,
+      bilgiNotu: `Hayır, yok (Alacağım) beyanında bulundunuz. Belgenizi aldıktan sonra ${numaraAdi} bilginizi veya fotoğrafını buraya ekleyip kaydediniz.`,
     };
   }
   if (onayDurumu === 'reddedildi') {
@@ -216,18 +220,77 @@ export function belgeDurumOzetiGetir(
       bilgiNotu: 'Belge bilginiz veya fotoğrafınız kaydedildi. Patron Masası doğrulaması bekleniyor.',
     };
   }
-  if (beyan === 'evet') {
+  if (beyan === 'var') {
     return {
-      rozetMetni: 'Var Beyanı — No Girin',
+      rozetMetni: 'Var Beyanı — No/Görsel Girin',
       rozetSinifi: 'bg-amber-950/80 text-amber-300 border-amber-600',
-      bilgiNotu: `Kayıtta "Evet, var" beyanında bulundunuz. Doğrulama için ${numaraAdi} bilginizi girip veya fotoğrafını yükleyip kaydediniz.`,
+      bilgiNotu: `"Evet, belgem var" seçtiniz. Kaydetmek için ${numaraAdi} bilginizi girin veya belge görselini yükleyin.`,
     };
   }
   return {
-    rozetMetni: 'Eksik',
-    rozetSinifi: 'bg-amber-950/80 text-amber-300 border-amber-700',
-    bilgiNotu: '',
+    rozetMetni: 'Belge Girilmedi',
+    rozetSinifi: 'bg-rose-950/80 text-amber-300 border-amber-500/70',
+    bilgiNotu: `Bu belge için henüz seçim veya yükleme yapılmadı. "Evet, belgem var" seçip ${numaraAdi} / görsel yükleyin ya da "Hayır, yok (Alacağım)" seçeneğini işaretleyin.`,
   };
+}
+
+export interface UcZorunluBelgeGirdisi {
+  hijyenBeyan: BelgeBeyanDurumu;
+  hijyenBarkodNo?: string;
+  hijyenKurum?: string;
+  hijyenVerilisTarihi?: string;
+  hijyenBelgeGorseliUrl?: string;
+
+  muafiyetBeyan: BelgeBeyanDurumu;
+  vergiMuafiyetNo?: string;
+  vergiDairesi?: string;
+  muafiyetVerilisTarihi?: string;
+  muafiyetBelgeGorseliUrl?: string;
+
+  gidaKayitBeyan: BelgeBeyanDurumu;
+  gidaKayitNo?: string;
+  gidaKayitKurum?: string;
+  gidaKayitTarihi?: string;
+  gidaKayitBelgeGorseliUrl?: string;
+}
+
+export function tekBelgeDogrula(params: {
+  belgeAdi: string;
+  beyan: BelgeBeyanDurumu;
+  numara?: string;
+  gorselUrl?: string;
+}): string | null {
+  const { belgeAdi, beyan, numara, gorselUrl } = params;
+  if (beyan !== 'var' && beyan !== 'alacagim') {
+    return `${belgeAdi} için "Evet, belgem var" veya "Hayır, yok (Alacağım)" seçimi yapmanız zorunludur.`;
+  }
+  if (beyan === 'var' && !(numara || '').trim() && !(gorselUrl || '').trim()) {
+    return `${belgeAdi} için "Evet, belgem var" seçtiniz; lütfen belge/barkod/kayıt numarası girin veya belge fotoğrafını yükleyin.`;
+  }
+  return null;
+}
+
+export function ucZorunluBelgeDogrula(girdi: UcZorunluBelgeGirdisi): string | null {
+  return (
+    tekBelgeDogrula({
+      belgeAdi: 'MEB Hijyen Eğitimi Sertifikası',
+      beyan: girdi.hijyenBeyan,
+      numara: girdi.hijyenBarkodNo,
+      gorselUrl: girdi.hijyenBelgeGorseliUrl,
+    }) ||
+    tekBelgeDogrula({
+      belgeAdi: 'GVK 9/10 Esnaf Vergi Muafiyeti',
+      beyan: girdi.muafiyetBeyan,
+      numara: girdi.vergiMuafiyetNo,
+      gorselUrl: girdi.muafiyetBelgeGorseliUrl,
+    }) ||
+    tekBelgeDogrula({
+      belgeAdi: 'Gıda Kayıt / İşletme Belgesi',
+      beyan: girdi.gidaKayitBeyan,
+      numara: girdi.gidaKayitNo,
+      gorselUrl: girdi.gidaKayitBelgeGorseliUrl,
+    })
+  );
 }
 
 // 3 günde bir zil + bildirim aralığı
@@ -355,13 +418,22 @@ export function eksikBelgeDurumuAnalizEt(
         b.muafiyetBeyan === 'hayir_alacagim'));
 
   const isletmeKayitBilgiVar = Boolean(
-    (typeof b.isletmeKayitGorseliUrl === 'string' && b.isletmeKayitGorseliUrl.trim()) ||
+    (typeof b.gidaKayitBelgeGorseliUrl === 'string' && b.gidaKayitBelgeGorseliUrl.trim()) ||
+      (typeof b.gidaKayitNo === 'string' && b.gidaKayitNo.trim()) ||
+      (typeof b.isletmeKayitGorseliUrl === 'string' && b.isletmeKayitGorseliUrl.trim()) ||
       (typeof b.isletmeKayitNo === 'string' && b.isletmeKayitNo.trim())
   );
-  const isletmeKayitOnayli = b.isletmeKayitOnayDurumu === 'onaylandi';
-  const isletmeKayitReddedildi = b.isletmeKayitOnayDurumu === 'reddedildi';
+  const gidaKayitDurum = b.gidaKayitOnayDurumu || b.isletmeKayitOnayDurumu;
+  const isletmeKayitOnayli = Boolean(
+    mutfakKaydi?.gida_kayit_onayli_mi === true || gidaKayitDurum === 'onaylandi'
+  );
+  const isletmeKayitReddedildi = gidaKayitDurum === 'reddedildi';
   const isletmeKayitEksik =
-    isletmeKayitReddedildi || (!isletmeKayitOnayli && !isletmeKayitBilgiVar);
+    isletmeKayitReddedildi ||
+    (!isletmeKayitOnayli &&
+      (!isletmeKayitBilgiVar ||
+        b.gidaKayitVarMi === false ||
+        b.gidaKayitBeyan === 'alacagim'));
 
   const calismaRuhsatiBilgiVar = Boolean(
     (typeof b.calismaRuhsatiGorseliUrl === 'string' && b.calismaRuhsatiGorseliUrl.trim()) ||
@@ -406,11 +478,11 @@ export function eksikBelgeDurumuAnalizEt(
     {
       kimlik: 'isletme_kayit',
       adimNo: 3,
-      baslik: 'Tarım Bakanlığı Gıda İşletme Kayıt Belgesi',
-      kisaBaslik: 'İşletme Kayıt',
-      aciklama: 'İl/İlçe Tarım ve Orman Müdürlüğünden alınan Gıda İşletme Kayıt Belgesi (TR-03-...).',
+      baslik: 'Gıda Kayıt / İşletme Belgesi (Tarım Md.)',
+      kisaBaslik: 'Gıda Kayıt',
+      aciklama: 'İl/İlçe Tarım ve Orman Müdürlüğünden alınan Gıda Kayıt / İşletme Belgesi (TR-03-...).',
       tamamlandiMi: !isletmeKayitEksik,
-      onayDurumu: b.isletmeKayitOnayDurumu || (isletmeKayitOnayli ? 'onaylandi' : 'yuklenmedi'),
+      onayDurumu: gidaKayitDurum || (isletmeKayitOnayli ? 'onaylandi' : 'yuklenmedi'),
     },
   ];
 

@@ -85,7 +85,7 @@ import {
 } from '@/src/MalzemeCekmeceleri/MutfakYonetimi/BelgelerVeIzinler';
 import { mutfakRoluMu, telefonAdaylariniUret } from '@/src/MalzemeCekmeceleri/Mutfak/mutfakKullaniciSorgusu';
 import { mutfakHesapDurumuKontrolEt } from '@/src/MalzemeCekmeceleri/kullaniciIslemleri';
-import { fcmBildirimleriniBaslatVeTokenKaydet } from '@/src/MalzemeCekmeceleri/FcmBildirimServisi';
+import { fcmBildirimleriniBaslatVeTokenKaydet, fcmHedefTabloBelirle } from '@/src/MalzemeCekmeceleri/FcmBildirimServisi';
 
 function telefonRakamTemizle(tel?: string): string {
   if (!tel) return '';
@@ -392,10 +392,14 @@ export const MutfakPaneli: React.FC = () => {
     androidZilTercihiniSenkronizeEt();
   }, [oturumYetkiliMi, canliSatisYetkiliMi, mutfakId, mutfakAdi, mutfakAcik, mutfakKaydi?.id, mutfakKaydi?.kimlik, aktifKullanici?.rol]);
 
-  // Web/PWA oturumu açıldığında FCM bildirim izni isteyip token'ı mutfaklar/hedef_id altına kaydet
+  // Web/PWA oturumu açıldığında FCM bildirim izni isteyip token'ı doğru hedef_tablo / hedef_id altına kaydet
   useEffect(() => {
     if (!oturumYetkiliMi || !aktifKullanici) return;
-    const hedefKayitId = mutfakKaydi?.id || mutfakKaydi?.kimlik || mutfakId || aktifKullanici.id;
+    const hedefTablo = fcmHedefTabloBelirle(aktifKullanici.rol);
+    const hedefKayitId =
+      hedefTablo === 'mutfaklar'
+        ? mutfakKaydi?.id || mutfakKaydi?.kimlik || aktifKullanici.mutfak_id || mutfakId
+        : undefined;
     void fcmBildirimleriniBaslatVeTokenKaydet({
       kullanici: aktifKullanici,
       hedefKayitId,

@@ -72,7 +72,11 @@ export const BelgeAdimCubugu: React.FC<BelgeAdimCubuguProps> = ({
               <div className="min-w-0">
                 <div className="text-[11px] font-extrabold truncate">{adim.kisaBaslik}</div>
                 <div className="text-[10px] opacity-80 truncate">
-                  {adim.tamamlandiMi ? 'Yüklendi ✓' : 'Yüklemeniz Gerekli'}
+                  {adim.onayDurumu === 'onaylandi'
+                    ? 'Onaylandı ✓'
+                    : adim.tamamlandiMi
+                    ? 'Yüklendi ✓'
+                    : 'Belge Girilmedi'}
                 </div>
               </div>
             </button>

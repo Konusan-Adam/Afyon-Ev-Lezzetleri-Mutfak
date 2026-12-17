@@ -14,7 +14,12 @@ import {
 } from 'lucide-react';
 import { GUVENLIK_SORULARI } from '@/src/MalzemeCekmeceleri/GuvenlikSorusuServisi';
 import { HukukiSozlesme } from '@/src/MalzemeCekmeceleri/HukukVeSozlesmeler/tipler';
+import {
+  UcZorunluBelgeGirdisi,
+  ucZorunluBelgeDogrula,
+} from '@/src/MalzemeCekmeceleri/MutfakYonetimi/BelgelerVeIzinler';
 import { GorunmezBotTuzagi } from './GorunmezBotTuzagi';
+import { KayitBelgeSecici } from './KayitBelgeSecici';
 
 export type MutfakTuruSecimi = 'ev_mutfagi' | 'ticari_restoran';
 
@@ -45,6 +50,9 @@ interface MutfakKayitFormuProps {
   onayliTurler: Record<string, boolean>;
   sozlesmeOnayDegistir: (tur: string, onayli: boolean) => void;
   sozlesmeOkuAc: (tur: string) => void;
+  belgeGirdisi: UcZorunluBelgeGirdisi;
+  belgeGirdisiDegistir: (guncel: UcZorunluBelgeGirdisi) => void;
+  onBelgeHata?: (mesaj: string) => void;
   botTuzagi: string;
   botTuzagiDegistir: (deger: string) => void;
   yukleniyor: boolean;
@@ -80,6 +88,9 @@ export const MutfakKayitFormu: React.FC<MutfakKayitFormuProps> = ({
   onayliTurler,
   sozlesmeOnayDegistir,
   sozlesmeOkuAc,
+  belgeGirdisi,
+  belgeGirdisiDegistir,
+  onBelgeHata,
   botTuzagi,
   botTuzagiDegistir,
   yukleniyor,
@@ -88,6 +99,8 @@ export const MutfakKayitFormu: React.FC<MutfakKayitFormuProps> = ({
   onGonder,
 }) => {
   const ticariMi = mutfakTuru === 'ticari_restoran';
+  const belgeHatasi = ucZorunluBelgeDogrula(belgeGirdisi);
+  const belgelerTamam = belgeHatasi === null;
 
   return (
     <form onSubmit={onGonder} className="flex-1 min-h-0 flex flex-col">
@@ -361,15 +374,29 @@ export const MutfakKayitFormu: React.FC<MutfakKayitFormuProps> = ({
             </p>
           )}
         </div>
+
+        {/* 3 Zorunlu Resmi Belge Alanı */}
+        <KayitBelgeSecici
+          degerler={belgeGirdisi}
+          onDegistir={belgeGirdisiDegistir}
+          ticariMi={ticariMi}
+          onHata={onBelgeHata}
+        />
+
+        {belgeHatasi && (
+          <div className="p-2.5 rounded-xl bg-amber-950/50 border border-amber-500/40 text-[11px] text-amber-200 font-medium">
+            {belgeHatasi}
+          </div>
+        )}
       </div>
 
       {/* Sabit Alt İşlem Çubuğu */}
       <div className="shrink-0 px-4 sm:px-6 py-3 border-t border-purple-900/40 bg-[#130519]">
         <button
           type="submit"
-          disabled={yukleniyor || !sozlesmelerTamam || kilitliMi}
+          disabled={yukleniyor || !sozlesmelerTamam || !belgelerTamam || kilitliMi}
           className={`w-full py-3 rounded-xl text-xs font-extrabold transition-all flex items-center justify-center gap-2 ${
-            yukleniyor || !sozlesmelerTamam || kilitliMi
+            yukleniyor || !sozlesmelerTamam || !belgelerTamam || kilitliMi
               ? 'bg-gray-800/80 text-gray-500 border border-gray-700/70 cursor-not-allowed'
               : 'bg-amber-500 hover:bg-amber-400 text-purple-950 shadow-lg shadow-amber-500/20 cursor-pointer'
           }`}

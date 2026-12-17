@@ -59,17 +59,9 @@ export const MutfakDukkanimSekmesi: React.FC<MutfakDukkanimSekmesiProps> = ({
     [mutfakId, mutfakKaydi]
   );
 
-  const belgeBolumBasligi = belgeAnaliz.hijyenEksik
-    ? 'Hijyen Belgem'
-    : belgeAnaliz.ikinciBelgeEksik
-    ? belgeAnaliz.ticariMi
-      ? 'Hijyen & Vergi Levhası Belgelerim'
-      : 'Hijyen & Esnaf Muafiyet Belgelerim'
-    : 'Resmi Belgelerim';
+  const belgeBolumBasligi = 'Zorunlu Belgeler';
 
-  const belgeBolumAltBasligi = belgeAnaliz.hijyenEksik
-    ? 'MEB Hijyen Eğitimi Belgesi yükleme ve onay durumu'
-    : 'Resmi izinler, belge yükleme ve onay durumu';
+  const belgeBolumAltBasligi = 'MEB Hijyen, Vergi Muafiyeti ve Gıda Kayıt belgeleri yükleme ve onay durumu';
 
   useEffect(() => {
     if (acikBolumIstegi?.bolum) {

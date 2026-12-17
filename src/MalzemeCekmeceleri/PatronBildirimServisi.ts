@@ -3,7 +3,7 @@ import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
 import { 
   belgeKaydet, 
   belgeSil, 
-  koleksiyonuCanliDinle 
+  aktifSiparisleriCanliDinle 
 } from '@/src/veritabani/FirebaseKoleksiyonServisi';
 
 export type PatronBildirimTuru = 
@@ -15,12 +15,14 @@ export type PatronBildirimTuru =
   | 'hakedis_talebi'
   | 'yeni_siparis'
   | 'eksik_belge'
+  | 'belge_ekle'
   | 'siparis_durumu'
   | 'genel';
 
 export interface PatronBildirimi {
   id: string;
   tur: PatronBildirimTuru;
+  tip?: PatronBildirimTuru;
   baslik: string;
   detay: string;
   tarihSaat: string;
@@ -166,6 +168,7 @@ export const patronBildirimiEkle = (
   const yeniBildirim: PatronBildirimi = {
     id: 'bildirim_' + Date.now().toString() + '_' + Math.random().toString(36).substring(2, 6),
     tur,
+    tip: tur,
     baslik,
     detay,
     tarihSaat: new Date().toLocaleString('tr-TR'),
@@ -248,7 +251,9 @@ export function usePatronBildirimleri() {
     // 1. Canlı Firebase dinle (tek dinleyici ile ilk yükleme ve güncellemeleri al)
     let abonelikDurdur = () => {};
     if (canliFirebaseAktifMi()) {
-      abonelikDurdur = koleksiyonuCanliDinle<PatronBildirimi>('patron_bildirimleri', (fbBildirimler) => {
+      abonelikDurdur = aktifSiparisleriCanliDinle<PatronBildirimi>(
+        { koleksiyon: 'patron_bildirimleri', maks: 40 },
+        (fbBildirimler) => {
         if (!aktif) return;
         if (fbBildirimler && Array.isArray(fbBildirimler)) {
           fbBildirimler.sort((a, b) => (b.id > a.id ? 1 : -1));
@@ -275,7 +280,7 @@ export function usePatronBildirimleri() {
         } else {
           ilkYuklemeBittiRef.current = true;
         }
-      }, 40);
+      });
     } else {
       ilkYuklemeBittiRef.current = true;
     }

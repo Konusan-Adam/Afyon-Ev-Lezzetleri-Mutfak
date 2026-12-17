@@ -38,13 +38,6 @@ interface MutfakBelgelerSekmesiProps {
 
 const VARSAYILAN_MUTFAK_IDLER = ['m1', 'asci_fatma_01', 'mutfak-fatma-teyze', 'mutfak-1'];
 
-function mutfakBelgesiEslesirMi(doc: any, mutfakId: string): boolean {
-  const docId = doc?.id || doc?.kimlik;
-  if (!docId && !doc?.sahip_id) return false;
-  if (docId === mutfakId || doc?.sahip_id === mutfakId) return true;
-  return VARSAYILAN_MUTFAK_IDLER.includes(mutfakId) && VARSAYILAN_MUTFAK_IDLER.includes(docId);
-}
-
 export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
   mutfakId,
   mutfakAdi,
@@ -52,6 +45,7 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
 }) => {
   const { aktifKullanici, aktifKullaniciBilgisiGuncelle } = kullaniciHafizasiKullan();
 
+  // 1. MEB Hijyen Eğitimi Sertifikası
   const [hijyenNo, setHijyenNo] = useState('');
   const [hijyenKurum, setHijyenKurum] = useState('');
   const [hijyenTarih, setHijyenTarih] = useState('');
@@ -62,6 +56,7 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
   const [hijyenGorselUrl, setHijyenGorselUrl] = useState('');
   const [baslangicHijyenImza, setBaslangicHijyenImza] = useState('');
 
+  // 2. GVK 9/10 Esnaf Vergi Muafiyeti
   const [muafiyetNo, setMuafiyetNo] = useState('');
   const [vergiDairesi, setVergiDairesi] = useState('');
   const [muafiyetTarih, setMuafiyetTarih] = useState('');
@@ -72,12 +67,18 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
   const [muafiyetGorselUrl, setMuafiyetGorselUrl] = useState('');
   const [baslangicMuafiyetImza, setBaslangicMuafiyetImza] = useState('');
 
-  const [isletmeKayitNo, setIsletmeKayitNo] = useState('');
-  const [isletmeKayitGorselUrl, setIsletmeKayitGorselUrl] = useState('');
-  const [isletmeKayitOnayDurumu, setIsletmeKayitOnayDurumu] = useState('yuklenmedi');
-  const [isletmeKayitRedSebebi, setIsletmeKayitRedSebebi] = useState('');
-  const [baslangicIsletmeKayitImza, setBaslangicIsletmeKayitImza] = useState('');
+  // 3. Gıda Kayıt / İşletme Belgesi (Tarım Md.)
+  const [gidaKayitNo, setGidaKayitNo] = useState('');
+  const [gidaKayitKurum, setGidaKayitKurum] = useState('');
+  const [gidaKayitTarihi, setGidaKayitTarihi] = useState('');
+  const [gidaKayitOnayli, setGidaKayitOnayli] = useState(false);
+  const [gidaKayitOnayDurumu, setGidaKayitOnayDurumu] = useState<string>('yuklenmedi');
+  const [gidaKayitRedSebebi, setGidaKayitRedSebebi] = useState<string>('');
+  const [gidaKayitBeyan, setGidaKayitBeyan] = useState<BelgeBeyanDurumu>('');
+  const [gidaKayitGorselUrl, setGidaKayitGorselUrl] = useState('');
+  const [baslangicGidaKayitImza, setBaslangicGidaKayitImza] = useState('');
 
+  // Ticari Ek Belgeler
   const [calismaRuhsatiNo, setCalismaRuhsatiNo] = useState('');
   const [calismaRuhsatiGorselUrl, setCalismaRuhsatiGorselUrl] = useState('');
   const [calismaRuhsatiOnayDurumu, setCalismaRuhsatiOnayDurumu] = useState('yuklenmedi');
@@ -131,6 +132,8 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
 
       if (aktif) {
         const b = bulunanMutfak?.belgeler || {};
+
+        // 1. Hijyen Belgesi
         const hNo = b.hijyenBarkodNo || b.hijyenNo || '';
         const hKurum = b.hijyenKurum || '';
         const hTarih = b.hijyenVerilisTarihi || b.hijyenTarih || '';
@@ -155,13 +158,16 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
         setHijyenTarih(hTarih);
         setHijyenOnayli(hGercekOnayli);
         setHijyenOnayDurumu(
-          hBeyan === 'hayir_alacagim' ? 'yuklenmedi' : (b.hijyenOnayDurumu || (hGercekOnayli ? 'onaylandi' : 'yuklenmedi'))
+          hBeyan === 'alacagim'
+            ? 'yuklenmedi'
+            : b.hijyenOnayDurumu || (hGercekOnayli ? 'onaylandi' : 'yuklenmedi')
         );
         setHijyenRedSebebi(b.hijyenRedSebebi || '');
         setHijyenGorselUrl(hGorsel);
         setHijyenBeyan(hBeyan);
         setBaslangicHijyenImza(`${hBeyan}|${hNo}|${hKurum}|${hTarih}|${hGorsel}`);
 
+        // 2. Vergi Muafiyeti / Levhası
         const mNo = b.vergiMuafiyetNo || b.muafiyetNo || '';
         const vDairesi = b.vergiDairesi || '';
         const mTarih = b.muafiyetVerilisTarihi || b.muafiyetTarih || '';
@@ -186,49 +192,89 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
         setMuafiyetTarih(mTarih);
         setMuafiyetOnayli(mGercekOnayli);
         setMuafiyetOnayDurumu(
-          mBeyan === 'hayir_alacagim' ? 'yuklenmedi' : (b.muafiyetOnayDurumu || (mGercekOnayli ? 'onaylandi' : 'yuklenmedi'))
+          mBeyan === 'alacagim'
+            ? 'yuklenmedi'
+            : b.muafiyetOnayDurumu || (mGercekOnayli ? 'onaylandi' : 'yuklenmedi')
         );
         setMuafiyetRedSebebi(b.muafiyetRedSebebi || '');
         setMuafiyetGorselUrl(mGorsel);
         setMuafiyetBeyan(mBeyan);
         setBaslangicMuafiyetImza(`${mBeyan}|${mNo}|${vDairesi}|${mTarih}|${mGorsel}`);
 
-        const ikNo = b.isletmeKayitNo || '';
-        const ikGorsel = b.isletmeKayitGorseliUrl || '';
-        setIsletmeKayitNo(ikNo);
-        setIsletmeKayitGorselUrl(ikGorsel);
-        setIsletmeKayitOnayDurumu(b.isletmeKayitOnayDurumu || (ikNo || ikGorsel ? 'beklemede' : 'yuklenmedi'));
-        setIsletmeKayitRedSebebi(b.isletmeKayitRedSebebi || '');
-        setBaslangicIsletmeKayitImza(`${ikNo}|${ikGorsel}`);
+        // 3. Gıda Kayıt / İşletme Belgesi (Tarım Md.)
+        const gkNo = b.gidaKayitNo || b.isletmeKayitNo || '';
+        const gkKurum = b.gidaKayitKurum || '';
+        const gkTarih = b.gidaKayitTarihi || '';
+        const gkGorsel = b.gidaKayitBelgeGorseliUrl || b.isletmeKayitGorseliUrl || '';
+        const gkBeyan = belgeBeyaniniCozumle(
+          gkNo,
+          b.gidaKayitVarMi,
+          kullaniciKaydi?.gida_kayit_durumu,
+          gkGorsel,
+          b.gidaKayitBeyan
+        );
+        const gkGercekOnayli = belgeGercektenOnayliMi({
+          kokOnayFlag: Boolean(bulunanMutfak?.gida_kayit_onayli_mi),
+          onayDurumu: b.gidaKayitOnayDurumu || b.isletmeKayitOnayDurumu,
+          belgeVarMi: b.gidaKayitVarMi,
+          belgeBeyan: b.gidaKayitBeyan,
+          seciliBeyan: gkBeyan,
+        });
 
+        setGidaKayitNo(gkNo);
+        setGidaKayitKurum(gkKurum);
+        setGidaKayitTarihi(gkTarih);
+        setGidaKayitOnayli(gkGercekOnayli);
+        setGidaKayitOnayDurumu(
+          gkBeyan === 'alacagim'
+            ? 'yuklenmedi'
+            : b.gidaKayitOnayDurumu ||
+              b.isletmeKayitOnayDurumu ||
+              (gkGercekOnayli ? 'onaylandi' : 'yuklenmedi')
+        );
+        setGidaKayitRedSebebi(b.gidaKayitRedSebebi || b.isletmeKayitRedSebebi || '');
+        setGidaKayitGorselUrl(gkGorsel);
+        setGidaKayitBeyan(gkBeyan);
+        setBaslangicGidaKayitImza(`${gkBeyan}|${gkNo}|${gkKurum}|${gkTarih}|${gkGorsel}`);
+
+        // 4. Çalışma Ruhsatı (Ticari)
         const crNo = b.calismaRuhsatiNo || '';
         const crGorsel = b.calismaRuhsatiGorseliUrl || '';
         setCalismaRuhsatiNo(crNo);
         setCalismaRuhsatiGorselUrl(crGorsel);
-        setCalismaRuhsatiOnayDurumu(b.calismaRuhsatiOnayDurumu || (crNo || crGorsel ? 'beklemede' : 'yuklenmedi'));
+        setCalismaRuhsatiOnayDurumu(
+          b.calismaRuhsatiOnayDurumu || (crNo || crGorsel ? 'beklemede' : 'yuklenmedi')
+        );
         setCalismaRuhsatiRedSebebi(b.calismaRuhsatiRedSebebi || '');
         setBaslangicRuhsatImza(`${crNo}|${crGorsel}`);
 
+        // 5. Yetkili Kimlik & İmza (Ticari)
         const ykNo = b.yetkiliKimlikNo || '';
         const ykGorsel = b.yetkiliBelgeGorseliUrl || '';
         setYetkiliKimlikNo(ykNo);
         setYetkiliBelgeGorselUrl(ykGorsel);
-        setYetkiliBelgeOnayDurumu(b.yetkiliBelgeOnayDurumu || (ykNo || ykGorsel ? 'beklemede' : 'yuklenmedi'));
+        setYetkiliBelgeOnayDurumu(
+          b.yetkiliBelgeOnayDurumu || (ykNo || ykGorsel ? 'beklemede' : 'yuklenmedi')
+        );
         setYetkiliBelgeRedSebebi(b.yetkiliBelgeRedSebebi || '');
         setBaslangicYetkiliImza(`${ykNo}|${ykGorsel}`);
 
         if (!ilkAdimSecildiRef.current) {
-          const rol = bulunanMutfak?.rol || bulunanMutfak?.mutfak_turu || kullaniciKaydi?.rol || 'ev_mutfagi';
+          const rol =
+            bulunanMutfak?.rol ||
+            bulunanMutfak?.mutfak_turu ||
+            kullaniciKaydi?.rol ||
+            'ev_mutfagi';
           const ticari = rol === 'ticari_restoran';
           const hEksik =
             b.hijyenOnayDurumu === 'reddedildi' ||
-            (!hGercekOnayli && (!(hNo.trim() || hGorsel.trim()) || hBeyan === 'hayir_alacagim'));
+            (!hGercekOnayli && (!(hNo.trim() || hGorsel.trim()) || hBeyan === 'alacagim'));
           const mEksik =
             b.muafiyetOnayDurumu === 'reddedildi' ||
-            (!mGercekOnayli && (!(mNo.trim() || mGorsel.trim()) || mBeyan === 'hayir_alacagim'));
-          const ikEksik =
-            b.isletmeKayitOnayDurumu === 'reddedildi' ||
-            (b.isletmeKayitOnayDurumu !== 'onaylandi' && !(ikNo.trim() || ikGorsel.trim()));
+            (!mGercekOnayli && (!(mNo.trim() || mGorsel.trim()) || mBeyan === 'alacagim'));
+          const gkEksik =
+            (b.gidaKayitOnayDurumu || b.isletmeKayitOnayDurumu) === 'reddedildi' ||
+            (!gkGercekOnayli && (!(gkNo.trim() || gkGorsel.trim()) || gkBeyan === 'alacagim'));
           const crEksik =
             ticari &&
             (b.calismaRuhsatiOnayDurumu === 'reddedildi' ||
@@ -240,7 +286,7 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
 
           if (hEksik) setAktifAdim('hijyen');
           else if (mEksik) setAktifAdim('esnaf_muafiyeti');
-          else if (ikEksik) setAktifAdim('isletme_kayit');
+          else if (gkEksik) setAktifAdim('isletme_kayit');
           else if (crEksik) setAktifAdim('calisma_ruhsati');
           else if (ykEksik) setAktifAdim('yetkili_kimlik');
           else setAktifAdim('hijyen');
@@ -271,6 +317,13 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
               belgeBeyan: b.muafiyetBeyan,
               seciliBeyan: b.muafiyetBeyan || '',
             });
+            const gkGercekOnayli = belgeGercektenOnayliMi({
+              kokOnayFlag: Boolean(guncelMutfak.gida_kayit_onayli_mi),
+              onayDurumu: b.gidaKayitOnayDurumu || b.isletmeKayitOnayDurumu,
+              belgeVarMi: b.gidaKayitVarMi,
+              belgeBeyan: b.gidaKayitBeyan,
+              seciliBeyan: b.gidaKayitBeyan || '',
+            });
 
             setHijyenOnayli(hGercekOnayli);
             if (b.hijyenOnayDurumu) setHijyenOnayDurumu(b.hijyenOnayDurumu);
@@ -280,8 +333,11 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
             if (b.muafiyetOnayDurumu) setMuafiyetOnayDurumu(b.muafiyetOnayDurumu);
             setMuafiyetRedSebebi(b.muafiyetRedSebebi || '');
 
-            if (b.isletmeKayitOnayDurumu) setIsletmeKayitOnayDurumu(b.isletmeKayitOnayDurumu);
-            setIsletmeKayitRedSebebi(b.isletmeKayitRedSebebi || '');
+            setGidaKayitOnayli(gkGercekOnayli);
+            if (b.gidaKayitOnayDurumu || b.isletmeKayitOnayDurumu) {
+              setGidaKayitOnayDurumu(b.gidaKayitOnayDurumu || b.isletmeKayitOnayDurumu);
+            }
+            setGidaKayitRedSebebi(b.gidaKayitRedSebebi || b.isletmeKayitRedSebebi || '');
 
             if (b.calismaRuhsatiOnayDurumu) setCalismaRuhsatiOnayDurumu(b.calismaRuhsatiOnayDurumu);
             setCalismaRuhsatiRedSebebi(b.calismaRuhsatiRedSebebi || '');
@@ -295,61 +351,77 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
       aktif = false;
       abonelikDurdur();
     };
-  }, [hedefMutfakBelgeId, mutfakKaydi?.id, mutfakKaydi?.kimlik, aktifKullanici?.kimlik, aktifKullanici?.hijyen_belgesi_durumu, aktifKullanici?.esnaf_muafiyet_durumu]);
+  }, [hedefMutfakBelgeId, mutfakKaydi?.id, mutfakKaydi?.kimlik, aktifKullanici?.kimlik]);
 
+  // Belge Doğrulama ve Güncelleme Fonksiyonu
   const guncelle = async (e: React.FormEvent) => {
     e.preventDefault();
     setHata(null);
     setKaydedildi(false);
 
+    // Kural 2: Boş Var Beyanı Yasak Kontrolleri
+    if (hijyenBeyan === 'var' && !hijyenNo.trim() && !hijyenGorselUrl.trim()) {
+      setHata(
+        'MEB Hijyen Sertifikası için "Evet, belgem var" seçtiniz; lütfen belge barkod numarası giriniz veya belge fotoğrafını yükleyiniz.'
+      );
+      return;
+    }
+    if (muafiyetBeyan === 'var' && !muafiyetNo.trim() && !muafiyetGorselUrl.trim()) {
+      setHata(
+        'Vergi Muafiyeti / Levhası için "Evet, belgem var" seçtiniz; lütfen vergi/muafiyet numarası giriniz veya belge fotoğrafını yükleyiniz.'
+      );
+      return;
+    }
+    if (gidaKayitBeyan === 'var' && !gidaKayitNo.trim() && !gidaKayitGorselUrl.trim()) {
+      setHata(
+        'Gıda Kayıt / İşletme Belgesi için "Evet, belgem var" seçtiniz; lütfen kayıt numarası giriniz veya belge fotoğrafını yükleyiniz.'
+      );
+      return;
+    }
+
     if (!tumunuGoster) {
-      const aktifAdimBosMu =
-        (aktifAdim === 'hijyen' && !hijyenNo.trim() && !hijyenGorselUrl.trim() && !hijyenBeyan) ||
-        (aktifAdim === 'esnaf_muafiyeti' && !muafiyetNo.trim() && !muafiyetGorselUrl.trim() && !muafiyetBeyan) ||
-        (aktifAdim === 'isletme_kayit' && !isletmeKayitNo.trim() && !isletmeKayitGorselUrl.trim()) ||
-        (aktifAdim === 'calisma_ruhsati' && !calismaRuhsatiNo.trim() && !calismaRuhsatiGorselUrl.trim()) ||
-        (aktifAdim === 'yetkili_kimlik' && !yetkiliKimlikNo.trim() && !yetkiliBelgeGorselUrl.trim());
-      if (aktifAdimBosMu) {
-        setHata('Lütfen bu adımdaki belge numarasını veya fotoğrafını ekleyiniz (ya da beyanınızı seçiniz).');
+      if (aktifAdim === 'hijyen') {
+        if (!hijyenBeyan) {
+          setHata('Lütfen MEB Hijyen Eğitimi Sertifikası için "Evet, belgem var" veya "Hayır, yok (Alacağım)" seçimi yapınız.');
+          return;
+        }
+      } else if (aktifAdim === 'esnaf_muafiyeti') {
+        if (!muafiyetBeyan) {
+          setHata('Lütfen Vergi Muafiyeti / Levhası için "Evet, belgem var" veya "Hayır, yok (Alacağım)" seçimi yapınız.');
+          return;
+        }
+      } else if (aktifAdim === 'isletme_kayit') {
+        if (!gidaKayitBeyan) {
+          setHata('Lütfen Gıda Kayıt / İşletme Belgesi için "Evet, belgem var" veya "Hayır, yok (Alacağım)" seçimi yapınız.');
+          return;
+        }
+      } else if (aktifAdim === 'calisma_ruhsati') {
+        if (!calismaRuhsatiNo.trim() && !calismaRuhsatiGorselUrl.trim()) {
+          setHata('Lütfen çalışma ruhsatı numarasını veya fotoğrafını giriniz.');
+          return;
+        }
+      } else if (aktifAdim === 'yetkili_kimlik') {
+        if (!yetkiliKimlikNo.trim() && !yetkiliBelgeGorselUrl.trim()) {
+          setHata('Lütfen yetkili kimlik numarasını veya fotoğrafını giriniz.');
+          return;
+        }
+      }
+    } else {
+      if (!hijyenBeyan || !muafiyetBeyan || !gidaKayitBeyan) {
+        setHata('Lütfen 3 zorunlu belge için de "Evet, belgem var" veya "Hayır, yok (Alacağım)" seçiminizi tamamlayınız.');
         return;
       }
     }
 
-    if (
-      !hijyenNo.trim() &&
-      !muafiyetNo.trim() &&
-      !hijyenGorselUrl.trim() &&
-      !muafiyetGorselUrl.trim() &&
-      !isletmeKayitNo.trim() &&
-      !isletmeKayitGorselUrl.trim() &&
-      !calismaRuhsatiNo.trim() &&
-      !calismaRuhsatiGorselUrl.trim() &&
-      !yetkiliKimlikNo.trim() &&
-      !yetkiliBelgeGorselUrl.trim() &&
-      !hijyenBeyan &&
-      !muafiyetBeyan
-    ) {
-      setHata('Lütfen en az bir resmi belge numarası, görseli veya beyan durumu seçiniz.');
-      return;
-    }
-
     setKaydediliyor(true);
     try {
-      const sonHijyenBeyan: BelgeBeyanDurumu =
-        hijyenBeyan === 'hayir_alacagim'
-          ? 'hayir_alacagim'
-          : hijyenNo.trim() || hijyenGorselUrl.trim() || hijyenBeyan === 'evet'
-          ? 'evet'
-          : '';
-      const sonMuafiyetBeyan: BelgeBeyanDurumu =
-        muafiyetBeyan === 'hayir_alacagim'
-          ? 'hayir_alacagim'
-          : muafiyetNo.trim() || muafiyetGorselUrl.trim() || muafiyetBeyan === 'evet'
-          ? 'evet'
-          : '';
+      const sonHijyenBeyan: BelgeBeyanDurumu = hijyenBeyan || 'alacagim';
+      const sonMuafiyetBeyan: BelgeBeyanDurumu = muafiyetBeyan || 'alacagim';
+      const sonGidaKayitBeyan: BelgeBeyanDurumu = gidaKayitBeyan || 'alacagim';
 
-      const hijyenVarMi = sonHijyenBeyan === 'evet';
-      const muafiyetVarMi = sonMuafiyetBeyan === 'evet';
+      const hijyenVarMi = sonHijyenBeyan === 'var';
+      const muafiyetVarMi = sonMuafiyetBeyan === 'var';
+      const gidaKayitVarMi = sonGidaKayitBeyan === 'var';
 
       const temizHijyenNo = hijyenVarMi ? hijyenNo.trim() : '';
       const temizHijyenKurum = hijyenVarMi ? hijyenKurum.trim() : '';
@@ -361,8 +433,11 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
       const temizMuafiyetTarih = muafiyetVarMi ? muafiyetTarih : '';
       const temizMuafiyetGorsel = muafiyetVarMi ? muafiyetGorselUrl.trim() : '';
 
-      const temizIsletmeKayitNo = isletmeKayitNo.trim();
-      const temizIsletmeKayitGorsel = isletmeKayitGorselUrl.trim();
+      const temizGidaKayitNo = gidaKayitVarMi ? gidaKayitNo.trim() : '';
+      const temizGidaKayitKurum = gidaKayitVarMi ? gidaKayitKurum.trim() : '';
+      const temizGidaKayitTarih = gidaKayitVarMi ? gidaKayitTarihi : '';
+      const temizGidaKayitGorsel = gidaKayitVarMi ? gidaKayitGorselUrl.trim() : '';
+
       const temizCalismaRuhsatiNo = calismaRuhsatiNo.trim();
       const temizCalismaRuhsatiGorsel = calismaRuhsatiGorselUrl.trim();
       const temizYetkiliKimlikNo = yetkiliKimlikNo.trim();
@@ -370,69 +445,72 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
 
       const guncelHijyenImza = `${sonHijyenBeyan}|${temizHijyenNo}|${temizHijyenKurum}|${temizHijyenTarih}|${temizHijyenGorsel}`;
       const guncelMuafiyetImza = `${sonMuafiyetBeyan}|${temizMuafiyetNo}|${temizVergiDairesi}|${temizMuafiyetTarih}|${temizMuafiyetGorsel}`;
-      const guncelIsletmeKayitImza = `${temizIsletmeKayitNo}|${temizIsletmeKayitGorsel}`;
+      const guncelGidaKayitImza = `${sonGidaKayitBeyan}|${temizGidaKayitNo}|${temizGidaKayitKurum}|${temizGidaKayitTarih}|${temizGidaKayitGorsel}`;
       const guncelRuhsatImza = `${temizCalismaRuhsatiNo}|${temizCalismaRuhsatiGorsel}`;
       const guncelYetkiliImza = `${temizYetkiliKimlikNo}|${temizYetkiliBelgeGorsel}`;
 
       const hijyenDegistiMi = guncelHijyenImza !== baslangicHijyenImza;
       const muafiyetDegistiMi = guncelMuafiyetImza !== baslangicMuafiyetImza;
-      const isletmeDegistiMi = guncelIsletmeKayitImza !== baslangicIsletmeKayitImza;
+      const gidaKayitDegistiMi = guncelGidaKayitImza !== baslangicGidaKayitImza;
       const ruhsatDegistiMi = guncelRuhsatImza !== baslangicRuhsatImza;
       const yetkiliDegistiMi = guncelYetkiliImza !== baslangicYetkiliImza;
 
-      const hijyenBelgeBilgisiVar = Boolean(temizHijyenNo || temizHijyenGorsel);
-      const muafiyetBelgeBilgisiVar = Boolean(temizMuafiyetNo || temizMuafiyetGorsel);
+      // Veritabanındaki mevcut kayıtları ezmeden birleştirme kuralı (Rule 3)
+      let eskiBelgeler: any = {};
+      let mevcutMutfakDoc: any = null;
+      const hedefId = hedefMutfakBelgeId;
 
+      if (canliFirebaseAktifMi() && hedefId) {
+        mevcutMutfakDoc = (await belgeGetir<any>('mutfaklar', hedefId)) || mutfakKaydi;
+        eskiBelgeler = mevcutMutfakDoc?.belgeler || {};
+      }
+
+      // Patron tarafından daha önce onaylanmış durumu koruma mantığı
       const yeniHijyenOnayDurumu = !hijyenVarMi
         ? 'yuklenmedi'
-        : hijyenOnayli && !hijyenDegistiMi
+        : !hijyenDegistiMi && (eskiBelgeler.hijyenOnayDurumu === 'onaylandi' || mevcutMutfakDoc?.hijyen_onayli_mi)
         ? 'onaylandi'
-        : hijyenBelgeBilgisiVar || hijyenDegistiMi
-        ? 'beklemede'
-        : hijyenOnayDurumu === 'onaylandi'
-        ? 'beklemede'
-        : hijyenOnayDurumu || 'beklemede';
+        : 'beklemede';
 
       const yeniMuafiyetOnayDurumu = !muafiyetVarMi
         ? 'yuklenmedi'
-        : muafiyetOnayli && !muafiyetDegistiMi
+        : !muafiyetDegistiMi && (eskiBelgeler.muafiyetOnayDurumu === 'onaylandi' || mevcutMutfakDoc?.esnaf_muafiyet_onayli_mi)
         ? 'onaylandi'
-        : muafiyetBelgeBilgisiVar || muafiyetDegistiMi
-        ? 'beklemede'
-        : muafiyetOnayDurumu === 'onaylandi'
-        ? 'beklemede'
-        : muafiyetOnayDurumu || 'beklemede';
+        : 'beklemede';
 
-      const yeniIsletmeKayitOnayDurumu =
-        !temizIsletmeKayitNo && !temizIsletmeKayitGorsel
-          ? 'yuklenmedi'
-          : isletmeKayitOnayDurumu === 'onaylandi' && !isletmeDegistiMi
-          ? 'onaylandi'
-          : 'beklemede';
+      const yeniGidaKayitOnayDurumu = !gidaKayitVarMi
+        ? 'yuklenmedi'
+        : !gidaKayitDegistiMi && (eskiBelgeler.gidaKayitOnayDurumu === 'onaylandi' || eskiBelgeler.isletmeKayitOnayDurumu === 'onaylandi' || mevcutMutfakDoc?.gida_kayit_onayli_mi)
+        ? 'onaylandi'
+        : 'beklemede';
 
       const yeniCalismaRuhsatiOnayDurumu =
         !temizCalismaRuhsatiNo && !temizCalismaRuhsatiGorsel
           ? 'yuklenmedi'
-          : calismaRuhsatiOnayDurumu === 'onaylandi' && !ruhsatDegistiMi
+          : !ruhsatDegistiMi && eskiBelgeler.calismaRuhsatiOnayDurumu === 'onaylandi'
           ? 'onaylandi'
           : 'beklemede';
 
       const yeniYetkiliBelgeOnayDurumu =
         !temizYetkiliKimlikNo && !temizYetkiliBelgeGorsel
           ? 'yuklenmedi'
-          : yetkiliBelgeOnayDurumu === 'onaylandi' && !yetkiliDegistiMi
+          : !yetkiliDegistiMi && eskiBelgeler.yetkiliBelgeOnayDurumu === 'onaylandi'
           ? 'onaylandi'
           : 'beklemede';
 
       const yeniHijyenOnayliMi = hijyenVarMi && yeniHijyenOnayDurumu === 'onaylandi';
       const yeniMuafiyetOnayliMi = muafiyetVarMi && yeniMuafiyetOnayDurumu === 'onaylandi';
+      const yeniGidaKayitOnayliMi = gidaKayitVarMi && yeniGidaKayitOnayDurumu === 'onaylandi';
 
       const ticariKayitMi =
         (mutfakKaydi?.rol || mutfakKaydi?.mutfak_turu || aktifKullanici?.rol) === 'ticari_restoran';
+
       const belgelerVerisi = {
+        ...eskiBelgeler,
         belgeTipi: ticariKayitMi ? 'ticari_isletme' : 'ev_mutfagi',
+
         hijyenBelgesiVarMi: hijyenVarMi,
-        hijyenBeyan: hijyenVarMi ? 'evet' : 'alacagim',
+        hijyenBeyan: sonHijyenBeyan,
         hijyenBarkodNo: temizHijyenNo,
         hijyenBelgeGorseliUrl: temizHijyenGorsel,
         hijyenKurum: temizHijyenKurum,
@@ -440,7 +518,7 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
         hijyenOnayDurumu: yeniHijyenOnayDurumu,
 
         esnafMuafiyetVarMi: muafiyetVarMi,
-        muafiyetBeyan: muafiyetVarMi ? 'evet' : 'alacagim',
+        muafiyetBeyan: sonMuafiyetBeyan,
         vergiMuafiyetNo: temizMuafiyetNo,
         muafiyetBelgeGorseliUrl: temizMuafiyetGorsel,
         ...(ticariKayitMi ? { vergiLevhasiGorseliUrl: temizMuafiyetGorsel } : {}),
@@ -448,9 +526,17 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
         muafiyetVerilisTarihi: temizMuafiyetTarih,
         muafiyetOnayDurumu: yeniMuafiyetOnayDurumu,
 
-        isletmeKayitNo: temizIsletmeKayitNo,
-        isletmeKayitGorseliUrl: temizIsletmeKayitGorsel,
-        isletmeKayitOnayDurumu: yeniIsletmeKayitOnayDurumu,
+        gidaKayitBeyan: sonGidaKayitBeyan,
+        gidaKayitVarMi,
+        gidaKayitNo: temizGidaKayitNo,
+        gidaKayitKurum: temizGidaKayitKurum,
+        gidaKayitTarihi: temizGidaKayitTarih,
+        gidaKayitBelgeGorseliUrl: temizGidaKayitGorsel,
+        gidaKayitOnayDurumu: yeniGidaKayitOnayDurumu,
+
+        isletmeKayitNo: temizGidaKayitNo,
+        isletmeKayitGorseliUrl: temizGidaKayitGorsel,
+        isletmeKayitOnayDurumu: yeniGidaKayitOnayDurumu,
 
         calismaRuhsatiNo: temizCalismaRuhsatiNo,
         calismaRuhsatiGorseliUrl: temizCalismaRuhsatiGorsel,
@@ -463,20 +549,15 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
         sonGuncellemeTarihi: new Date().toISOString(),
       };
 
-      if (canliFirebaseAktifMi() && hedefMutfakBelgeId) {
-        const mutfak = (await belgeGetir<any>('mutfaklar', hedefMutfakBelgeId)) || mutfakKaydi;
-        const hedefId = mutfak?.id || mutfak?.kimlik || hedefMutfakBelgeId;
-
+      if (canliFirebaseAktifMi() && hedefId) {
         const basarili = await belgeKaydet('mutfaklar', hedefId, {
-          ...(mutfak || {}),
+          ...(mevcutMutfakDoc || {}),
           id: hedefId,
-          ad: mutfak?.ad || mutfakAdi,
+          ad: mevcutMutfakDoc?.ad || mutfakAdi,
           hijyen_onayli_mi: yeniHijyenOnayliMi,
           esnaf_muafiyet_onayli_mi: yeniMuafiyetOnayliMi,
-          belgeler: {
-            ...(mutfak?.belgeler || {}),
-            ...belgelerVerisi,
-          },
+          gida_kayit_onayli_mi: yeniGidaKayitOnayliMi,
+          belgeler: belgelerVerisi,
         });
 
         if (!basarili) {
@@ -485,20 +566,19 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
         }
 
         const kullaniciHedefId =
-          mutfak?.sahip_id ||
+          mevcutMutfakDoc?.sahip_id ||
           aktifKullanici?.kimlik ||
           aktifKullanici?.id ||
           hedefId;
         if (kullaniciHedefId && mutfakRoluMu(aktifKullanici?.rol)) {
-          const mevcutKullanici = await belgeGetir<any>('kullanicilar', kullaniciHedefId);
-          if (mevcutKullanici && mutfakRoluMu(mevcutKullanici.rol)) {
-            await belgeKaydet('kullanicilar', kullaniciHedefId, {
-              hijyen_belgesi_durumu: sonHijyenBeyan || 'hayir_alacagim',
-              esnaf_muafiyet_durumu: sonMuafiyetBeyan || 'hayir_alacagim',
-              hijyen_onayli_mi: yeniHijyenOnayliMi,
-              esnaf_muafiyet_onayli_mi: yeniMuafiyetOnayliMi,
-            });
-          }
+          await belgeKaydet('kullanicilar', kullaniciHedefId, {
+            hijyen_belgesi_durumu: sonHijyenBeyan,
+            esnaf_muafiyet_durumu: sonMuafiyetBeyan,
+            gida_kayit_durumu: sonGidaKayitBeyan,
+            hijyen_onayli_mi: yeniHijyenOnayliMi,
+            esnaf_muafiyet_onayli_mi: yeniMuafiyetOnayliMi,
+            gida_kayit_onayli_mi: yeniGidaKayitOnayliMi,
+          });
         }
       }
 
@@ -524,56 +604,67 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
         setMuafiyetGorselUrl('');
       }
 
-      setIsletmeKayitOnayDurumu(yeniIsletmeKayitOnayDurumu);
-      setBaslangicIsletmeKayitImza(guncelIsletmeKayitImza);
+      setGidaKayitBeyan(sonGidaKayitBeyan);
+      setGidaKayitOnayli(yeniGidaKayitOnayliMi);
+      setGidaKayitOnayDurumu(yeniGidaKayitOnayDurumu);
+      setBaslangicGidaKayitImza(guncelGidaKayitImza);
+      if (!gidaKayitVarMi) {
+        setGidaKayitNo('');
+        setGidaKayitKurum('');
+        setGidaKayitTarihi('');
+        setGidaKayitGorselUrl('');
+      }
+
       setCalismaRuhsatiOnayDurumu(yeniCalismaRuhsatiOnayDurumu);
       setBaslangicRuhsatImza(guncelRuhsatImza);
       setYetkiliBelgeOnayDurumu(yeniYetkiliBelgeOnayDurumu);
       setBaslangicYetkiliImza(guncelYetkiliImza);
 
-      if (aktifKullanici && (aktifKullanici.kimlik === mutfakId || aktifKullanici.id === mutfakId || mutfakKaydi?.sahip_id === aktifKullanici.kimlik)) {
+      if (aktifKullanici) {
         aktifKullaniciBilgisiGuncelle({
-          hijyen_belgesi_durumu: sonHijyenBeyan || 'hayir_alacagim',
-          esnaf_muafiyet_durumu: sonMuafiyetBeyan || 'hayir_alacagim',
+          hijyen_belgesi_durumu: sonHijyenBeyan,
+          esnaf_muafiyet_durumu: sonMuafiyetBeyan,
+          gida_kayit_durumu: sonGidaKayitBeyan,
           hijyen_onayli_mi: yeniHijyenOnayliMi,
           esnaf_muafiyet_onayli_mi: yeniMuafiyetOnayliMi,
+          gida_kayit_onayli_mi: yeniGidaKayitOnayliMi,
         });
       }
 
-      patronBildirimiEkle(
-        'eksik_belge',
-        'Mutfak Resmi Belgeleri Güncellendi 📜',
-        `${mutfakAdi} hijyen/muafiyet belge bilgilerini güncelledi. İnceleme için hazır.`,
-        mutfakId
-      );
+      // Yalnızca en az bir gerçek belge numarası veya görseli ilk kez girildiğinde ya da yenilendiğinde bildirim gönder (Rule 3)
+      const hijyenYeniBelgeVar = hijyenDegistiMi && hijyenVarMi && Boolean(temizHijyenNo || temizHijyenGorsel);
+      const muafiyetYeniBelgeVar = muafiyetDegistiMi && muafiyetVarMi && Boolean(temizMuafiyetNo || temizMuafiyetGorsel);
+      const gidaYeniBelgeVar = gidaKayitDegistiMi && gidaKayitVarMi && Boolean(temizGidaKayitNo || temizGidaKayitGorsel);
+      const ruhsatYeniBelgeVar = ruhsatDegistiMi && Boolean(temizCalismaRuhsatiNo || temizCalismaRuhsatiGorsel);
+      const yetkiliYeniBelgeVar = yetkiliDegistiMi && Boolean(temizYetkiliKimlikNo || temizYetkiliBelgeGorsel);
 
-      // Sıradaki eksik belgeye otomatik geç (adım adım rehber)
-      const hTamam =
-        yeniHijyenOnayDurumu === 'onaylandi' ||
-        (hijyenVarMi && Boolean(temizHijyenNo || temizHijyenGorsel));
-      const mTamam =
-        yeniMuafiyetOnayDurumu === 'onaylandi' ||
-        (muafiyetVarMi && Boolean(temizMuafiyetNo || temizMuafiyetGorsel));
-      const ikTamam =
-        yeniIsletmeKayitOnayDurumu === 'onaylandi' ||
-        Boolean(temizIsletmeKayitNo || temizIsletmeKayitGorsel);
-      const crTamam =
-        !ticariKayitMi ||
-        yeniCalismaRuhsatiOnayDurumu === 'onaylandi' ||
-        Boolean(temizCalismaRuhsatiNo || temizCalismaRuhsatiGorsel);
-      const ykTamam =
-        !ticariKayitMi ||
-        yeniYetkiliBelgeOnayDurumu === 'onaylandi' ||
-        Boolean(temizYetkiliKimlikNo || temizYetkiliBelgeGorsel);
+      const gercekBelgeEklendiMi =
+        hijyenYeniBelgeVar || muafiyetYeniBelgeVar || gidaYeniBelgeVar || ruhsatYeniBelgeVar || yetkiliYeniBelgeVar;
+
+      if (gercekBelgeEklendiMi) {
+        patronBildirimiEkle(
+          'belge_ekle',
+          'Mutfak Resmi Belgeleri Güncellendi 📜',
+          `${mutfakAdi} resmi belge bilgisi/görseli yükledi. İnceleme için hazır.`,
+          mutfakId
+        );
+      }
+
+      // Sıradaki eksik belgeye otomatik geçiş (Adım Adım Rehber)
+      const hTamam = yeniHijyenOnayDurumu === 'onaylandi' || (hijyenVarMi && Boolean(temizHijyenNo || temizHijyenGorsel));
+      const mTamam = yeniMuafiyetOnayDurumu === 'onaylandi' || (muafiyetVarMi && Boolean(temizMuafiyetNo || temizMuafiyetGorsel));
+      const gkTamam = yeniGidaKayitOnayDurumu === 'onaylandi' || (gidaKayitVarMi && Boolean(temizGidaKayitNo || temizGidaKayitGorsel));
+      const crTamam = !ticariKayitMi || yeniCalismaRuhsatiOnayDurumu === 'onaylandi' || Boolean(temizCalismaRuhsatiNo || temizCalismaRuhsatiGorsel);
+      const ykTamam = !ticariKayitMi || yeniYetkiliBelgeOnayDurumu === 'onaylandi' || Boolean(temizYetkiliKimlikNo || temizYetkiliBelgeGorsel);
 
       const guncelSiraliTamamDurumu: Array<{ kimlik: BelgeAdimKimligi; baslik: string; tamam: boolean }> = [
-        { kimlik: 'hijyen', baslik: 'MEB Hijyen Eğitimi Belgesi', tamam: hTamam },
+        { kimlik: 'hijyen', baslik: 'MEB Hijyen Eğitimi Sertifikası', tamam: hTamam },
         {
           kimlik: 'esnaf_muafiyeti',
-          baslik: ticariKayitMi ? 'Vergi Levhası / İşletme Belgesi' : 'Esnaf Vergi Muafiyet Belgesi',
+          baslik: ticariKayitMi ? 'Vergi Levhası / İşletme Belgesi' : 'GVK 9/10 Esnaf Vergi Muafiyeti',
           tamam: mTamam,
         },
-        { kimlik: 'isletme_kayit', baslik: 'Tarım Bakanlığı Gıda İşletme Kayıt Belgesi', tamam: ikTamam },
+        { kimlik: 'isletme_kayit', baslik: 'Gıda Kayıt / İşletme Belgesi (Tarım Md.)', tamam: gkTamam },
       ];
       if (ticariKayitMi) {
         guncelSiraliTamamDurumu.push(
@@ -583,13 +674,14 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
       }
 
       const mevcutAdimBilgisi = guncelSiraliTamamDurumu.find((a) => a.kimlik === aktifAdim);
-      const siradakiEksik = guncelSiraliTamamDurumu.find((a) => !a.tamam && a.kimlik !== aktifAdim)
-        || guncelSiraliTamamDurumu.find((a) => !a.tamam);
+      const siradakiEksik =
+        guncelSiraliTamamDurumu.find((a) => !a.tamam && a.kimlik !== aktifAdim) ||
+        guncelSiraliTamamDurumu.find((a) => !a.tamam);
 
       if (!tumunuGoster && mevcutAdimBilgisi?.tamam && siradakiEksik && siradakiEksik.kimlik !== aktifAdim) {
         setAktifAdim(siradakiEksik.kimlik);
         setAdimGecisMesaji(
-          `${mevcutAdimBilgisi.baslik} kaydedildi! Şimdi sıradaki adım olan ${siradakiEksik.baslik} belgesini yükleyebilirsiniz.`
+          `${mevcutAdimBilgisi.baslik} kaydedildi! Sıradaki belge: ${siradakiEksik.baslik}.`
         );
         setTimeout(() => {
           formAlaniRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -609,29 +701,30 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
   };
 
   const efektifHijyenOnayli =
-    hijyenBeyan !== 'hayir_alacagim' &&
+    hijyenBeyan !== 'alacagim' &&
     hijyenOnayli &&
-    hijyenOnayDurumu !== 'yuklenmedi' &&
-    hijyenOnayDurumu !== 'reddedildi' &&
-    hijyenOnayDurumu !== 'beklemede' &&
-    hijyenOnayDurumu !== 'onay_bekliyor';
+    hijyenOnayDurumu === 'onaylandi';
 
   const efektifMuafiyetOnayli =
-    muafiyetBeyan !== 'hayir_alacagim' &&
+    muafiyetBeyan !== 'alacagim' &&
     muafiyetOnayli &&
-    muafiyetOnayDurumu !== 'yuklenmedi' &&
-    muafiyetOnayDurumu !== 'reddedildi' &&
-    muafiyetOnayDurumu !== 'beklemede' &&
-    muafiyetOnayDurumu !== 'onay_bekliyor';
+    muafiyetOnayDurumu === 'onaylandi';
+
+  const efektifGidaKayitOnayli =
+    gidaKayitBeyan !== 'alacagim' &&
+    gidaKayitOnayli &&
+    gidaKayitOnayDurumu === 'onaylandi';
 
   const ticariMi =
     (mutfakKaydi?.rol || mutfakKaydi?.mutfak_turu || aktifKullanici?.rol) === 'ticari_restoran';
+
   const yasalUygunMu =
     efektifHijyenOnayli &&
     efektifMuafiyetOnayli &&
-    isletmeKayitOnayDurumu === 'onaylandi' &&
+    efektifGidaKayitOnayli &&
     (!ticariMi ||
       (calismaRuhsatiOnayDurumu === 'onaylandi' && yetkiliBelgeOnayDurumu === 'onaylandi'));
+
   const hijyenDurum = belgeDurumOzetiGetir(
     efektifHijyenOnayli,
     hijyenNo,
@@ -641,6 +734,7 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
     hijyenOnayDurumu,
     hijyenRedSebebi
   );
+
   const muafiyetDurum = belgeDurumOzetiGetir(
     efektifMuafiyetOnayli,
     muafiyetNo,
@@ -651,106 +745,79 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
     muafiyetRedSebebi
   );
 
+  const gidaKayitDurum = belgeDurumOzetiGetir(
+    efektifGidaKayitOnayli,
+    gidaKayitNo,
+    gidaKayitBeyan,
+    'Gıda Kayıt / İşletme No (TR-03-...)',
+    gidaKayitGorselUrl,
+    gidaKayitOnayDurumu,
+    gidaKayitRedSebebi
+  );
+
+  // 3 Zorunlu Belge Her Mutfakta Her Zaman Listelenir (Kural 1 & 2)
   const acikAdimlar: SiraliBelgeAdimi[] = useMemo(() => {
-    const [hKayitBeyan, hKayitNo = '', , , hKayitGorsel = ''] = baslangicHijyenImza.split('|');
     const kayitliHijyenTamam =
       hijyenOnayDurumu === 'onaylandi' ||
       (hijyenOnayDurumu !== 'reddedildi' &&
-        hKayitBeyan !== 'hayir_alacagim' &&
-        Boolean(hKayitNo.trim() || hKayitGorsel.trim()));
+        hijyenBeyan === 'var' &&
+        Boolean(hijyenNo.trim() || hijyenGorselUrl.trim()));
 
-    const [mKayitBeyan, mKayitNo = '', , , mKayitGorsel = ''] = baslangicMuafiyetImza.split('|');
     const kayitliMuafiyetTamam =
       muafiyetOnayDurumu === 'onaylandi' ||
       (muafiyetOnayDurumu !== 'reddedildi' &&
-        mKayitBeyan !== 'hayir_alacagim' &&
-        Boolean(mKayitNo.trim() || mKayitGorsel.trim()));
+        muafiyetBeyan === 'var' &&
+        Boolean(muafiyetNo.trim() || muafiyetGorselUrl.trim()));
 
-    const kayitliMuafiyetVerisiVar = Boolean(
-      mKayitNo.trim() ||
-        mKayitGorsel.trim() ||
-        muafiyetOnayDurumu === 'onaylandi' ||
-        muafiyetOnayDurumu === 'reddedildi'
-    );
+    const kayitliGidaKayitTamam =
+      gidaKayitOnayDurumu === 'onaylandi' ||
+      (gidaKayitOnayDurumu !== 'reddedildi' &&
+        gidaKayitBeyan === 'var' &&
+        Boolean(gidaKayitNo.trim() || gidaKayitGorselUrl.trim()));
 
-    const [ikKayitNo = '', ikKayitGorsel = ''] = baslangicIsletmeKayitImza.split('|');
-    const kayitliIsletmeTamam =
-      isletmeKayitOnayDurumu === 'onaylandi' ||
-      (isletmeKayitOnayDurumu !== 'reddedildi' &&
-        Boolean(ikKayitNo.trim() || ikKayitGorsel.trim()));
-    const kayitliIsletmeVerisiVar = Boolean(
-      ikKayitNo.trim() ||
-        ikKayitGorsel.trim() ||
-        isletmeKayitOnayDurumu === 'onaylandi' ||
-        isletmeKayitOnayDurumu === 'reddedildi'
-    );
-
-    const [crKayitNo = '', crKayitGorsel = ''] = baslangicRuhsatImza.split('|');
     const kayitliRuhsatTamam =
       calismaRuhsatiOnayDurumu === 'onaylandi' ||
       (calismaRuhsatiOnayDurumu !== 'reddedildi' &&
-        Boolean(crKayitNo.trim() || crKayitGorsel.trim()));
-    const kayitliRuhsatVerisiVar = Boolean(
-      crKayitNo.trim() ||
-        crKayitGorsel.trim() ||
-        calismaRuhsatiOnayDurumu === 'onaylandi' ||
-        calismaRuhsatiOnayDurumu === 'reddedildi'
-    );
+        Boolean(calismaRuhsatiNo.trim() || calismaRuhsatiGorselUrl.trim()));
 
-    const [ykKayitNo = '', ykKayitGorsel = ''] = baslangicYetkiliImza.split('|');
     const kayitliYetkiliTamam =
       yetkiliBelgeOnayDurumu === 'onaylandi' ||
       (yetkiliBelgeOnayDurumu !== 'reddedildi' &&
-        Boolean(ykKayitNo.trim() || ykKayitGorsel.trim()));
-    const kayitliYetkiliVerisiVar = Boolean(
-      ykKayitNo.trim() ||
-        ykKayitGorsel.trim() ||
-        yetkiliBelgeOnayDurumu === 'onaylandi' ||
-        yetkiliBelgeOnayDurumu === 'reddedildi'
-    );
+        Boolean(yetkiliKimlikNo.trim() || yetkiliBelgeGorselUrl.trim()));
 
     const liste: SiraliBelgeAdimi[] = [
       {
         kimlik: 'hijyen',
         adimNo: 1,
-        baslik: 'MEB Hijyen Eğitimi Belgesi',
+        baslik: 'MEB Hijyen Eğitimi Sertifikası',
         kisaBaslik: 'Hijyen Belgesi',
         aciklama: 'e-Devlet veya Halk Eğitim barkodlu hijyen belgesi.',
         tamamlandiMi: kayitliHijyenTamam,
         onayDurumu: hijyenOnayDurumu,
       },
-    ];
-
-    if (kayitliHijyenTamam || kayitliMuafiyetVerisiVar) {
-      liste.push({
+      {
         kimlik: 'esnaf_muafiyeti',
         adimNo: 2,
-        baslik: ticariMi ? 'Vergi Levhası / İşletme Belgesi' : 'Esnaf Vergi Muafiyet Belgesi',
+        baslik: ticariMi ? 'Vergi Levhası / İşletme Belgesi' : 'GVK 9/10 Esnaf Vergi Muafiyeti',
         kisaBaslik: ticariMi ? 'Vergi Levhası' : 'Esnaf Muafiyeti',
-        aciklama: ticariMi ? 'Güncel vergi levhası.' : 'GVK 9/10 esnaf vergi muafiyet belgesi.',
+        aciklama: ticariMi ? 'Güncel barkodlu vergi levhası.' : 'GVK 9/10 esnaf vergi muafiyet belgesi.',
         tamamlandiMi: kayitliMuafiyetTamam,
         onayDurumu: muafiyetOnayDurumu,
-      });
-    }
-
-    if ((kayitliHijyenTamam && kayitliMuafiyetTamam) || kayitliIsletmeVerisiVar) {
-      liste.push({
+      },
+      {
         kimlik: 'isletme_kayit',
         adimNo: 3,
-        baslik: 'Tarım Bakanlığı Gıda İşletme Kayıt Belgesi',
-        kisaBaslik: 'İşletme Kayıt',
-        aciklama: 'Tarım ve Orman Bakanlığı Gıda İşletme Kayıt Belgesi.',
-        tamamlandiMi: kayitliIsletmeTamam,
-        onayDurumu: isletmeKayitOnayDurumu,
-      });
-    }
+        baslik: 'Gıda Kayıt / İşletme Belgesi (Tarım Md.)',
+        kisaBaslik: 'Gıda Kayıt',
+        aciklama: 'Tarım ve Orman Bakanlığı Gıda İşletme Kayıt Belgesi (TR-03-...).',
+        tamamlandiMi: kayitliGidaKayitTamam,
+        onayDurumu: gidaKayitOnayDurumu,
+      },
+    ];
 
     if (ticariMi) {
-      if (
-        (kayitliHijyenTamam && kayitliMuafiyetTamam && kayitliIsletmeTamam) ||
-        kayitliRuhsatVerisiVar
-      ) {
-        liste.push({
+      liste.push(
+        {
           kimlik: 'calisma_ruhsati',
           adimNo: 4,
           baslik: 'İşyeri Açma ve Çalışma Ruhsatı',
@@ -758,17 +825,8 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
           aciklama: 'Belediye çalışma ruhsatı.',
           tamamlandiMi: kayitliRuhsatTamam,
           onayDurumu: calismaRuhsatiOnayDurumu,
-        });
-      }
-
-      if (
-        (kayitliHijyenTamam &&
-          kayitliMuafiyetTamam &&
-          kayitliIsletmeTamam &&
-          kayitliRuhsatTamam) ||
-        kayitliYetkiliVerisiVar
-      ) {
-        liste.push({
+        },
+        {
           kimlik: 'yetkili_kimlik',
           adimNo: 5,
           baslik: 'Yetkili Kimlik & İmza Beyannamesi',
@@ -776,23 +834,31 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
           aciklama: 'Yetkili kimlik ve imza beyannamesi.',
           tamamlandiMi: kayitliYetkiliTamam,
           onayDurumu: yetkiliBelgeOnayDurumu,
-        });
-      }
+        }
+      );
     }
 
     return liste;
   }, [
     ticariMi,
-    baslangicHijyenImza,
     hijyenOnayDurumu,
-    baslangicMuafiyetImza,
+    hijyenBeyan,
+    hijyenNo,
+    hijyenGorselUrl,
     muafiyetOnayDurumu,
-    baslangicIsletmeKayitImza,
-    isletmeKayitOnayDurumu,
-    baslangicRuhsatImza,
+    muafiyetBeyan,
+    muafiyetNo,
+    muafiyetGorselUrl,
+    gidaKayitOnayDurumu,
+    gidaKayitBeyan,
+    gidaKayitNo,
+    gidaKayitGorselUrl,
     calismaRuhsatiOnayDurumu,
-    baslangicYetkiliImza,
+    calismaRuhsatiNo,
+    calismaRuhsatiGorselUrl,
     yetkiliBelgeOnayDurumu,
+    yetkiliKimlikNo,
+    yetkiliBelgeGorselUrl,
   ]);
 
   const aktifAdimIndeks = Math.max(
@@ -812,23 +878,19 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
           </div>
           <div>
             <h3 className="font-extrabold text-white text-sm sm:text-base flex items-center gap-2 flex-wrap">
-              <span>
-                {acikAdimlar.length <= 1 ? `${mutfakAdi} — Hijyen Belgesi` : `${mutfakAdi} — Resmi Belgeler`}
-              </span>
+              <span>{mutfakAdi} — Resmi Belgeler ve İzinler</span>
               {yasalUygunMu ? (
-                <span className="text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-700 px-2 py-0.5 rounded-full font-bold">
-                  ✓ Onaylı
+                <span className="text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-700 px-2.5 py-0.5 rounded-full font-bold">
+                  ✓ Patron Onaylı
                 </span>
               ) : (
-                <span className="text-[10px] bg-amber-950 text-amber-300 border border-amber-700 px-2 py-0.5 rounded-full font-bold">
+                <span className="text-[10px] bg-amber-950 text-amber-300 border border-amber-700 px-2.5 py-0.5 rounded-full font-bold">
                   ⏳ Belge / Onay Bekleniyor
                 </span>
               )}
             </h3>
             <p className="text-xs text-gray-400 mt-0.5">
-              {acikAdimlar.length <= 1
-                ? 'e-Devlet veya Halk Eğitim üzerinden aldığınız hijyen belgenizi girip kaydediniz.'
-                : 'Belge bilgilerinizi girip kaydettiğinizde Patron incelemesine iletilir.'}
+              3 zorunlu resmi belgenizi girip kaydettiğinizde Patron onay masasına iletilir.
             </p>
           </div>
         </div>
@@ -875,296 +937,401 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
         </div>
       ) : (
         <div className={tumunuGoster ? 'grid grid-cols-1 md:grid-cols-2 gap-6' : 'max-w-2xl mx-auto w-full'}>
-          {/* 1. KART: MEB Hijyen Eğitimi Belgesi */}
+          {/* 1. KART: MEB Hijyen Eğitimi Sertifikası */}
           {kartGoster('hijyen') && (
-          <div className="p-5 rounded-2xl bg-[#180A1F] border border-[#3E1646] space-y-4 shadow-lg flex flex-col justify-between">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2 border-b border-purple-950 pb-3 flex-wrap">
-                <div className="flex items-center gap-2">
-                  <FileCheck2 className="w-5 h-5 text-amber-400 shrink-0" />
-                  <h4 className="font-bold text-white text-xs sm:text-sm">MEB Hijyen Eğitimi Belgesi</h4>
+            <div className="p-5 rounded-2xl bg-[#180A1F] border border-[#3E1646] space-y-4 shadow-lg flex flex-col justify-between">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2 border-b border-purple-950 pb-3 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <FileCheck2 className="w-5 h-5 text-amber-400 shrink-0" />
+                    <h4 className="font-bold text-white text-xs sm:text-sm">1. MEB Hijyen Eğitimi Sertifikası</h4>
+                  </div>
+                  <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${hijyenDurum.rozetSinifi}`}>
+                    {hijyenDurum.rozetMetni}
+                  </span>
                 </div>
-                <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${hijyenDurum.rozetSinifi}`}>
-                  {hijyenDurum.rozetMetni}
-                </span>
-              </div>
 
-              {hijyenDurum.bilgiNotu && (
-                <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 flex items-start gap-2 leading-relaxed">
-                  <Info className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                  <span>{hijyenDurum.bilgiNotu}</span>
+                {hijyenDurum.bilgiNotu && (
+                  <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 flex items-start gap-2 leading-relaxed">
+                    <Info className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                    <span>{hijyenDurum.bilgiNotu}</span>
+                  </div>
+                )}
+
+                {/* Belge Beyanı Seçici */}
+                <div className="p-2.5 rounded-xl bg-[#240C28] border border-purple-900/60 space-y-1.5">
+                  <span className="block text-[10px] font-bold text-purple-200 uppercase tracking-wider">
+                    Mevcut Belge Beyanınız <span className="text-amber-400">*</span>
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setHijyenBeyan('var')}
+                      className={`py-2 px-2.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                        hijyenBeyan === 'var'
+                          ? 'bg-emerald-900/60 border-emerald-500 text-emerald-200'
+                          : 'bg-[#180A1F] border-purple-800/50 text-gray-400 hover:text-white'
+                      }`}
+                    >
+                      ✓ Evet, belgem var
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHijyenBeyan('alacagim');
+                        setHijyenOnayli(false);
+                        setHijyenOnayDurumu('yuklenmedi');
+                        setHijyenNo('');
+                        setHijyenKurum('');
+                        setHijyenTarih('');
+                        setHijyenGorselUrl('');
+                      }}
+                      className={`py-2 px-2.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                        hijyenBeyan === 'alacagim'
+                          ? 'bg-amber-900/50 border-amber-500 text-amber-200'
+                          : 'bg-[#180A1F] border-purple-800/50 text-gray-400 hover:text-white'
+                      }`}
+                    >
+                      ⏳ Hayır, yok (Alacağım)
+                    </button>
+                  </div>
                 </div>
-              )}
 
-              {/* Kayıt / Belge Beyanı Senkron Seçici */}
-              <div className="p-2.5 rounded-xl bg-[#240C28] border border-purple-900/60 space-y-1.5">
-                <span className="block text-[10px] font-bold text-purple-200 uppercase tracking-wider">
-                  Kayıt / Mevcut Belge Beyanınız
-                </span>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setHijyenBeyan('evet');
-                    }}
-                    className={`py-1.5 px-2.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                      hijyenBeyan === 'evet'
-                        ? 'bg-emerald-900/60 border-emerald-500 text-emerald-200'
-                        : 'bg-[#180A1F] border-purple-800/50 text-gray-400 hover:text-white'
-                    }`}
+                <div className="text-[11px] text-gray-300 bg-purple-950/30 p-2.5 rounded-xl border border-purple-900/40 leading-relaxed">
+                  <p className="font-semibold text-[#DDAF53]">{RESMI_BELGE_REHBERI.hijyen.kanun}</p>
+                  <p className="mt-1 text-gray-400">{RESMI_BELGE_REHBERI.hijyen.nasilAlinir}</p>
+                  <a
+                    href={RESMI_BELGE_REHBERI.hijyen.eDevletLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-2 text-amber-300 hover:text-white flex items-center gap-1 font-bold underline cursor-pointer"
                   >
-                    ✓ Evet, var
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setHijyenBeyan('hayir_alacagim');
-                      setHijyenOnayli(false);
-                      setHijyenOnayDurumu('yuklenmedi');
-                    }}
-                    className={`py-1.5 px-2.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                      hijyenBeyan === 'hayir_alacagim'
-                        ? 'bg-amber-900/50 border-amber-500 text-amber-200'
-                        : 'bg-[#180A1F] border-purple-800/50 text-gray-400 hover:text-white'
-                    }`}
-                  >
-                    ⏳ Hayır, yok (Alacağım)
-                  </button>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>e-Devlet MEB Sertifika Sorgulama Ekranı</span>
+                  </a>
                 </div>
+
+                {hijyenBeyan === 'var' && (
+                  <div className="space-y-2 pt-1 border-t border-purple-900/40">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-300 mb-1">
+                        e-Devlet Belge Barkod No
+                      </label>
+                      <input
+                        type="text"
+                        value={hijyenNo}
+                        onChange={(e) => setHijyenNo(e.target.value)}
+                        placeholder="Örn: MEB-2026-AFY-..."
+                        className="w-full bg-[#240C28] border border-purple-800/50 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-amber-400"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-300 mb-1">Veren Kurum</label>
+                      <input
+                        type="text"
+                        value={hijyenKurum}
+                        onChange={(e) => setHijyenKurum(e.target.value)}
+                        placeholder="Örn: Afyonkarahisar Halk Eğitimi Merkezi"
+                        className="w-full bg-[#240C28] border border-purple-800/50 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-300 mb-1">Belge Veriliş Tarihi</label>
+                      <input
+                        type="date"
+                        value={hijyenTarih}
+                        onChange={(e) => setHijyenTarih(e.target.value)}
+                        className="w-full bg-[#240C28] border border-purple-800/50 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
+                      />
+                    </div>
+
+                    <BelgeGorselYuklemeKutusu
+                      etiket="Hijyen Belgesi Fotoğrafı"
+                      gorselUrl={hijyenGorselUrl}
+                      onGorselDegistir={(url) => setHijyenGorselUrl(url)}
+                      onHata={(msg) => setHata(msg)}
+                    />
+                  </div>
+                )}
               </div>
 
-              <div className="text-[11px] text-gray-300 bg-purple-950/30 p-2.5 rounded-xl border border-purple-900/40 leading-relaxed">
-                <p className="font-semibold text-[#DDAF53]">{RESMI_BELGE_REHBERI.hijyen.kanun}</p>
-                <p className="mt-1 text-gray-400">{RESMI_BELGE_REHBERI.hijyen.nasilAlinir}</p>
-                <a
-                  href={RESMI_BELGE_REHBERI.hijyen.eDevletLink}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-2 text-amber-300 hover:text-white flex items-center gap-1 font-bold underline cursor-pointer"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>e-Devlet MEB Sertifika Sorgulama Ekranı</span>
-                </a>
-              </div>
-
-              <div className="space-y-2 pt-1">
-                <div>
-                  <label className="block text-[11px] font-semibold text-gray-300 mb-1">e-Devlet Belge Barkod No</label>
-                  <input
-                    type="text"
-                    value={hijyenNo}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setHijyenNo(val);
-                      if (val.trim()) setHijyenBeyan('evet');
-                    }}
-                    placeholder="Örn: MEB-2026-AFY-..."
-                    className="w-full bg-[#240C28] border border-purple-800/50 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-amber-400"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-gray-300 mb-1">Veren Kurum</label>
-                  <input
-                    type="text"
-                    value={hijyenKurum}
-                    onChange={(e) => setHijyenKurum(e.target.value)}
-                    placeholder="Örn: Afyonkarahisar Halk Eğitimi Merkezi"
-                    className="w-full bg-[#240C28] border border-purple-800/50 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-gray-300 mb-1">Belge Veriliş Tarihi</label>
-                  <input
-                    type="date"
-                    value={hijyenTarih}
-                    onChange={(e) => setHijyenTarih(e.target.value)}
-                    className="w-full bg-[#240C28] border border-purple-800/50 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
-                  />
-                </div>
-
-                <BelgeGorselYuklemeKutusu
-                  etiket="Hijyen Belgesi Fotoğrafı"
-                  gorselUrl={hijyenGorselUrl}
-                  onGorselDegistir={(url) => {
-                    setHijyenGorselUrl(url);
-                    if (url) setHijyenBeyan('evet');
-                  }}
-                  onHata={(msg) => setHata(msg)}
-                />
+              <div className="pt-2 text-[10px] text-gray-400 flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span>1593 Sayılı Kanun ve MEB Hijyen Eğitimi standartlarına tam uyumludur.</span>
               </div>
             </div>
-
-            <div className="pt-2 text-[10px] text-gray-400 flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span>Tarım & Orman Bakanlığı standartlarına tam uyumludur.</span>
-            </div>
-          </div>
           )}
 
-          {/* 2. KART: Ev Mutfağı için Esnaf Vergi Muafiyeti / Ticari Mutfak için Vergi Levhası & İşletme Belgesi */}
+          {/* 2. KART: GVK 9/10 Esnaf Vergi Muafiyeti / Vergi Levhası */}
           {kartGoster('esnaf_muafiyeti') && (
-          <div className="p-5 rounded-2xl bg-[#180A1F] border border-[#3E1646] space-y-4 shadow-lg flex flex-col justify-between">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2 border-b border-purple-950 pb-3 flex-wrap">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="w-5 h-5 text-amber-400 shrink-0" />
-                  <h4 className="font-bold text-white text-xs sm:text-sm">
-                    {ticariMi ? 'Vergi Levhası / İşletme Belgesi' : 'GVK 9/10 Esnaf Vergi Muafiyeti'}
-                  </h4>
+            <div className="p-5 rounded-2xl bg-[#180A1F] border border-[#3E1646] space-y-4 shadow-lg flex flex-col justify-between">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2 border-b border-purple-950 pb-3 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="w-5 h-5 text-amber-400 shrink-0" />
+                    <h4 className="font-bold text-white text-xs sm:text-sm">
+                      {ticariMi ? '2. Vergi Levhası / İşletme Belgesi' : '2. GVK 9/10 Esnaf Vergi Muafiyeti'}
+                    </h4>
+                  </div>
+                  <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${muafiyetDurum.rozetSinifi}`}>
+                    {muafiyetDurum.rozetMetni}
+                  </span>
                 </div>
-                <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${muafiyetDurum.rozetSinifi}`}>
-                  {muafiyetDurum.rozetMetni}
+
+                {muafiyetDurum.bilgiNotu && (
+                  <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 flex items-start gap-2 leading-relaxed">
+                    <Info className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                    <span>{muafiyetDurum.bilgiNotu}</span>
+                  </div>
+                )}
+
+                {/* Belge Beyanı Seçici */}
+                <div className="p-2.5 rounded-xl bg-[#240C28] border border-purple-900/60 space-y-1.5">
+                  <span className="block text-[10px] font-bold text-purple-200 uppercase tracking-wider">
+                    Mevcut Belge Beyanınız <span className="text-amber-400">*</span>
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setMuafiyetBeyan('var')}
+                      className={`py-2 px-2.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                        muafiyetBeyan === 'var'
+                          ? 'bg-emerald-900/60 border-emerald-500 text-emerald-200'
+                          : 'bg-[#180A1F] border-purple-800/50 text-gray-400 hover:text-white'
+                      }`}
+                    >
+                      ✓ Evet, belgem var
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMuafiyetBeyan('alacagim');
+                        setMuafiyetOnayli(false);
+                        setMuafiyetOnayDurumu('yuklenmedi');
+                        setMuafiyetNo('');
+                        setVergiDairesi('');
+                        setMuafiyetTarih('');
+                        setMuafiyetGorselUrl('');
+                      }}
+                      className={`py-2 px-2.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                        muafiyetBeyan === 'alacagim'
+                          ? 'bg-amber-900/50 border-amber-500 text-amber-200'
+                          : 'bg-[#180A1F] border-purple-800/50 text-gray-400 hover:text-white'
+                      }`}
+                    >
+                      {ticariMi ? '⏳ Eksik / Tamamlayacağım' : '⏳ Hayır, yok (Alacağım)'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="text-[11px] text-gray-300 bg-purple-950/30 p-2.5 rounded-xl border border-purple-900/40 leading-relaxed">
+                  <p className="font-semibold text-[#DDAF53]">
+                    {ticariMi ? RESMI_BELGE_REHBERI.ticariIsletme.kanun : RESMI_BELGE_REHBERI.esnafMuafiyeti.kanun}
+                  </p>
+                  <p className="mt-1 text-gray-400">
+                    {ticariMi ? RESMI_BELGE_REHBERI.ticariIsletme.nasilAlinir : RESMI_BELGE_REHBERI.esnafMuafiyeti.nasilAlinir}
+                  </p>
+                  <a
+                    href={ticariMi ? RESMI_BELGE_REHBERI.ticariIsletme.eDevletLink : RESMI_BELGE_REHBERI.esnafMuafiyeti.eDevletLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-2 text-amber-300 hover:text-white flex items-center gap-1 font-bold underline cursor-pointer"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Dijital Vergi Dairesi (ivd.gib.gov.tr)</span>
+                  </a>
+                </div>
+
+                {muafiyetBeyan === 'var' && (
+                  <div className="space-y-2 pt-1 border-t border-purple-900/40">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-300 mb-1">
+                        {ticariMi ? 'Vergi Kimlik No / Sicil No' : 'Muafiyet Belge / Sicil No'}
+                      </label>
+                      <input
+                        type="text"
+                        value={muafiyetNo}
+                        onChange={(e) => setMuafiyetNo(e.target.value)}
+                        placeholder={ticariMi ? 'Örn: 1234567890' : 'Örn: GVK-03-2026-...'}
+                        className="w-full bg-[#240C28] border border-purple-800/50 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-amber-400"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-300 mb-1">
+                        Bağlı Olunan Vergi Dairesi
+                      </label>
+                      <input
+                        type="text"
+                        value={vergiDairesi}
+                        onChange={(e) => setVergiDairesi(e.target.value)}
+                        placeholder="Örn: Afyonkarahisar Kocatepe Vergi Dairesi"
+                        className="w-full bg-[#240C28] border border-purple-800/50 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-300 mb-1">Belge Veriliş Tarihi</label>
+                      <input
+                        type="date"
+                        value={muafiyetTarih}
+                        onChange={(e) => setMuafiyetTarih(e.target.value)}
+                        className="w-full bg-[#240C28] border border-purple-800/50 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
+                      />
+                    </div>
+
+                    <BelgeGorselYuklemeKutusu
+                      etiket={ticariMi ? 'Vergi Levhası Fotoğrafı' : 'Esnaf Muafiyet Belgesi Fotoğrafı'}
+                      gorselUrl={muafiyetGorselUrl}
+                      onGorselDegistir={(url) => setMuafiyetGorselUrl(url)}
+                      onHata={(msg) => setHata(msg)}
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-2 text-[10px] text-gray-400 flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span>
+                  {ticariMi
+                    ? 'Ticari işletmelerin yasal satış ve faturalandırma uyumluluğu için zorunludur.'
+                    : 'Ev hanımları için şirket kurmadan yasal satış sağlar.'}
                 </span>
               </div>
-
-              {muafiyetDurum.bilgiNotu && (
-                <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 flex items-start gap-2 leading-relaxed">
-                  <Info className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                  <span>{muafiyetDurum.bilgiNotu}</span>
-                </div>
-              )}
-
-              {/* Kayıt / Belge Beyanı Senkron Seçici */}
-              <div className="p-2.5 rounded-xl bg-[#240C28] border border-purple-900/60 space-y-1.5">
-                <span className="block text-[10px] font-bold text-purple-200 uppercase tracking-wider">
-                  Kayıt / Mevcut Belge Beyanınız
-                </span>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMuafiyetBeyan('evet');
-                    }}
-                    className={`py-1.5 px-2.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                      muafiyetBeyan === 'evet'
-                        ? 'bg-emerald-900/60 border-emerald-500 text-emerald-200'
-                        : 'bg-[#180A1F] border-purple-800/50 text-gray-400 hover:text-white'
-                    }`}
-                  >
-                    ✓ Evet, var
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMuafiyetBeyan('hayir_alacagim');
-                      setMuafiyetOnayli(false);
-                      setMuafiyetOnayDurumu('yuklenmedi');
-                    }}
-                    className={`py-1.5 px-2.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                      muafiyetBeyan === 'hayir_alacagim'
-                        ? 'bg-amber-900/50 border-amber-500 text-amber-200'
-                        : 'bg-[#180A1F] border-purple-800/50 text-gray-400 hover:text-white'
-                    }`}
-                  >
-                    {ticariMi ? '⏳ Eksik / Tamamlayacağım' : '⏳ Hayır, yok (Alacağım)'}
-                  </button>
-                </div>
-              </div>
-
-              <div className="text-[11px] text-gray-300 bg-purple-950/30 p-2.5 rounded-xl border border-purple-900/40 leading-relaxed">
-                <p className="font-semibold text-[#DDAF53]">
-                  {ticariMi ? RESMI_BELGE_REHBERI.ticariIsletme.kanun : RESMI_BELGE_REHBERI.esnafMuafiyeti.kanun}
-                </p>
-                <p className="mt-1 text-gray-400">
-                  {ticariMi ? RESMI_BELGE_REHBERI.ticariIsletme.nasilAlinir : RESMI_BELGE_REHBERI.esnafMuafiyeti.nasilAlinir}
-                </p>
-                <a
-                  href={ticariMi ? RESMI_BELGE_REHBERI.ticariIsletme.eDevletLink : RESMI_BELGE_REHBERI.esnafMuafiyeti.eDevletLink}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-2 text-amber-300 hover:text-white flex items-center gap-1 font-bold underline cursor-pointer"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>Dijital Vergi Dairesi (ivd.gib.gov.tr)</span>
-                </a>
-              </div>
-
-              <div className="space-y-2 pt-1">
-                <div>
-                  <label className="block text-[11px] font-semibold text-gray-300 mb-1">
-                    {ticariMi ? 'Vergi Kimlik No / İşletme Kayıt No' : 'Muafiyet Belge / Sicil No'}
-                  </label>
-                  <input
-                    type="text"
-                    value={muafiyetNo}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setMuafiyetNo(val);
-                      if (val.trim()) setMuafiyetBeyan('evet');
-                    }}
-                    placeholder={ticariMi ? 'Örn: 1234567890 / TR-03-...' : 'Örn: GVK-03-2026-...'}
-                    className="w-full bg-[#240C28] border border-purple-800/50 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-amber-400"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-gray-300 mb-1">
-                    {ticariMi ? 'Bağlı Olunan Vergi Dairesi / Belediye' : 'Bağlı Olunan Vergi Dairesi'}
-                  </label>
-                  <input
-                    type="text"
-                    value={vergiDairesi}
-                    onChange={(e) => setVergiDairesi(e.target.value)}
-                    placeholder="Örn: Afyonkarahisar Kocatepe Vergi Dairesi"
-                    className="w-full bg-[#240C28] border border-purple-800/50 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-gray-300 mb-1">Belge Veriliş Tarihi</label>
-                  <input
-                    type="date"
-                    value={muafiyetTarih}
-                    onChange={(e) => setMuafiyetTarih(e.target.value)}
-                    className="w-full bg-[#240C28] border border-purple-800/50 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
-                  />
-                </div>
-
-                <BelgeGorselYuklemeKutusu
-                  etiket={ticariMi ? 'Vergi Levhası / İşletme Belgesi Fotoğrafı' : 'Esnaf Muafiyet Belgesi Fotoğrafı'}
-                  gorselUrl={muafiyetGorselUrl}
-                  onGorselDegistir={(url) => {
-                    setMuafiyetGorselUrl(url);
-                    if (url) setMuafiyetBeyan('evet');
-                  }}
-                  onHata={(msg) => setHata(msg)}
-                />
-              </div>
             </div>
-
-            <div className="pt-2 text-[10px] text-gray-400 flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span>
-                {ticariMi
-                  ? 'Ticari işletmelerin yasal satış ve faturalandırma uyumluluğu için zorunludur.'
-                  : 'Ev hanımları için şirket kurmadan yasal satış sağlar.'}
-              </span>
-            </div>
-          </div>
           )}
 
-          {/* 3. KART: Tarım ve Orman Bakanlığı Gıda İşletme Kayıt Belgesi */}
+          {/* 3. KART: Tarım ve Orman Bakanlığı Gıda Kayıt / İşletme Belgesi */}
           {kartGoster('isletme_kayit') && (
-            <EkYasalBelgeKarti
-              baslik={RESMI_BELGE_REHBERI.gidaIsletmeKayit.baslik}
-              kanun={RESMI_BELGE_REHBERI.gidaIsletmeKayit.kanun}
-              nasilAlinir={RESMI_BELGE_REHBERI.gidaIsletmeKayit.nasilAlinir}
-              eDevletLink={RESMI_BELGE_REHBERI.gidaIsletmeKayit.eDevletLink}
-              linkMetni="e-Devlet Gıda İşletme Kayıt Sorgulama"
-              numaraEtiketi="İşletme Kayıt No (TR-03-...)"
-              numaraPlaceholder="Örn: TR-03-K-001234"
-              gorselEtiketi="İşletme Kayıt Belgesi Fotoğrafı"
-              altNot="5996 sayılı kanun gereği hem ev hem ticari mutfaklar için zorunludur."
-              belgeNo={isletmeKayitNo}
-              gorselUrl={isletmeKayitGorselUrl}
-              onayDurumu={isletmeKayitOnayDurumu}
-              redSebebi={isletmeKayitRedSebebi}
-              onBelgeNoDegistir={setIsletmeKayitNo}
-              onGorselDegistir={setIsletmeKayitGorselUrl}
-              onHata={(msg) => setHata(msg)}
-            />
+            <div className="p-5 rounded-2xl bg-[#180A1F] border border-[#3E1646] space-y-4 shadow-lg flex flex-col justify-between">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2 border-b border-purple-950 pb-3 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <FileCheck2 className="w-5 h-5 text-amber-400 shrink-0" />
+                    <h4 className="font-bold text-white text-xs sm:text-sm">
+                      3. Gıda Kayıt / İşletme Belgesi (Tarım Md.)
+                    </h4>
+                  </div>
+                  <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${gidaKayitDurum.rozetSinifi}`}>
+                    {gidaKayitDurum.rozetMetni}
+                  </span>
+                </div>
+
+                {gidaKayitDurum.bilgiNotu && (
+                  <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200 flex items-start gap-2 leading-relaxed">
+                    <Info className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                    <span>{gidaKayitDurum.bilgiNotu}</span>
+                  </div>
+                )}
+
+                {/* Belge Beyanı Seçici */}
+                <div className="p-2.5 rounded-xl bg-[#240C28] border border-purple-900/60 space-y-1.5">
+                  <span className="block text-[10px] font-bold text-purple-200 uppercase tracking-wider">
+                    Mevcut Belge Beyanınız <span className="text-amber-400">*</span>
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setGidaKayitBeyan('var')}
+                      className={`py-2 px-2.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                        gidaKayitBeyan === 'var'
+                          ? 'bg-emerald-900/60 border-emerald-500 text-emerald-200'
+                          : 'bg-[#180A1F] border-purple-800/50 text-gray-400 hover:text-white'
+                      }`}
+                    >
+                      ✓ Evet, belgem var
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGidaKayitBeyan('alacagim');
+                        setGidaKayitOnayli(false);
+                        setGidaKayitOnayDurumu('yuklenmedi');
+                        setGidaKayitNo('');
+                        setGidaKayitKurum('');
+                        setGidaKayitTarihi('');
+                        setGidaKayitGorselUrl('');
+                      }}
+                      className={`py-2 px-2.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                        gidaKayitBeyan === 'alacagim'
+                          ? 'bg-amber-900/50 border-amber-500 text-amber-200'
+                          : 'bg-[#180A1F] border-purple-800/50 text-gray-400 hover:text-white'
+                      }`}
+                    >
+                      ⏳ Hayır, yok (Alacağım)
+                    </button>
+                  </div>
+                </div>
+
+                <div className="text-[11px] text-gray-300 bg-purple-950/30 p-2.5 rounded-xl border border-purple-900/40 leading-relaxed">
+                  <p className="font-semibold text-[#DDAF53]">{RESMI_BELGE_REHBERI.gidaIsletmeKayit.kanun}</p>
+                  <p className="mt-1 text-gray-400">{RESMI_BELGE_REHBERI.gidaIsletmeKayit.nasilAlinir}</p>
+                  <a
+                    href={RESMI_BELGE_REHBERI.gidaIsletmeKayit.eDevletLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-2 text-amber-300 hover:text-white flex items-center gap-1 font-bold underline cursor-pointer"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>e-Devlet Gıda İşletme Kayıt Sorgulama</span>
+                  </a>
+                </div>
+
+                {gidaKayitBeyan === 'var' && (
+                  <div className="space-y-2 pt-1 border-t border-purple-900/40">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-300 mb-1">
+                        Gıda Kayıt / İşletme No (TR-03-...)
+                      </label>
+                      <input
+                        type="text"
+                        value={gidaKayitNo}
+                        onChange={(e) => setGidaKayitNo(e.target.value)}
+                        placeholder="Örn: TR-03-K-001234"
+                        className="w-full bg-[#240C28] border border-purple-800/50 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-amber-400"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-300 mb-1">
+                        Veren Tarım Müdürlüğü
+                      </label>
+                      <input
+                        type="text"
+                        value={gidaKayitKurum}
+                        onChange={(e) => setGidaKayitKurum(e.target.value)}
+                        placeholder="Örn: Afyonkarahisar İl Tarım ve Orman Müdürlüğü"
+                        className="w-full bg-[#240C28] border border-purple-800/50 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-gray-300 mb-1">Belge Veriliş Tarihi</label>
+                      <input
+                        type="date"
+                        value={gidaKayitTarihi}
+                        onChange={(e) => setGidaKayitTarihi(e.target.value)}
+                        className="w-full bg-[#240C28] border border-purple-800/50 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
+                      />
+                    </div>
+
+                    <BelgeGorselYuklemeKutusu
+                      etiket="Gıda Kayıt Belgesi Fotoğrafı"
+                      gorselUrl={gidaKayitGorselUrl}
+                      onGorselDegistir={(url) => setGidaKayitGorselUrl(url)}
+                      onHata={(msg) => setHata(msg)}
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-2 text-[10px] text-gray-400 flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span>5996 sayılı kanun gereği ev mutfakları ve restoranlar için zorunludur.</span>
+              </div>
+            </div>
           )}
 
           {ticariMi && (
@@ -1217,7 +1384,7 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
         </div>
       )}
 
-      {/* Kaydet & Açık Belgeler Arası Geçiş Kontrolleri */}
+      {/* Kaydet & Adımlar Arası Geçiş */}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
         {!tumunuGoster && acikAdimlar.length > 1 ? (
           <div className="flex items-center gap-2">
@@ -1259,7 +1426,7 @@ export const MutfakBelgelerSekmesi: React.FC<MutfakBelgelerSekmesiProps> = ({
           className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 text-gray-950 font-extrabold text-xs flex items-center gap-2 shadow-lg shadow-amber-500/20 cursor-pointer transition-all disabled:opacity-50 ml-auto"
         >
           {kaydediliyor ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-          <span>{kaydediliyor ? 'Kaydediliyor...' : 'Belgeyi Kaydet'}</span>
+          <span>{kaydediliyor ? 'Kaydediliyor...' : 'Belgeleri Kaydet'}</span>
         </button>
       </div>
     </form>

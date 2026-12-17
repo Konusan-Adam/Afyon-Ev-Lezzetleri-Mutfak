@@ -48,32 +48,40 @@ async function eslesenSiparisDokumanlariniBul(
 
 export async function mutfakSiparisDurumuGuncelle(
   siparisId: string,
-  yeniDurum: 'beklemede' | 'hazirlaniyor' | 'paketlendi' | 'yolda' | 'teslim_edildi',
+  yeniDurum:
+    | 'beklemede'
+    | 'hazirlaniyor'
+    | 'paketlendi'
+    | 'teslime_hazir'
+    | 'kuryede'
+    | 'yolda'
+    | 'teslim_edildi',
   dakika: number,
   ozelAciklama?: string,
-  siparisKodu?: string
+  siparisKodu?: string,
+  kuryeId?: string
 ) {
   const varsayilanAciklama =
     yeniDurum === 'beklemede'
       ? 'Sipariş alındı, mutfağın onaylaması bekleniyor.'
-      : yeniDurum === 'paketlendi'
+      : yeniDurum === 'paketlendi' || yeniDurum === 'teslime_hazir'
       ? `Sipariş paketlendi, kurye çağrıldı. Tahmini ${dakika} dk içinde teslim edilecek.`
-      : yeniDurum === 'yolda'
+      : yeniDurum === 'yolda' || yeniDurum === 'kuryede'
       ? 'Sipariş kuryeye teslim edildi, sıcak şekilde yola çıktı!'
       : yeniDurum === 'teslim_edildi'
       ? 'Sipariş başarıyla teslim edildi. Afiyet olsun!'
       : `Sipariş mutfakta özenle pişiriliyor. Tahmini pişme: ${dakika} dakika.`;
 
   const aciklama = (ozelAciklama && ozelAciklama.trim()) ? ozelAciklama.trim() : varsayilanAciklama;
-  const yeniAsama = 
+  const yeniAsama =
     yeniDurum === 'beklemede'
       ? 'beklemede'
-      : yeniDurum === 'hazirlaniyor' 
-      ? 'ocakta' 
-      : yeniDurum === 'paketlendi' 
-      ? 'paketlendi' 
-      : yeniDurum === 'yolda' 
-      ? 'kuryede' 
+      : yeniDurum === 'hazirlaniyor'
+      ? 'ocakta'
+      : yeniDurum === 'paketlendi' || yeniDurum === 'teslime_hazir'
+      ? yeniDurum
+      : yeniDurum === 'yolda' || yeniDurum === 'kuryede'
+      ? 'kuryede'
       : 'teslim_edildi';
 
   // 1. Yerel depoyu güncelle (dakika dahil)
@@ -86,12 +94,20 @@ export async function mutfakSiparisDurumuGuncelle(
   if (typeof window !== 'undefined') {
     window.dispatchEvent(
       new CustomEvent('afyon_siparis_durum_degisti', {
-        detail: { siparisKimligi: siparisId, siparisKodu, durum: yeniDurum, aciklama, asama: yeniAsama, hazirlanmaSuresiDakika: dakika }
+        detail: {
+          siparisKimligi: siparisId,
+          siparisKodu,
+          durum: yeniDurum,
+          aciklama,
+          asama: yeniAsama,
+          hazirlanmaSuresiDakika: dakika,
+          ...(kuryeId ? { kurye_id: kuryeId } : {}),
+        },
       })
     );
   }
 
-  // 3. Canlı Firebase Firestore
+  // 3. MariaDB / PHP API (islem=belge_kaydet -> anlık sunucu FCM push tetikler)
   if (canliFirebaseAktifMi()) {
     try {
       const guncellenecekVeri: any = {
@@ -100,7 +116,8 @@ export async function mutfakSiparisDurumuGuncelle(
         durum_aciklamasi: aciklama,
         durumAciklamasi: aciklama,
         sonGuncelleme: new Date().toLocaleTimeString('tr-TR'),
-        guncellenme_zamani: new Date().toISOString()
+        guncellenme_zamani: new Date().toISOString(),
+        ...(kuryeId ? { kurye_id: kuryeId } : {}),
       };
 
       if (yeniDurum === 'hazirlaniyor') {
