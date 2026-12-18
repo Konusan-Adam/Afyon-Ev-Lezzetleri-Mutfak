@@ -1,7 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { Kullanici, KullaniciRolu } from '@/src/veritabani/VeriTipleri';
 import type { HukukiSozlesme } from '@/src/MalzemeCekmeceleri/HukukVeSozlesmeler/tipler';
-import type { UcZorunluBelgeGirdisi } from '@/src/MalzemeCekmeceleri/MutfakYonetimi/BelgelerVeIzinler';
 import {
   MutfakGirisSonucu,
   hassasKullaniciAlanlariniTemizle,
@@ -55,7 +54,6 @@ interface KullaniciHafizaTipi {
     esnaf_muafiyet_onayli_mi?: boolean;
     gida_kayit_onayli_mi?: boolean;
     belgeler?: any;
-    belgeGirdisi?: UcZorunluBelgeGirdisi;
     sozlesme_onayli?: boolean;
     kvkk_onayli?: boolean;
     onaylanan_sozlesmeler?: HukukiSozlesme[];
@@ -183,7 +181,6 @@ export const KullaniciSaglayici: React.FC<{ children: React.ReactNode }> = ({ ch
     esnaf_muafiyet_onayli_mi?: boolean;
     gida_kayit_onayli_mi?: boolean;
     belgeler?: any;
-    belgeGirdisi?: UcZorunluBelgeGirdisi;
     sozlesme_onayli?: boolean;
     kvkk_onayli?: boolean;
     onaylanan_sozlesmeler?: HukukiSozlesme[];

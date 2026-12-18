@@ -14,7 +14,10 @@ import {
   Camera,
 } from 'lucide-react';
 import { sesliGeriBildirimTestEt } from '@/src/MalzemeCekmeceleri/Mutfak/MutfakSesliAsistanServisi';
-import { eksikBelgeDurumuAnalizEt } from '@/src/MalzemeCekmeceleri/MutfakYonetimi/BelgelerVeIzinler';
+import {
+  eksikBelgeDurumuAnalizEt,
+  mutfakUcBelgeOnayliMi,
+} from '@/src/MalzemeCekmeceleri/MutfakYonetimi/BelgelerVeIzinler';
 import { MutfakTeslimatAyarKarti } from './MutfakTeslimatAyarKarti';
 import { MutfakKapakFotografiSekmesi } from './MutfakKapakFotografiSekmesi';
 import { MutfakAfisSekmesi } from './MutfakAfisSekmesi';
@@ -57,6 +60,11 @@ export const MutfakDukkanimSekmesi: React.FC<MutfakDukkanimSekmesiProps> = ({
   const belgeAnaliz = useMemo(
     () => eksikBelgeDurumuAnalizEt(mutfakId, mutfakKaydi),
     [mutfakId, mutfakKaydi]
+  );
+
+  const ucBelgeOnayliMi = useMemo(
+    () => mutfakUcBelgeOnayliMi(mutfakKaydi),
+    [mutfakKaydi]
   );
 
   const belgeBolumBasligi = 'Zorunlu Belgeler';
@@ -225,7 +233,18 @@ export const MutfakDukkanimSekmesi: React.FC<MutfakDukkanimSekmesiProps> = ({
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-sm font-bold text-white">{belgeBolumBasligi}</h3>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="text-sm font-bold text-white">{belgeBolumBasligi}</h3>
+                {ucBelgeOnayliMi ? (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700">
+                    ✓ Yasal Onaylı
+                  </span>
+                ) : (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-950 text-amber-300 border border-amber-700">
+                    ⚠️ Belge Bekliyor
+                  </span>
+                )}
+              </div>
               <p className="text-[11px] text-gray-400 truncate">{belgeBolumAltBasligi}</p>
             </div>
           </div>

@@ -55,6 +55,10 @@ import { MutfakPisirmeOzetiKarti } from '../Bilesenler/Mutfak/MutfakPisirmeOzeti
 import { KacirilanLezzetTalepleriBolumu } from '../Bilesenler/Mutfak/KacirilanLezzetTalepleriBolumu';
 import { useMutfakBildirimleri } from '@/src/MalzemeCekmeceleri/Mutfak/useMutfakBildirimleri';
 import { useMutfakKacirilanSiparisler } from '@/src/MalzemeCekmeceleri/Mutfak/useMutfakKacirilanSiparisler';
+import {
+  sipariseGoreKuryeKonumuBul,
+  useCanliKuryeKonumlari,
+} from '@/src/MalzemeCekmeceleri/Mutfak/useCanliKuryeKonumlari';
 import { ekranUyanikTutBaslat } from '@/src/MalzemeCekmeceleri/Mutfak/MutfakZilServisi';
 import {
   androidMutfakOturumBildir,
@@ -82,6 +86,7 @@ import {
   eksikBelgeDurumuAnalizEt,
   eksikBelgeHatirlatmaZamaniKaydet,
   kacirilanSiparisOzetGetir,
+  mutfakUcBelgeOnayliMi,
 } from '@/src/MalzemeCekmeceleri/MutfakYonetimi/BelgelerVeIzinler';
 import { mutfakRoluMu, telefonAdaylariniUret } from '@/src/MalzemeCekmeceleri/Mutfak/mutfakKullaniciSorgusu';
 import { mutfakHesapDurumuKontrolEt } from '@/src/MalzemeCekmeceleri/kullaniciIslemleri';
@@ -211,6 +216,11 @@ export const MutfakPaneli: React.FC = () => {
   const eksikBelgeAnalizi = useMemo(
     () => eksikBelgeDurumuAnalizEt(mutfakId, mutfakKaydi, aktifKullanici),
     [mutfakId, mutfakKaydi, aktifKullanici, belgeHatirlatmaTetik]
+  );
+
+  const ucBelgeOnayliMi = useMemo(
+    () => mutfakUcBelgeOnayliMi(mutfakKaydi),
+    [mutfakKaydi]
   );
 
   const satisKilitliMi = operasyonKilitliMi || hesapDurumu.satisIzinliMi === false;
@@ -478,6 +488,23 @@ export const MutfakPaneli: React.FC = () => {
     () => buMutfaginCanliSiparisleri.filter((s) => s.durum !== 'teslim_edildi' && !iptalDurumuMu(s.durum)),
     [buMutfaginCanliSiparisleri]
   );
+
+  const kuryeTakibiGerekliMi = useMemo(
+    () =>
+      canliOperasyonYetkiliMi &&
+      aktifMutfakSiparisleri.some(
+        (s) =>
+          s.durum === 'paketlendi' ||
+          s.durum === 'hazir' ||
+          s.durum === 'teslime_hazir' ||
+          s.durum === 'kuryede' ||
+          s.durum === 'yolda' ||
+          Boolean(s.kurye_id || s.kuryeId)
+      ),
+    [canliOperasyonYetkiliMi, aktifMutfakSiparisleri]
+  );
+
+  const canliKuryeKonumlari = useCanliKuryeKonumlari(kuryeTakibiGerekliMi);
 
   // Tamamlanan ve İptal edilen sipariş geçmişi (iki koleksiyondan tekilleştirilmiş)
   const tamamlananVeGecmisSiparisler = useMemo(() => {
@@ -751,13 +778,24 @@ export const MutfakPaneli: React.FC = () => {
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-white font-black text-sm sm:text-base truncate">
                   {mutfakAdi}
                 </h1>
                 <span className="hidden sm:inline-block text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0">
                   ★ {mutfakPuani}
                 </span>
+                {mutfakDurumYuklendiMi && (
+                  ucBelgeOnayliMi ? (
+                    <span className="hidden sm:inline-block text-[10px] px-2 py-0.5 rounded-full bg-emerald-950/90 text-emerald-300 border border-emerald-700 font-bold shrink-0">
+                      ✓ Onaylı
+                    </span>
+                  ) : (
+                    <span className="hidden sm:inline-block text-[10px] px-2 py-0.5 rounded-full bg-amber-950/90 text-amber-300 border border-amber-700 font-bold shrink-0">
+                      ⚠️ Belge Bekliyor
+                    </span>
+                  )
+                )}
               </div>
               <p
                 className={`text-[11px] sm:text-xs truncate ${
@@ -1037,6 +1075,7 @@ export const MutfakPaneli: React.FC = () => {
                   key={sip.id}
                   siparis={sip}
                   mutfakAdi={mutfakAdi}
+                  canliKuryeKonumu={sipariseGoreKuryeKonumuBul(canliKuryeKonumlari, sip)}
                   onYenile={() => {
                     siparisleriYenile();
                     setGuncellemeSayaci((s) => s + 1);

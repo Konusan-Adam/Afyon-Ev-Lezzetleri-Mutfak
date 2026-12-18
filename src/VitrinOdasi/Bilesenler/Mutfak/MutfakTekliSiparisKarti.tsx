@@ -29,10 +29,12 @@ import {
 } from '@/src/MalzemeCekmeceleri/Mutfak/MutfakSesliAsistanServisi';
 import { MutfakKuryeKarti } from '@/src/VitrinOdasi/MutfakPaneli/MutfakKuryeKarti';
 import { MutfakSiparisFisiPenceresi } from '@/src/VitrinOdasi/MutfakPaneli/MutfakSiparisFisiPenceresi';
+import { KuryeCanliKonumVerisi } from '@/src/veritabani/VeriTipleri';
 
 export interface MutfakTekliSiparisKartiProps {
   siparis: any;
   mutfakAdi?: string;
+  canliKuryeKonumu?: KuryeCanliKonumVerisi | null;
   onYenile: () => void;
   onIptalAc: (sip: { id: string; kodu: string }) => void;
 }
@@ -40,6 +42,7 @@ export interface MutfakTekliSiparisKartiProps {
 export const MutfakTekliSiparisKarti: React.FC<MutfakTekliSiparisKartiProps> = ({
   siparis,
   mutfakAdi,
+  canliKuryeKonumu,
   onYenile,
   onIptalAc,
 }) => {
@@ -416,14 +419,15 @@ function guvenliZamanMs(veri: any): number {
         </div>
       )}
 
-      {/* 🛵 Atanan Kurye Bilgi Kartı */}
-      {(kuryeAdi || kuryeTelefon) && (
+      {/* 🛵 Atanan Kurye & Canlı Konum Bilgi Kartı */}
+      {(kuryeAdi || kuryeTelefon || canliKuryeKonumu) && (
         <div className="mt-2.5">
           <MutfakKuryeKarti
             kuryeAdi={kuryeAdi}
             kuryeTelefon={kuryeTelefon}
             durum={durum}
             tahminiDakika={siparis.kurye_tahmini_dakika || siparis.tahmini_varis_dakika}
+            canliKonum={canliKuryeKonumu}
           />
         </div>
       )}

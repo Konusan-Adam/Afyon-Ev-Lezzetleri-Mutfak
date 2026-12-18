@@ -19,10 +19,6 @@ import {
 import type { HukukiSozlesme } from '@/src/MalzemeCekmeceleri/HukukVeSozlesmeler/tipler';
 import { hukukiDelilDamgalaVeKaydet } from '@/src/MalzemeCekmeceleri/HukukVeSozlesmeler/hukukiDelilServisi';
 import {
-  UcZorunluBelgeGirdisi,
-  ucZorunluBelgeDogrula,
-} from '@/src/MalzemeCekmeceleri/MutfakYonetimi/BelgelerVeIzinler';
-import {
   GUVENLIK_SORULARI,
   GUVENLIK_SORUSU_ONEM_ACIKLAMASI,
   guvenlikCevabiniStandartlastir,
@@ -83,7 +79,6 @@ export async function veritabaninaKullaniciKaydet(
     esnaf_muafiyet_onayli_mi?: boolean;
     gida_kayit_onayli_mi?: boolean;
     belgeler?: any;
-    belgeGirdisi?: UcZorunluBelgeGirdisi;
     sozlesme_onayli?: boolean;
     kvkk_onayli?: boolean;
     onaylanan_sozlesmeler?: HukukiSozlesme[];
@@ -106,14 +101,6 @@ export async function veritabaninaKullaniciKaydet(
     return null;
   }
 
-  if (yeniKullanici.belgeGirdisi) {
-    const belgeHatasi = ucZorunluBelgeDogrula(yeniKullanici.belgeGirdisi);
-    if (belgeHatasi) {
-      console.warn('Belge doğrulama hatası nedeniyle kayıt reddedildi:', belgeHatasi);
-      return null;
-    }
-  }
-
   const standartTelefon = telefonTemizle(yeniKullanici.telefon);
 
   // Aynı telefon numarasıyla yalnızca mutfak rolünde ikinci bir kayıt açılmasını engelle; diğer rollere dokunma
@@ -132,72 +119,68 @@ export async function veritabaninaKullaniciKaydet(
   const simdiIso = new Date().toISOString();
 
   const ticariMi = yeniKullanici.rol === 'ticari_restoran';
-  const g = yeniKullanici.belgeGirdisi;
 
-  const hBeyanRaw = g?.hijyenBeyan || yeniKullanici.hijyen_belgesi_durumu || '';
-  const hijyenBeyanSon: 'var' | 'alacagim' =
-    hBeyanRaw === 'var' || hBeyanRaw === 'evet' ? 'var' : 'alacagim';
+  const hBeyanRaw = yeniKullanici.hijyen_belgesi_durumu || '';
+  const hijyenBeyanSon: 'var' | 'alacagim' | '' =
+    hBeyanRaw === 'var' || hBeyanRaw === 'evet'
+      ? 'var'
+      : hBeyanRaw === 'alacagim' || hBeyanRaw === 'hayir_alacagim'
+      ? 'alacagim'
+      : '';
   const hijyenVarMi = hijyenBeyanSon === 'var';
-  const hijyenNoSon = hijyenVarMi ? (g?.hijyenBarkodNo || '').trim() : '';
-  const hijyenKurumSon = hijyenVarMi ? (g?.hijyenKurum || '').trim() : '';
-  const hijyenTarihSon = hijyenVarMi ? (g?.hijyenVerilisTarihi || '').trim() : '';
-  const hijyenGorselSon = hijyenVarMi
-    ? (g?.hijyenBelgeGorseliUrl || yeniKullanici.hijyen_belge_gorsel_url || '').trim()
-    : '';
-  const hijyenGercekBelge = hijyenVarMi && Boolean(hijyenNoSon || hijyenGorselSon);
+  const hijyenGorselSon = hijyenVarMi ? (yeniKullanici.hijyen_belge_gorsel_url || '').trim() : '';
+  const hijyenGercekBelge = hijyenVarMi && Boolean(hijyenGorselSon);
 
-  const mBeyanRaw = g?.muafiyetBeyan || yeniKullanici.esnaf_muafiyet_durumu || '';
-  const muafiyetBeyanSon: 'var' | 'alacagim' =
-    mBeyanRaw === 'var' || mBeyanRaw === 'evet' ? 'var' : 'alacagim';
+  const mBeyanRaw = yeniKullanici.esnaf_muafiyet_durumu || '';
+  const muafiyetBeyanSon: 'var' | 'alacagim' | '' =
+    mBeyanRaw === 'var' || mBeyanRaw === 'evet'
+      ? 'var'
+      : mBeyanRaw === 'alacagim' || mBeyanRaw === 'hayir_alacagim'
+      ? 'alacagim'
+      : '';
   const muafiyetVarMi = muafiyetBeyanSon === 'var';
-  const muafiyetNoSon = muafiyetVarMi ? (g?.vergiMuafiyetNo || '').trim() : '';
-  const vergiDairesiSon = muafiyetVarMi ? (g?.vergiDairesi || '').trim() : '';
-  const muafiyetTarihSon = muafiyetVarMi ? (g?.muafiyetVerilisTarihi || '').trim() : '';
-  const muafiyetGorselSon = muafiyetVarMi
-    ? (g?.muafiyetBelgeGorseliUrl || yeniKullanici.ikinci_belge_gorsel_url || '').trim()
-    : '';
-  const muafiyetGercekBelge = muafiyetVarMi && Boolean(muafiyetNoSon || muafiyetGorselSon);
+  const muafiyetGorselSon = muafiyetVarMi ? (yeniKullanici.ikinci_belge_gorsel_url || '').trim() : '';
+  const muafiyetGercekBelge = muafiyetVarMi && Boolean(muafiyetGorselSon);
 
-  const gBeyanRaw = g?.gidaKayitBeyan || yeniKullanici.gida_kayit_durumu || '';
-  const gidaKayitBeyanSon: 'var' | 'alacagim' =
-    gBeyanRaw === 'var' || gBeyanRaw === 'evet' ? 'var' : 'alacagim';
+  const gBeyanRaw = yeniKullanici.gida_kayit_durumu || '';
+  const gidaKayitBeyanSon: 'var' | 'alacagim' | '' =
+    gBeyanRaw === 'var' || gBeyanRaw === 'evet'
+      ? 'var'
+      : gBeyanRaw === 'alacagim' || gBeyanRaw === 'hayir_alacagim'
+      ? 'alacagim'
+      : '';
   const gidaKayitVarMi = gidaKayitBeyanSon === 'var';
-  const gidaKayitNoSon = gidaKayitVarMi ? (g?.gidaKayitNo || '').trim() : '';
-  const gidaKayitKurumSon = gidaKayitVarMi ? (g?.gidaKayitKurum || '').trim() : '';
-  const gidaKayitTarihSon = gidaKayitVarMi ? (g?.gidaKayitTarihi || '').trim() : '';
-  const gidaKayitGorselSon = gidaKayitVarMi ? (g?.gidaKayitBelgeGorseliUrl || '').trim() : '';
-  const gidaGercekBelge = gidaKayitVarMi && Boolean(gidaKayitNoSon || gidaKayitGorselSon);
 
   const basvuruBelgeleri = yeniKullanici.belgeler || {
     belgeTipi: ticariMi ? 'ticari_isletme' : 'ev_mutfagi',
     hijyenBeyan: hijyenBeyanSon,
     hijyenBelgesiVarMi: hijyenVarMi,
-    hijyenBarkodNo: hijyenNoSon,
-    hijyenKurum: hijyenKurumSon,
-    hijyenVerilisTarihi: hijyenTarihSon,
+    hijyenBarkodNo: '',
+    hijyenKurum: '',
+    hijyenVerilisTarihi: '',
     hijyenBelgeGorseliUrl: hijyenGorselSon,
     hijyenOnayDurumu: hijyenGercekBelge ? 'beklemede' : 'yuklenmedi',
 
     muafiyetBeyan: muafiyetBeyanSon,
     esnafMuafiyetVarMi: muafiyetVarMi,
-    vergiMuafiyetNo: muafiyetNoSon,
-    vergiDairesi: vergiDairesiSon,
-    muafiyetVerilisTarihi: muafiyetTarihSon,
+    vergiMuafiyetNo: '',
+    vergiDairesi: '',
+    muafiyetVerilisTarihi: '',
     muafiyetBelgeGorseliUrl: muafiyetGorselSon,
     ...(ticariMi ? { vergiLevhasiGorseliUrl: muafiyetGorselSon } : {}),
     muafiyetOnayDurumu: muafiyetGercekBelge ? 'beklemede' : 'yuklenmedi',
 
     gidaKayitBeyan: gidaKayitBeyanSon,
     gidaKayitVarMi,
-    gidaKayitNo: gidaKayitNoSon,
-    gidaKayitKurum: gidaKayitKurumSon,
-    gidaKayitTarihi: gidaKayitTarihSon,
-    gidaKayitBelgeGorseliUrl: gidaKayitGorselSon,
-    gidaKayitOnayDurumu: gidaGercekBelge ? 'beklemede' : 'yuklenmedi',
+    gidaKayitNo: '',
+    gidaKayitKurum: '',
+    gidaKayitTarihi: '',
+    gidaKayitBelgeGorseliUrl: '',
+    gidaKayitOnayDurumu: 'yuklenmedi',
 
-    isletmeKayitNo: gidaKayitNoSon,
-    isletmeKayitGorseliUrl: gidaKayitGorselSon,
-    isletmeKayitOnayDurumu: gidaGercekBelge ? 'beklemede' : 'yuklenmedi',
+    isletmeKayitNo: '',
+    isletmeKayitGorseliUrl: '',
+    isletmeKayitOnayDurumu: 'yuklenmedi',
     ...(ticariMi
       ? {
           calismaRuhsatiOnayDurumu: 'yuklenmedi',
@@ -208,8 +191,7 @@ export async function veritabaninaKullaniciKaydet(
     sonGuncellemeTarihi: simdiIso,
   };
 
-  const enAzBirGercekBelgeGirildiMi =
-    hijyenGercekBelge || muafiyetGercekBelge || gidaGercekBelge;
+  const enAzBirGercekBelgeGirildiMi = hijyenGercekBelge || muafiyetGercekBelge;
 
   const tamAdres = (yeniKullanici.adres || '').trim() || `${yeniKullanici.ilce || 'Merkez'}, Afyonkarahisar`;
 
@@ -479,12 +461,18 @@ export function mutfakHesapDurumuKontrolEt(
     };
   }
 
+  const ucBelgeOnayliMi =
+    mutfakDoc?.hijyen_onayli_mi === true &&
+    mutfakDoc?.esnaf_muafiyet_onayli_mi === true &&
+    mutfakDoc?.gida_kayit_onayli_mi === true;
+
   // Onay bekleyen mutfaklar satışa kapatılmaz; evrak durumu yalnızca bilgilendirme/kaçırılan sipariş takibi için izlenir
   const acikcaBeklemedeMi =
     mutfakDoc?.onay_durumu === 'beklemede' ||
-    (kullaniciDoc.onay_durumu === 'beklemede' && mutfakDoc?.onay_durumu !== 'onaylandi');
+    (kullaniciDoc.onay_durumu === 'beklemede' && mutfakDoc?.onay_durumu !== 'onaylandi') ||
+    !ucBelgeOnayliMi;
 
-  if (acikcaBeklemedeMi && mutfakDoc?.onayli_mi !== true && kullaniciDoc.onayli_mi !== true) {
+  if (acikcaBeklemedeMi && (!ucBelgeOnayliMi || (mutfakDoc?.onayli_mi !== true && kullaniciDoc.onayli_mi !== true))) {
     return {
       izinli: true,
       satisIzinliMi: true,

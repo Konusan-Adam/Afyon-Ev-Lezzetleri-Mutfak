@@ -131,7 +131,8 @@ export function belgeBeyaniniCozumle(
   if (
     belgeKayitBeyani === 'alacagim' ||
     belgeKayitBeyani === 'hayir_alacagim' ||
-    belgelerVarMi === false
+    kullaniciBeyani === 'alacagim' ||
+    kullaniciBeyani === 'hayir_alacagim'
   ) {
     return 'alacagim';
   }
@@ -140,9 +141,17 @@ export function belgeBeyaniniCozumle(
   }
   if (belgeKayitBeyani === 'var' || belgeKayitBeyani === 'evet') return 'var';
   if (kullaniciBeyani === 'var' || kullaniciBeyani === 'evet') return 'var';
-  if (kullaniciBeyani === 'alacagim' || kullaniciBeyani === 'hayir_alacagim') return 'alacagim';
   if (belgelerVarMi === true) return 'var';
   return '';
+}
+
+export function mutfakUcBelgeOnayliMi(mutfakKaydi?: any): boolean {
+  if (!mutfakKaydi) return false;
+  return (
+    mutfakKaydi.hijyen_onayli_mi === true &&
+    mutfakKaydi.esnaf_muafiyet_onayli_mi === true &&
+    mutfakKaydi.gida_kayit_onayli_mi === true
+  );
 }
 
 export function belgeGercektenOnayliMi(params: {
@@ -155,6 +164,7 @@ export function belgeGercektenOnayliMi(params: {
   const { kokOnayFlag, onayDurumu, belgeVarMi, belgeBeyan, seciliBeyan } = params;
 
   if (
+    kokOnayFlag !== true ||
     seciliBeyan === 'alacagim' ||
     belgeVarMi === false ||
     belgeBeyan === 'alacagim' ||
@@ -168,7 +178,7 @@ export function belgeGercektenOnayliMi(params: {
   }
 
   if (onayDurumu === 'onaylandi') return true;
-  return Boolean(kokOnayFlag && belgeVarMi === true);
+  return belgeVarMi === true;
 }
 
 export function belgeDurumOzetiGetir(
@@ -387,9 +397,15 @@ export function eksikBelgeDurumuAnalizEt(
       (typeof b.hijyenBarkodNo === 'string' && b.hijyenBarkodNo.trim()) ||
       (typeof b.hijyenNo === 'string' && b.hijyenNo.trim())
   );
-  const hijyenOnayli = Boolean(
-    mutfakKaydi?.hijyen_onayli_mi === true || b.hijyenOnayDurumu === 'onaylandi'
-  );
+  const hijyenOnayli =
+    mutfakKaydi?.hijyen_onayli_mi === true &&
+    b.hijyenBelgesiVarMi !== false &&
+    b.hijyenBeyan !== 'alacagim' &&
+    b.hijyenBeyan !== 'hayir_alacagim' &&
+    b.hijyenOnayDurumu !== 'reddedildi' &&
+    b.hijyenOnayDurumu !== 'yuklenmedi' &&
+    b.hijyenOnayDurumu !== 'beklemede' &&
+    b.hijyenOnayDurumu !== 'onay_bekliyor';
   const hijyenReddedildi = b.hijyenOnayDurumu === 'reddedildi';
   const hijyenEksik =
     hijyenReddedildi ||
@@ -405,9 +421,15 @@ export function eksikBelgeDurumuAnalizEt(
       (typeof b.vergiMuafiyetNo === 'string' && b.vergiMuafiyetNo.trim()) ||
       (typeof b.muafiyetNo === 'string' && b.muafiyetNo.trim())
   );
-  const ikinciOnayli = Boolean(
-    mutfakKaydi?.esnaf_muafiyet_onayli_mi === true || b.muafiyetOnayDurumu === 'onaylandi'
-  );
+  const ikinciOnayli =
+    mutfakKaydi?.esnaf_muafiyet_onayli_mi === true &&
+    b.esnafMuafiyetVarMi !== false &&
+    b.muafiyetBeyan !== 'alacagim' &&
+    b.muafiyetBeyan !== 'hayir_alacagim' &&
+    b.muafiyetOnayDurumu !== 'reddedildi' &&
+    b.muafiyetOnayDurumu !== 'yuklenmedi' &&
+    b.muafiyetOnayDurumu !== 'beklemede' &&
+    b.muafiyetOnayDurumu !== 'onay_bekliyor';
   const ikinciReddedildi = b.muafiyetOnayDurumu === 'reddedildi';
   const ikinciBelgeEksik =
     ikinciReddedildi ||
@@ -424,9 +446,15 @@ export function eksikBelgeDurumuAnalizEt(
       (typeof b.isletmeKayitNo === 'string' && b.isletmeKayitNo.trim())
   );
   const gidaKayitDurum = b.gidaKayitOnayDurumu || b.isletmeKayitOnayDurumu;
-  const isletmeKayitOnayli = Boolean(
-    mutfakKaydi?.gida_kayit_onayli_mi === true || gidaKayitDurum === 'onaylandi'
-  );
+  const isletmeKayitOnayli =
+    mutfakKaydi?.gida_kayit_onayli_mi === true &&
+    b.gidaKayitVarMi !== false &&
+    b.gidaKayitBeyan !== 'alacagim' &&
+    b.gidaKayitBeyan !== 'hayir_alacagim' &&
+    gidaKayitDurum !== 'reddedildi' &&
+    gidaKayitDurum !== 'yuklenmedi' &&
+    gidaKayitDurum !== 'beklemede' &&
+    gidaKayitDurum !== 'onay_bekliyor';
   const isletmeKayitReddedildi = gidaKayitDurum === 'reddedildi';
   const isletmeKayitEksik =
     isletmeKayitReddedildi ||
