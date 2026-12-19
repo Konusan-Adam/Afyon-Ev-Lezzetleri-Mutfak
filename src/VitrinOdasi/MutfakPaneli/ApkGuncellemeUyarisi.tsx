@@ -73,23 +73,32 @@ export const ApkGuncellemeUyarisi: React.FC = () => {
               type="button"
               onClick={kapat}
               className="p-1.5 rounded-lg bg-white/5 hover:bg-white/15 text-purple-300 transition-colors cursor-pointer shrink-0"
-              title="Şimdilik Kapat"
+              title="24 Saat Boyunca Hatırlatma"
             >
               <X className="w-4 h-4" />
             </button>
           )}
         </div>
 
-        <div className="mt-3 flex items-center justify-end gap-2">
+        <div className="mt-3 flex items-center justify-end gap-2 flex-wrap">
           {!indiriliyor && (
-            <button
-              type="button"
-              onClick={guncellemeyiBaslat}
-              className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-purple-950 text-xs font-black transition-all shadow-md cursor-pointer flex items-center gap-1.5"
-            >
-              <DownloadCloud className="w-4 h-4" />
-              <span>Şimdi Güncelle</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={kapat}
+                className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-purple-200 text-xs font-semibold transition-all cursor-pointer"
+              >
+                Daha Sonra
+              </button>
+              <button
+                type="button"
+                onClick={guncellemeyiBaslat}
+                className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-purple-950 text-xs font-black transition-all shadow-md cursor-pointer flex items-center gap-1.5"
+              >
+                <DownloadCloud className="w-4 h-4" />
+                <span>{hata ? 'Tekrar Dene' : 'Şimdi Güncelle'}</span>
+              </button>
+            </>
           )}
         </div>
       </div>

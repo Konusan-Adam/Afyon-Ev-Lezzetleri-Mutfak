@@ -12,16 +12,19 @@ public class BootReceiver extends BroadcastReceiver {
         if (intent == null) return;
         String action = intent.getAction();
         if (Intent.ACTION_BOOT_COMPLETED.equals(action) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
-            SharedPreferences prefs = context.getSharedPreferences(SiparisDinleyiciServisi.PREFS_ADI, Context.MODE_PRIVATE);
-            String mutfakId = prefs.getString("mutfak_id", "");
-            if (mutfakId != null && !mutfakId.isEmpty()) {
-                Intent servisIntent = new Intent(context, SiparisDinleyiciServisi.class);
-                servisIntent.setAction(SiparisDinleyiciServisi.ACTION_BASLAT);
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    context.startForegroundService(servisIntent);
-                } else {
-                    context.startService(servisIntent);
+            try {
+                SharedPreferences prefs = context.getSharedPreferences(SiparisDinleyiciServisi.PREFS_ADI, Context.MODE_PRIVATE);
+                String hedefId = prefs.getString("hedef_id", prefs.getString("mutfak_id", ""));
+                if (hedefId != null && !hedefId.trim().isEmpty()) {
+                    Intent servisIntent = new Intent(context, SiparisDinleyiciServisi.class);
+                    servisIntent.setAction(SiparisDinleyiciServisi.ACTION_BASLAT);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        context.startForegroundService(servisIntent);
+                    } else {
+                        context.startService(servisIntent);
+                    }
                 }
+            } catch (Throwable ignored) {
             }
         }
     }

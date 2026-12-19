@@ -231,9 +231,8 @@ export function useMutfakKacirilanSiparisler(
 
     return () => {
       abonelikDurdur();
-      kacirilanUyarisiKapat();
     };
-  }, [aktifMi, mutfakId, kayitBuMutfagaAitMi, kacirilanUyarisiKapat]);
+  }, [aktifMi, mutfakId, kayitBuMutfagaAitMi]);
 
   const toplamTutar = useMemo(() => {
     return Math.round(talepler.reduce((toplam, t) => toplam + t.sepet_tutari, 0) * 100) / 100;

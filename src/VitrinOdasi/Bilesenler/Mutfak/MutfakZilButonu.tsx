@@ -53,12 +53,22 @@ export const MutfakZilButonu: React.FC = () => {
               ? 'bg-amber-500 text-black'
               : 'hover:bg-purple-900/80 text-purple-200'
           }`}
-          title={caliniyor ? 'Susturmak için tıkla' : 'Mutfak Sipariş Zili (Tıkla ve Test Et)'}
+          title={
+            caliniyor
+              ? 'Susturmak için tıkla'
+              : sesAcik
+              ? 'Mutfak Sipariş Zili Açık (Tıkla ve Test Et)'
+              : 'Mutfak Sipariş Zili Kilitli (Açmak ve Test Etmek için Tıkla)'
+          }
           type="button"
         >
           <Bell className={`w-3.5 h-3.5 ${caliniyor ? 'animate-bounce text-black' : 'text-amber-400'}`} />
           <span className="hidden sm:inline">{caliniyor ? 'Sustur' : 'Mutfak Zili'}</span>
-          <span className={`w-2 h-2 rounded-full ml-0.5 ${sesAcik ? 'bg-emerald-400 animate-pulse' : 'bg-emerald-400/70'}`} />
+          <span
+            className={`w-2 h-2 rounded-full ml-0.5 ${
+              sesAcik ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400 ring-1 ring-amber-400/50'
+            }`}
+          />
         </button>
 
         <button

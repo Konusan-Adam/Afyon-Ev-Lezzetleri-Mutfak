@@ -4,14 +4,15 @@ import {
   androidUygulamaSurumu,
   androidApkGuncelle,
 } from './AndroidKopruServisi';
+import { apiYoluOlustur } from '../apiAdresiYardimcisi';
 
 const GITHUB_REPO = 'Konusan-Adam/Afyon-Ev-Lezzetleri-Mutfak';
 const GITHUB_LATEST_API = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
 
 function surumSayilariCikar(metin: string): number[] {
   if (!metin) return [0, 0, 0];
-  // 'AEL-V.1', 'v1.0.1', 'AEL-V.2.0' gibi formatlardan sayıları ayıkla
-  const eslesme = metin.match(/\d+(\.\d+)*/);
+  const temiz = metin.replace(/^[^\d]*/, '');
+  const eslesme = temiz.match(/\d+(\.\d+)*/);
   if (!eslesme) return [0, 0, 0];
   const parcalar = eslesme[0].split('.').map((n) => parseInt(n, 10) || 0);
   while (parcalar.length < 3) parcalar.push(0);
@@ -67,76 +68,92 @@ export function useApkGuncelleme(): ApkGuncellemeDurumu {
 
     const kontrolEt = async () => {
       try {
-        const yanit = await fetch(GITHUB_LATEST_API, {
-          headers: { Accept: 'application/vnd.github+json' },
-          cache: 'no-store',
-        });
-        if (!yanit.ok) return;
-        const release = await yanit.json();
-        if (iptal || !release?.tag_name) return;
+        const yoksayilanZamanStr = localStorage.getItem('afyon_apk_guncelleme_yoksayildi_zamani');
+        const yoksayilanSurum = localStorage.getItem('afyon_apk_guncelleme_yoksayildi_surum');
 
-        const tag = String(release.tag_name).trim();
-        const temizYeni = tag.replace(/^v/i, '');
-        const releaseId = String(release.id || '');
-        const releaseZamani = release.published_at ? new Date(release.published_at).getTime() : 0;
+        let adaySurum = '';
+        let adayNot = '';
+        let adayUrl = '';
 
-        // 1. Bu cihazda bu release zaten kurulmuşsa tekrar gösterme
-        const sonKurulanId = localStorage.getItem('afyon_kurulan_release_id');
-        const sonKurulanTag = localStorage.getItem('afyon_kurulan_release_tag');
-        if (sonKurulanId === releaseId || (sonKurulanTag && sonKurulanTag === tag)) {
-          return;
-        }
-
-        // 2. APK'nın kendi derleme zamanını çek
-        let yapimZamani = 0;
+        // 1. ÖNCELİK: Canlı Sunucudaki apk-meta.json kontrolü
         try {
-          const metaRes = await fetch('/apk-meta.json', { cache: 'no-store' });
+          const metaUrl = apiYoluOlustur('/apk-meta.json');
+          const metaRes = await fetch(metaUrl, { cache: 'no-store' });
           if (metaRes.ok) {
             const meta = await metaRes.json();
-            if (meta?.builtTimestamp) yapimZamani = Number(meta.builtTimestamp);
+            if (meta?.version) {
+              const sunucuVer = String(meta.version).trim().replace(/^v/i, '');
+              const fark = surumKarsilastir(sunucuVer, kurulu);
+              // MUTLAK ŞART: Yeni sürüm kurulu olandan KESİNLİKLE büyük olmalıdır
+              if (fark > 0) {
+                adaySurum = sunucuVer;
+                adayNot = 'Afyon Ev Lezzetleri mutfak paneli için yeni performans ve sipariş iyileştirmeleri.';
+                adayUrl = apiYoluOlustur('/afyon-mutfak.apk');
+              }
+            }
           }
         } catch {}
 
-        // Eğer telefonun içindeki APK bu GitHub Release'inden sonra/aynı anda üretilmişse
-        // uygulama zaten bu güncellemeyi içeriyordur, uyarı verme!
-        if (yapimZamani > 0 && releaseZamani > 0 && yapimZamani >= releaseZamani) {
+        // 2. İKİNCİL: Eğer canlı sunucuda yeni sürüm yoksa GitHub Releases kontrolü
+        if (!adaySurum) {
+          try {
+            const yanit = await fetch(GITHUB_LATEST_API, {
+              headers: { Accept: 'application/vnd.github+json' },
+              cache: 'no-store',
+            });
+            if (yanit.ok) {
+              const release = await yanit.json();
+              if (!iptal && release?.tag_name) {
+                const tag = String(release.tag_name).trim();
+                const temizYeni = tag.replace(/^[^\d]*/, '').trim();
+                const fark = surumKarsilastir(temizYeni, kurulu);
+
+                // MUTLAK ŞART: Yeni sürüm kurulu olandan KESİNLİKLE büyük olmalıdır
+                if (fark > 0) {
+                  const assets = Array.isArray(release.assets) ? release.assets : [];
+                  const apkAsset = assets.find(
+                    (a: any) =>
+                      typeof a?.name === 'string' &&
+                      a.name.toLowerCase().endsWith('.apk') &&
+                      a.browser_download_url
+                  );
+                  const url =
+                    apkAsset?.browser_download_url ||
+                    `https://raw.githubusercontent.com/${GITHUB_REPO}/${encodeURIComponent(tag)}/public/afyon-mutfak.apk`;
+
+                  adaySurum = temizYeni;
+                  adayNot =
+                    typeof release.body === 'string' && release.body.trim()
+                      ? release.body.trim().slice(0, 180)
+                      : 'Yeni mutfak iyileştirmeleri ve hata düzeltmeleri hazır.';
+                  adayUrl = url;
+                }
+              }
+            }
+          } catch {}
+        }
+
+        if (iptal || !adaySurum || !adayUrl) return;
+
+        // Kullanıcı bu sürümü son 24 saat içinde 'X' ile kapattıysa rahatsız etme
+        if (yoksayilanSurum === adaySurum && yoksayilanZamanStr) {
+          const gecenZaman = Date.now() - Number(yoksayilanZamanStr);
+          if (gecenZaman < 24 * 60 * 60 * 1000) {
+            return;
+          }
+        }
+
+        // Bu sürüm zaten indirilip kurulduysa gösterme
+        const sonKurulanSurum = localStorage.getItem('afyon_kurulan_surum');
+        if (sonKurulanSurum === adaySurum) {
           return;
         }
 
-        const surumFarki = surumKarsilastir(temizYeni, kurulu);
-        // Hem sürüm numarası büyük değilse hem de yapım tarihi yeniyse bildirme
-        if (surumFarki <= 0 && yapimZamani >= releaseZamani) {
-          return;
-        }
-
-        // Eğer kurulu sürüm ile aynı sürümse gösterme
-        if (surumFarki === 0) {
-          return;
-        }
-
-        const assets = Array.isArray(release.assets) ? release.assets : [];
-        const apkAsset = assets.find(
-          (a: any) =>
-            typeof a?.name === 'string' &&
-            a.name.toLowerCase().endsWith('.apk') &&
-            a.browser_download_url
-        );
-
-        const url =
-          apkAsset?.browser_download_url ||
-          `https://raw.githubusercontent.com/${GITHUB_REPO}/${encodeURIComponent(tag)}/public/afyon-mutfak.apk`;
-
-        setYeniSurum(temizYeni);
-        setSurumNotu(
-          typeof release.body === 'string' && release.body.trim()
-            ? release.body.trim().slice(0, 180)
-            : 'Yeni mutfak iyileştirmeleri ve hata düzeltmeleri hazır.'
-        );
-        setIndirmeUrl(url);
+        setYeniSurum(adaySurum);
+        setSurumNotu(adayNot);
+        setIndirmeUrl(adayUrl);
         setGuncellemeVar(true);
-      } catch {
-        // Ağ yok veya henüz release yayınlanmadı
-      }
+      } catch {}
     };
 
     kontrolEt();
@@ -175,11 +192,10 @@ export function useApkGuncelleme(): ApkGuncellemeDurumu {
     setHata(null);
     setIndiriliyor(true);
     setYuzde(0);
-    setDurumMesaji('Güncelleme başlatılıyor...');
+    setDurumMesaji('Güncelleme paketi indiriliyor...');
 
-    // Bu sürümün kurulduğunu hafızaya al
     if (yeniSurum) {
-      localStorage.setItem('afyon_kurulan_release_tag', yeniSurum);
+      localStorage.setItem('afyon_kurulan_surum', yeniSurum);
     }
 
     const tetiklendi = androidApkGuncelle(indirmeUrl);
@@ -192,7 +208,11 @@ export function useApkGuncelleme(): ApkGuncellemeDurumu {
   const kapat = useCallback(() => {
     if (indiriliyor) return;
     setKapatildi(true);
-  }, [indiriliyor]);
+    if (yeniSurum) {
+      localStorage.setItem('afyon_apk_guncelleme_yoksayildi_surum', yeniSurum);
+      localStorage.setItem('afyon_apk_guncelleme_yoksayildi_zamani', Date.now().toString());
+    }
+  }, [indiriliyor, yeniSurum]);
 
   return {
     guncellemeVar: guncellemeVar && !kapatildi,
@@ -208,3 +228,4 @@ export function useApkGuncelleme(): ApkGuncellemeDurumu {
     kapat,
   };
 }
+

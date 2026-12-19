@@ -158,6 +158,20 @@ export const patronBildirimleriniGetir = (): PatronBildirimi[] => {
   return [];
 };
 
+function patronRoluAktifMi(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const aktifKullaniciStr =
+      localStorage.getItem('afyon_aktif_kullanici') || localStorage.getItem('afyon_kullanici');
+    if (aktifKullaniciStr) {
+      const parsed = JSON.parse(aktifKullaniciStr);
+      const rol = String(parsed?.rol || '').toLowerCase();
+      return rol === 'patron' || rol === 'admin' || rol === 'yonetici';
+    }
+  } catch {}
+  return false;
+}
+
 export const patronBildirimiEkle = (
   tur: PatronBildirimTuru,
   baslik: string,
@@ -189,11 +203,11 @@ export const patronBildirimiEkle = (
       });
     }
 
-    // Sesli zil çal
-    patronZilSesiCal();
-
-    // Masaüstü / Arka plana sesli işletim sistemi bildirimi fırlat
-    masaustuBildirimGonder(baslik, detay);
+    // Yalnızca aktif kullanıcı patron rolündeyse yerel zil ve masaüstü bildirimi tetikle
+    if (patronRoluAktifMi()) {
+      patronZilSesiCal();
+      masaustuBildirimGonder(baslik, detay);
+    }
 
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('afyon_patron_yeni_bildirim', { detail: yeniBildirim }));

@@ -62,6 +62,7 @@ public class SiparisDinleyiciServisi extends Service {
     private PowerManager.WakeLock ekranWakeLock;
     private final Set<String> bilinenSiparisIdleri = new HashSet<>();
     private final Set<String> aktifBekleyenSiparisIdleri = new HashSet<>();
+    private final Set<String> susturulanSiparisIdleri = new HashSet<>();
     private final Set<String> bilinenKacirilanIdleri = new HashSet<>();
     private boolean ilkYukleme = true;
     private boolean ilkKacirilanYukleme = true;
@@ -86,6 +87,10 @@ public class SiparisDinleyiciServisi extends Service {
         String action = intent != null ? intent.getAction() : ACTION_BASLAT;
 
         if (ACTION_SUSTUR.equals(action)) {
+            if (aktifAlarmSiparisId != null && !aktifAlarmSiparisId.isEmpty()) {
+                susturulanSiparisIdleri.add(aktifAlarmSiparisId);
+            }
+            susturulanSiparisIdleri.addAll(aktifBekleyenSiparisIdleri);
             alarmiSustur();
             bildirimiKaldir();
             return START_STICKY;
@@ -359,6 +364,11 @@ public class SiparisDinleyiciServisi extends Service {
             if (sonuclar == null) sonuclar = new JSONArray();
 
             if (ilkYukleme) {
+                String ilkBekleyenDocId = null;
+                String ilkBekleyenKod = "";
+                String ilkBekleyenMusteri = "Müşteri";
+                double ilkBekleyenTutar = 0;
+
                 for (int i = 0; i < sonuclar.length(); i++) {
                     JSONObject kayit = sonuclar.optJSONObject(i);
                     String docId = belgeIdCikar(kayit);
@@ -367,6 +377,16 @@ public class SiparisDinleyiciServisi extends Service {
                         String durum = kayitMetin(kayit, "durum");
                         if (durumUygunMu(durum, panelRolu)) {
                             aktifBekleyenSiparisIdleri.add(docId);
+                            if (ilkBekleyenDocId == null) {
+                                ilkBekleyenDocId = docId;
+                                ilkBekleyenKod = kayitMetin(kayit, "siparis_kodu");
+                                if (ilkBekleyenKod.isEmpty()) ilkBekleyenKod = kayitMetin(kayit, "siparisKodu");
+                                if (ilkBekleyenKod.isEmpty()) ilkBekleyenKod = docId;
+                                ilkBekleyenMusteri = kayitMetin(kayit, "musteri_adi");
+                                if (ilkBekleyenMusteri.isEmpty()) ilkBekleyenMusteri = "Müşteri";
+                                ilkBekleyenTutar = kayitSayi(kayit, "toplam_tutar");
+                                if (ilkBekleyenTutar <= 0) ilkBekleyenTutar = kayitSayi(kayit, "tutar");
+                            }
                         }
                     }
                     String guncelleme = kayitMetin(kayit, "guncellenme_zamani");
@@ -376,6 +396,12 @@ public class SiparisDinleyiciServisi extends Service {
                     }
                 }
                 ilkYukleme = false;
+
+                // Servis yeni ayağa kalktığında zaten bekleyen bir sipariş varsa ve ekran kapalıysa hemen uyar
+                if (ilkBekleyenDocId != null && !susturulanSiparisIdleri.contains(ilkBekleyenDocId) && !uygulamaOnPlanda) {
+                    aktifAlarmSiparisId = ilkBekleyenDocId;
+                    alarmTetikleRolle(panelRolu, ilkBekleyenKod, ilkBekleyenMusteri, ilkBekleyenTutar);
+                }
                 return;
             }
 
@@ -422,6 +448,7 @@ public class SiparisDinleyiciServisi extends Service {
                 boolean beklemedeMi = durumUygunMu(durum, panelRolu);
                 if (!beklemedeMi) {
                     aktifBekleyenSiparisIdleri.remove(docId);
+                    susturulanSiparisIdleri.remove(docId);
                     continue;
                 }
 
@@ -437,15 +464,9 @@ public class SiparisDinleyiciServisi extends Service {
                 double tutar = kayitSayi(kayit, "toplam_tutar");
                 if (tutar <= 0) tutar = kayitSayi(kayit, "tutar");
 
-                if (ilkBekleyenDocId == null) {
-                    ilkBekleyenDocId = docId;
-                    ilkBekleyenKod = kod;
-                    ilkBekleyenMusteri = musteri;
-                    ilkBekleyenTutar = tutar;
-                }
-
                 if (!bilinenSiparisIdleri.contains(docId)) {
                     bilinenSiparisIdleri.add(docId);
+                    susturulanSiparisIdleri.remove(docId);
                     yeniBekleyenGeldi = true;
                     ilkBekleyenDocId = docId;
                     ilkBekleyenKod = kod;
@@ -454,20 +475,44 @@ public class SiparisDinleyiciServisi extends Service {
                 }
             }
 
-            boolean aktifAlarmHalaBeklemede = !aktifBekleyenSiparisIdleri.isEmpty();
+            boolean susturulmamisBekleyenVar = false;
+            String susturulmamisIlkDocId = null;
+            String susturulmamisIlkKod = "";
+            String susturulmamisIlkMusteri = "Müşteri";
+            double susturulmamisIlkTutar = 0;
+
+            for (int i = 0; i < sonuclar.length(); i++) {
+                JSONObject kayit = sonuclar.optJSONObject(i);
+                if (kayit == null) continue;
+                String docId = belgeIdCikar(kayit);
+                if (docId.isEmpty()) continue;
+                if (aktifBekleyenSiparisIdleri.contains(docId) && !susturulanSiparisIdleri.contains(docId)) {
+                    susturulmamisBekleyenVar = true;
+                    if (susturulmamisIlkDocId == null) {
+                        susturulmamisIlkDocId = docId;
+                        susturulmamisIlkKod = kayitMetin(kayit, "siparis_kodu");
+                        if (susturulmamisIlkKod.isEmpty()) susturulmamisIlkKod = kayitMetin(kayit, "siparisKodu");
+                        if (susturulmamisIlkKod.isEmpty()) susturulmamisIlkKod = docId;
+                        susturulmamisIlkMusteri = kayitMetin(kayit, "musteri_adi");
+                        if (susturulmamisIlkMusteri.isEmpty()) susturulmamisIlkMusteri = "Müşteri";
+                        susturulmamisIlkTutar = kayitSayi(kayit, "toplam_tutar");
+                        if (susturulmamisIlkTutar <= 0) susturulmamisIlkTutar = kayitSayi(kayit, "tutar");
+                    }
+                }
+            }
 
             if (yeniBekleyenGeldi && ilkBekleyenDocId != null) {
                 aktifAlarmSiparisId = ilkBekleyenDocId;
                 manuelOnizlemeAktif = false;
                 alarmTetikleRolle(panelRolu, ilkBekleyenKod, ilkBekleyenMusteri, ilkBekleyenTutar);
-            } else if (aktifAlarmHalaBeklemede && ilkBekleyenDocId != null) {
+            } else if (susturulmamisBekleyenVar && susturulmamisIlkDocId != null) {
                 if ((alarmOynatici == null || !alarmOynatici.isPlaying()) && !uygulamaOnPlanda && aktifAlarmSiparisId == null) {
-                    aktifAlarmSiparisId = ilkBekleyenDocId;
-                    alarmTetikleRolle(panelRolu, ilkBekleyenKod, ilkBekleyenMusteri, ilkBekleyenTutar);
+                    aktifAlarmSiparisId = susturulmamisIlkDocId;
+                    alarmTetikleRolle(panelRolu, susturulmamisIlkKod, susturulmamisIlkMusteri, susturulmamisIlkTutar);
                 }
             }
 
-            if (aktifAlarmSiparisId != null && !aktifAlarmHalaBeklemede && !manuelOnizlemeAktif) {
+            if (aktifAlarmSiparisId != null && (!susturulmamisBekleyenVar || aktifBekleyenSiparisIdleri.isEmpty()) && !manuelOnizlemeAktif) {
                 aktifAlarmSiparisId = null;
                 alarmiSustur();
                 bildirimiKaldir();

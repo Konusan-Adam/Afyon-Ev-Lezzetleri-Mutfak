@@ -3,6 +3,7 @@ package com.afyonevlezzetleri.mutfak;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.KeyguardManager;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
@@ -179,7 +180,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        SiparisDinleyiciServisi.uygulamaOnPlanda = true;
+        onPlandaDurumunuGuncelle(true);
         // Kullanıcı ayar ekranından döndüğünde (ve çalışma zamanı izinleri tamamlanmışsa) sıradaki ayarı kontrol et
         if (!izinZinciriCalisiyor) {
             ayarlarZinciriniKontrolEt();
@@ -187,9 +188,29 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        onPlandaDurumunuGuncelle(hasFocus);
+    }
+
+    @Override
     protected void onPause() {
         SiparisDinleyiciServisi.uygulamaOnPlanda = false;
         super.onPause();
+    }
+
+    private void onPlandaDurumunuGuncelle(boolean odakVar) {
+        if (!odakVar) {
+            SiparisDinleyiciServisi.uygulamaOnPlanda = false;
+            return;
+        }
+        try {
+            KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+            boolean kilitli = km != null && km.isKeyguardLocked();
+            SiparisDinleyiciServisi.uygulamaOnPlanda = !kilitli;
+        } catch (Throwable ignored) {
+            SiparisDinleyiciServisi.uygulamaOnPlanda = true;
+        }
     }
 
     @Override

@@ -78,6 +78,9 @@ export function fcmHedefTabloBelirle(rol?: string): FcmHedefTablo {
 }
 
 function gelenFcmBildiriminiTetikle(payload: any): void {
+  if (androidKopruMevcutMu()) {
+    return;
+  }
   const bildirim = payload?.notification || {};
   const veri = payload?.data || {};
   const baslik = bildirim.title || veri.title || veri.baslik || '🚨 YENİ SİPARİŞ BİLDİRİMİ!';
@@ -137,7 +140,11 @@ export async function fcmBildirimleriniBaslatVeTokenKaydet(parametreler: {
 
     let izin = Notification.permission;
     if (izin === 'default') {
-      izin = await Notification.requestPermission();
+      try {
+        izin = await Notification.requestPermission();
+      } catch {
+        return null;
+      }
     }
     if (izin !== 'granted') return null;
 
