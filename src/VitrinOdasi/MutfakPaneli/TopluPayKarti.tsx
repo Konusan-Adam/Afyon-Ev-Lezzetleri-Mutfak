@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Calendar,
   MapPin,
@@ -46,12 +46,21 @@ export const TopluPayKarti: React.FC<TopluPayKartiProps> = ({
   guncelleniyorMu,
   onDurumGuncelle,
 }) => {
+  const [yerelHata, setYerelHata] = useState<string | null>(null);
   const aktifAdimIndeksi = Math.max(
     0,
     ASAMA_SIRASI.findIndex((a) => a.kod === pay.durum)
   );
   const sonraki = SONRAKI_ADIM[pay.durum];
   const hakedis = Number(pay.hakedis_tutari || pay.toplam_tutar || 0);
+
+  const handleDurumIlerlet = async (yeniDurum: TopluSiparisPayDurumu) => {
+    setYerelHata(null);
+    const sonuc = await onDurumGuncelle(pay.id, yeniDurum);
+    if (!sonuc.basarili) {
+      setYerelHata(sonuc.mesaj || 'Pay durumu güncellenemedi.');
+    }
+  };
 
   return (
     <article className="bg-[#180A1F] border border-purple-900/70 rounded-2xl p-4 sm:p-5 space-y-4 shadow-lg">
@@ -145,12 +154,18 @@ export const TopluPayKarti: React.FC<TopluPayKartiProps> = ({
         })}
       </div>
 
+      {yerelHata && (
+        <div className="px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs font-bold">
+          {yerelHata}
+        </div>
+      )}
+
       {/* Sonraki Aşamaya Geçiş Butonu */}
       {sonraki ? (
         <button
           type="button"
           disabled={guncelleniyorMu}
-          onClick={() => onDurumGuncelle(pay.id, sonraki.yeniDurum)}
+          onClick={() => handleDurumIlerlet(sonraki.yeniDurum)}
           className="w-full py-2.5 px-4 rounded-xl bg-[#6D237A] hover:bg-[#7E298E] disabled:opacity-60 text-white font-black text-xs sm:text-sm transition-all shadow-md cursor-pointer flex items-center justify-center gap-2"
         >
           {guncelleniyorMu ? (

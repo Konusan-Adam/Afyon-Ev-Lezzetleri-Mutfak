@@ -146,6 +146,24 @@ export function phpApiBasliklariOlustur(
   return basliklar;
 }
 
+async function sunucuHataDetayiniCoz(yanit: Response): Promise<string> {
+  try {
+    const hamMetin = (await yanit.text()).trim();
+    if (!hamMetin) return '';
+    try {
+      const json = JSON.parse(hamMetin);
+      const mesaj = json?.mesaj || json?.hata || json?.error || json?.detail;
+      if (typeof mesaj === 'string' && mesaj.trim()) {
+        return mesaj.trim();
+      }
+    } catch {}
+    if (!hamMetin.startsWith('<')) {
+      return hamMetin.slice(0, 220);
+    }
+  } catch {}
+  return '';
+}
+
 async function getIstegi<T = any>(
   params: Record<string, string | number>,
   panelTuru?: ApiPanelTuru
@@ -161,7 +179,12 @@ async function getIstegi<T = any>(
     signal: zamanAsimiSinyali(12000),
   });
   if (!yanit.ok) {
-    throw new Error(`MySQL PHP API GET hatası (${yanit.status})`);
+    const detay = await sunucuHataDetayiniCoz(yanit);
+    throw new Error(
+      detay
+        ? `MySQL PHP API GET hatası (${yanit.status}): ${detay}`
+        : `MySQL PHP API GET hatası (${yanit.status})`
+    );
   }
   return (await yanit.json()) as ApiSonuc<T>;
 }
@@ -179,7 +202,12 @@ async function postIstegi<T = any>(
     signal: zamanAsimiSinyali(12000),
   });
   if (!yanit.ok) {
-    throw new Error(`MySQL PHP API POST (${islem}) hatası (${yanit.status})`);
+    const detay = await sunucuHataDetayiniCoz(yanit);
+    throw new Error(
+      detay
+        ? `${detay} (HTTP ${yanit.status})`
+        : `MySQL PHP API POST (${islem}) hatası (${yanit.status})`
+    );
   }
   return (await yanit.json()) as ApiSonuc<T>;
 }
@@ -596,9 +624,9 @@ function topluPayGuvenliDonustur(ham: any): TopluSiparisPayiTipi | null {
 
   // Açık müşteri telefon ve adres alanları mutfağa asla taşınmaz
   return {
-    id: String(ham.id ?? ham.belge_id ?? ham.kimlik ?? ''),
-    talep_id: String(ham.talep_id || ''),
-    mutfak_id: String(ham.mutfak_id || ''),
+    id: String(ham.id ?? ham.belge_id ?? ham.kimlik ?? '').trim(),
+    talep_id: String(ham.talep_id || '').trim(),
+    mutfak_id: String(ham.mutfak_id || ham.mutfakId || '').trim(),
     mutfak_adi: ham.mutfak_adi ? String(ham.mutfak_adi) : undefined,
     urun_adi: String(ham.urun_adi || ham.urun || ham.yemek_adi || 'Toplu Sipariş').trim(),
     olcu_birimi: String(ham.olcu_birimi || ham.birim || 'Porsiyon').trim(),
@@ -648,6 +676,14 @@ export async function mariadbMutfakTopluPaylariGetir(
   );
   if (temizIdler.length === 0) return [];
 
+  const paylariSuz = (veriler: any[]): TopluSiparisPayiTipi[] =>
+    veriler
+      .map((kayit) => topluPayGuvenliDonustur(belgeNormalizeEt<any>(kayit)))
+      .filter(
+        (x): x is TopluSiparisPayiTipi =>
+          Boolean(x && x.id && temizIdler.includes(x.mutfak_id))
+      );
+
   try {
     const govde: Record<string, unknown> =
       temizIdler.length === 1
@@ -666,12 +702,23 @@ export async function mariadbMutfakTopluPaylariGetir(
 
     const sonuc = await postIstegi<any>('sorgula', govde, 'mutfak');
     if (sonuc?.durum === 'basarili' && Array.isArray(sonuc.veriler)) {
-      return sonuc.veriler
-        .map((kayit) => topluPayGuvenliDonustur(belgeNormalizeEt<any>(kayit)))
-        .filter(
-          (x): x is TopluSiparisPayiTipi =>
-            Boolean(x && x.id && temizIdler.includes(x.mutfak_id))
-        );
+      return paylariSuz(sonuc.veriler);
+    }
+  } catch (sorguHatasi) {
+    console.warn('MySQL toplu_siparis_paylari sorgula hatası, koleksiyon_getir deneniyor:', sorguHatasi);
+  }
+
+  try {
+    const yedekSonuc = await getIstegi<any>(
+      {
+        islem: 'koleksiyon_getir',
+        koleksiyon: 'toplu_siparis_paylari',
+        maks: 300,
+      },
+      'mutfak'
+    );
+    if (yedekSonuc?.durum === 'basarili' && Array.isArray(yedekSonuc.veriler)) {
+      return paylariSuz(yedekSonuc.veriler);
     }
     return [];
   } catch (hata) {
@@ -691,10 +738,10 @@ export async function mariadbTopluSiparisPayAl(parametreler: {
     const sonuc = await postIstegi<any>(
       'toplu_siparis_pay_al',
       {
-        talep_id: parametreler.talep_id,
-        mutfak_id: parametreler.mutfak_id,
-        mutfak_adi: parametreler.mutfak_adi,
-        alinan_miktar: parametreler.alinan_miktar,
+        talep_id: String(parametreler.talep_id || '').trim(),
+        mutfak_id: String(parametreler.mutfak_id || '').trim(),
+        mutfak_adi: String(parametreler.mutfak_adi || '').trim(),
+        alinan_miktar: Math.max(1, Math.floor(Number(parametreler.alinan_miktar) || 0)),
         standart_onaylandi_mi: parametreler.standart_onaylandi_mi,
       },
       'mutfak'
