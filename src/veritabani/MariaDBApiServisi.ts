@@ -1,3 +1,9 @@
+import {
+  TopluSiparisPayDurumu,
+  TopluSiparisPayiTipi,
+  TopluSiparisTalebiTipi,
+} from './VeriTipleri';
+
 const VARSAYILAN_MARIADB_API_URL = 'https://api.afyonevlezzetleri.com.tr/api.php';
 
 export const MARIADB_API_URL: string = (() => {
@@ -528,3 +534,229 @@ export async function mariadbTopluAktar(
     return false;
   }
 }
+
+function hamMahalleAyikla(kayit: any): string {
+  const aday = String(
+    kayit?.mahalle ||
+      kayit?.teslimat_mahalle ||
+      kayit?.teslimat_mahallesi ||
+      kayit?.ilce_mahalle ||
+      ''
+  ).trim();
+  if (aday) return aday;
+  return 'Afyonkarahisar (Merkez)';
+}
+
+function topluTalepGuvenliDonustur(ham: any): TopluSiparisTalebiTipi | null {
+  if (!ham || typeof ham !== 'object') return null;
+  const hamDurum = String(ham.durum || '').trim().toLowerCase();
+  const kalanMiktar = Number(ham.kalan_miktar ?? ham.kalanMiktar ?? 0);
+  if ((hamDurum !== 'acik' && hamDurum !== 'kismi_alindi') || kalanMiktar <= 0) {
+    return null;
+  }
+
+  const birimFiyat = Math.max(0, Number(ham.birim_fiyat ?? ham.birimFiyat ?? ham.fiyat ?? 0));
+  const toplamMiktar = Math.max(kalanMiktar, Number(ham.toplam_miktar ?? ham.miktar ?? kalanMiktar));
+  const minGramaj = Math.max(0, Number(ham.min_gramaj ?? ham.minGramaj ?? 0));
+
+  // Müşteriye ait telefon (musteri_telefon) ve açık teslimat adresi (teslimat_adres) kesinlikle dahil edilmez
+  return {
+    id: String(ham.id ?? ham.belge_id ?? ham.kimlik ?? ''),
+    urun_adi: String(ham.urun_adi || ham.urun || ham.yemek_adi || ham.baslik || 'Toplu Sipariş Ürünü').trim(),
+    kategori: ham.kategori ? String(ham.kategori).trim() : undefined,
+    olcu_birimi: String(ham.olcu_birimi || ham.birim || 'Porsiyon').trim(),
+    min_gramaj: minGramaj,
+    standart_aciklama: String(
+      ham.standart_aciklama ||
+        ham.standartAciklama ||
+        'Standart gramaj ve tek tip hijyenik ambalaj şartı geçerlidir.'
+    ).trim(),
+    toplam_miktar: toplamMiktar,
+    kalan_miktar: kalanMiktar,
+    birim_fiyat: birimFiyat,
+    teslim_tarihi: String(ham.teslim_tarihi || ham.teslimat_tarihi || '').trim(),
+    teslim_saati: ham.teslim_saati ? String(ham.teslim_saati).trim() : undefined,
+    mahalle: hamMahalleAyikla(ham),
+    durum: hamDurum,
+    olusturma_tarihi: ham.olusturma_tarihi ? String(ham.olusturma_tarihi) : undefined,
+  };
+}
+
+function topluPayGuvenliDonustur(ham: any): TopluSiparisPayiTipi | null {
+  if (!ham || typeof ham !== 'object') return null;
+  const alinanMiktar = Math.max(0, Number(ham.alinan_miktar ?? ham.miktar ?? 0));
+  const birimFiyat = Math.max(0, Number(ham.birim_fiyat ?? ham.fiyat ?? 0));
+  const toplamTutar = Math.max(0, Number(ham.toplam_tutar ?? alinanMiktar * birimFiyat));
+  const hakedisTutari = Math.max(0, Number(ham.hakedis_tutari ?? ham.net_hakedis ?? toplamTutar));
+  const hamDurum = String(ham.durum || 'ustlenildi').trim().toLowerCase();
+  const gecerliDurum: TopluSiparisPayDurumu =
+    hamDurum === 'hazirlaniyor' || hamDurum === 'teslime_hazir' || hamDurum === 'teslim_edildi'
+      ? (hamDurum as TopluSiparisPayDurumu)
+      : 'ustlenildi';
+
+  // Açık müşteri telefon ve adres alanları mutfağa asla taşınmaz
+  return {
+    id: String(ham.id ?? ham.belge_id ?? ham.kimlik ?? ''),
+    talep_id: String(ham.talep_id || ''),
+    mutfak_id: String(ham.mutfak_id || ''),
+    mutfak_adi: ham.mutfak_adi ? String(ham.mutfak_adi) : undefined,
+    urun_adi: String(ham.urun_adi || ham.urun || ham.yemek_adi || 'Toplu Sipariş').trim(),
+    olcu_birimi: String(ham.olcu_birimi || ham.birim || 'Porsiyon').trim(),
+    min_gramaj: ham.min_gramaj !== undefined ? Number(ham.min_gramaj) : undefined,
+    standart_aciklama: ham.standart_aciklama ? String(ham.standart_aciklama).trim() : undefined,
+    alinan_miktar: alinanMiktar,
+    birim_fiyat: birimFiyat,
+    toplam_tutar: toplamTutar,
+    hakedis_tutari: hakedisTutari,
+    teslim_tarihi: String(ham.teslim_tarihi || ham.teslimat_tarihi || '').trim(),
+    teslim_saati: ham.teslim_saati ? String(ham.teslim_saati).trim() : undefined,
+    mahalle: hamMahalleAyikla(ham),
+    durum: gecerliDurum,
+    standart_onaylandi_mi: ham.standart_onaylandi_mi === true || ham.standart_onaylandi_mi === 1,
+    olusturma_tarihi: ham.olusturma_tarihi ? String(ham.olusturma_tarihi) : undefined,
+    guncellenme_zamani: ham.guncellenme_zamani ? String(ham.guncellenme_zamani) : undefined,
+  };
+}
+
+export async function mariadbTopluSiparisTalepleriGetir(): Promise<TopluSiparisTalebiTipi[]> {
+  try {
+    const sonuc = await getIstegi<any>(
+      {
+        islem: 'koleksiyon_getir',
+        koleksiyon: 'toplu_siparis_talepleri',
+        maks: 300,
+      },
+      'mutfak'
+    );
+    if (sonuc?.durum === 'basarili' && Array.isArray(sonuc.veriler)) {
+      return sonuc.veriler
+        .map((kayit) => topluTalepGuvenliDonustur(belgeNormalizeEt<any>(kayit)))
+        .filter((x): x is TopluSiparisTalebiTipi => Boolean(x && x.id));
+    }
+    return [];
+  } catch (hata) {
+    console.warn('MySQL toplu_siparis_talepleri okuma hatası:', hata);
+    return [];
+  }
+}
+
+export async function mariadbMutfakTopluPaylariGetir(
+  mutfakIdleri: string[]
+): Promise<TopluSiparisPayiTipi[]> {
+  const temizIdler = Array.from(
+    new Set(mutfakIdleri.map((x) => String(x || '').trim()).filter(Boolean))
+  );
+  if (temizIdler.length === 0) return [];
+
+  try {
+    const govde: Record<string, unknown> =
+      temizIdler.length === 1
+        ? {
+            koleksiyon: 'toplu_siparis_paylari',
+            alan: 'mutfak_id',
+            deger: temizIdler[0],
+            maks: 300,
+          }
+        : {
+            koleksiyon: 'toplu_siparis_paylari',
+            alan: 'mutfak_id',
+            degerler: temizIdler,
+            maks: 300,
+          };
+
+    const sonuc = await postIstegi<any>('sorgula', govde, 'mutfak');
+    if (sonuc?.durum === 'basarili' && Array.isArray(sonuc.veriler)) {
+      return sonuc.veriler
+        .map((kayit) => topluPayGuvenliDonustur(belgeNormalizeEt<any>(kayit)))
+        .filter(
+          (x): x is TopluSiparisPayiTipi =>
+            Boolean(x && x.id && temizIdler.includes(x.mutfak_id))
+        );
+    }
+    return [];
+  } catch (hata) {
+    console.warn('MySQL toplu_siparis_paylari okuma hatası:', hata);
+    return [];
+  }
+}
+
+export async function mariadbTopluSiparisPayAl(parametreler: {
+  talep_id: string;
+  mutfak_id: string;
+  mutfak_adi: string;
+  alinan_miktar: number;
+  standart_onaylandi_mi: true;
+}): Promise<{ basarili: boolean; mesaj?: string; veri?: any }> {
+  try {
+    const sonuc = await postIstegi<any>(
+      'toplu_siparis_pay_al',
+      {
+        talep_id: parametreler.talep_id,
+        mutfak_id: parametreler.mutfak_id,
+        mutfak_adi: parametreler.mutfak_adi,
+        alinan_miktar: parametreler.alinan_miktar,
+        standart_onaylandi_mi: parametreler.standart_onaylandi_mi,
+      },
+      'mutfak'
+    );
+    if (sonuc?.durum === 'basarili') {
+      mariadbDegisiklikBildir('toplu_siparis_talepleri');
+      mariadbDegisiklikBildir('toplu_siparis_paylari');
+      return {
+        basarili: true,
+        mesaj: sonuc.mesaj || 'Pay başarıyla kilitlendi.',
+        veri: sonuc.veri || null,
+      };
+    }
+    return {
+      basarili: false,
+      mesaj: sonuc?.mesaj || 'Toplu sipariş payı kilitlenemedi.',
+    };
+  } catch (hata: any) {
+    console.error('MySQL toplu_siparis_pay_al hatası:', hata);
+    return {
+      basarili: false,
+      mesaj: hata?.message || 'Sunucuya bağlanılamadı.',
+    };
+  }
+}
+
+export async function mariadbTopluPayDurumGuncelle(
+  payId: string,
+  yeniDurum: TopluSiparisPayDurumu
+): Promise<{ basarili: boolean; mesaj?: string }> {
+  if (!payId) return { basarili: false, mesaj: 'Pay kimliği eksik.' };
+  try {
+    const simdiIso = new Date().toISOString();
+    const sonuc = await postIstegi(
+      'belge_kaydet',
+      {
+        koleksiyon: 'toplu_siparis_paylari',
+        belge_id: payId,
+        veri: {
+          id: payId,
+          durum: yeniDurum,
+          guncellenme_zamani: simdiIso,
+          [`${yeniDurum}_zamani`]: simdiIso,
+        },
+        merge: true,
+      },
+      'mutfak'
+    );
+    if (sonuc?.durum === 'basarili') {
+      mariadbDegisiklikBildir('toplu_siparis_paylari');
+      return { basarili: true };
+    }
+    return {
+      basarili: false,
+      mesaj: sonuc?.mesaj || 'Pay durumu güncellenemedi.',
+    };
+  } catch (hata: any) {
+    console.error('MySQL toplu pay durum güncelleme hatası:', hata);
+    return {
+      basarili: false,
+      mesaj: hata?.message || 'Durum güncellenirken hata oluştu.',
+    };
+  }
+}
+

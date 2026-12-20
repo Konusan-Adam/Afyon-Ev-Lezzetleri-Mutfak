@@ -1,0 +1,181 @@
+import React from 'react';
+import {
+  Calendar,
+  MapPin,
+  Scale,
+  CheckCircle2,
+  Loader2,
+  Flame,
+  PackageCheck,
+  Wallet,
+  ArrowRight,
+} from 'lucide-react';
+import { TopluSiparisPayDurumu, TopluSiparisPayiTipi } from '@/src/veritabani/VeriTipleri';
+
+interface TopluPayKartiProps {
+  pay: TopluSiparisPayiTipi;
+  guncelleniyorMu: boolean;
+  onDurumGuncelle: (
+    payId: string,
+    yeniDurum: TopluSiparisPayDurumu
+  ) => Promise<{ basarili: boolean; mesaj?: string }>;
+}
+
+const ASAMA_SIRASI: Array<{
+  kod: TopluSiparisPayDurumu;
+  etiket: string;
+}> = [
+  { kod: 'ustlenildi', etiket: 'Üstlenildi' },
+  { kod: 'hazirlaniyor', etiket: 'Hazırlanıyor' },
+  { kod: 'teslime_hazir', etiket: 'Teslime Hazır' },
+  { kod: 'teslim_edildi', etiket: 'Teslim Edildi' },
+];
+
+const SONRAKI_ADIM: Record<
+  TopluSiparisPayDurumu,
+  { yeniDurum: TopluSiparisPayDurumu; butonMetni: string } | null
+> = {
+  ustlenildi: { yeniDurum: 'hazirlaniyor', butonMetni: 'Hazırlamaya Başla' },
+  hazirlaniyor: { yeniDurum: 'teslime_hazir', butonMetni: 'Teslime Hazır Olarak İşaretle' },
+  teslime_hazir: { yeniDurum: 'teslim_edildi', butonMetni: 'Teslim Edildi Olarak Tamamla' },
+  teslim_edildi: null,
+};
+
+export const TopluPayKarti: React.FC<TopluPayKartiProps> = ({
+  pay,
+  guncelleniyorMu,
+  onDurumGuncelle,
+}) => {
+  const aktifAdimIndeksi = Math.max(
+    0,
+    ASAMA_SIRASI.findIndex((a) => a.kod === pay.durum)
+  );
+  const sonraki = SONRAKI_ADIM[pay.durum];
+  const hakedis = Number(pay.hakedis_tutari || pay.toplam_tutar || 0);
+
+  return (
+    <article className="bg-[#180A1F] border border-purple-900/70 rounded-2xl p-4 sm:p-5 space-y-4 shadow-lg">
+      {/* Üst Başlık: Ürün, Üstlenilen Miktar ve Hakediş */}
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div className="space-y-1 min-w-0 flex-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span
+              className={`px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase border ${
+                pay.durum === 'teslim_edildi'
+                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                  : pay.durum === 'teslime_hazir'
+                  ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
+                  : pay.durum === 'hazirlaniyor'
+                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                  : 'bg-purple-800/40 text-purple-200 border-purple-600/50'
+              }`}
+            >
+              {ASAMA_SIRASI[aktifAdimIndeksi]?.etiket || 'Üstlenildi'}
+            </span>
+            <span className="text-[11px] font-black text-amber-300 tabular-nums">
+              {pay.alinan_miktar} {pay.olcu_birimi}
+            </span>
+          </div>
+          <h3 className="text-base font-black text-white leading-snug">{pay.urun_adi}</h3>
+        </div>
+
+        <div className="text-right shrink-0 bg-emerald-950/40 border border-emerald-500/30 rounded-xl px-3.5 py-2">
+          <span className="text-[10px] text-emerald-300 flex items-center justify-end gap-1 font-semibold">
+            <Wallet className="w-3 h-3" />
+            <span>Hakediş</span>
+          </span>
+          <span className="text-base sm:text-lg font-black text-emerald-400 tabular-nums">
+            {hakedis.toLocaleString('tr-TR')} ₺
+          </span>
+        </div>
+      </div>
+
+      {/* Teslimat Zamanı, Mahalle ve Standart Bilgisi */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+        <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-purple-950/60 border border-purple-900/70">
+          <Calendar className="w-4 h-4 text-amber-400 shrink-0" />
+          <div className="min-w-0">
+            <span className="text-[10px] text-purple-400 block">Teslim Tarihi</span>
+            <span className="font-bold text-white truncate block">
+              {pay.teslim_tarihi || 'Belirtilmedi'}
+              {pay.teslim_saati ? ` · ${pay.teslim_saati}` : ''}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-purple-950/60 border border-purple-900/70">
+          <MapPin className="w-4 h-4 text-amber-400 shrink-0" />
+          <div className="min-w-0">
+            <span className="text-[10px] text-purple-400 block">Mahalle</span>
+            <span className="font-bold text-white truncate block">{pay.mahalle}</span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-purple-950/60 border border-purple-900/70">
+          <Scale className="w-4 h-4 text-amber-400 shrink-0" />
+          <div className="min-w-0">
+            <span className="text-[10px] text-purple-400 block">Ölçü Kilidi</span>
+            <span className="font-bold text-white truncate block">
+              {pay.olcu_birimi}
+              {pay.min_gramaj ? ` · Min ${pay.min_gramaj} gr` : ''}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* 4 Aşamalı İlerleme Çubuğu */}
+      <div className="grid grid-cols-4 gap-1.5 pt-1">
+        {ASAMA_SIRASI.map((asama, idx) => {
+          const tamamlandi = idx <= aktifAdimIndeksi;
+          const suAnki = idx === aktifAdimIndeksi;
+          return (
+            <div
+              key={asama.kod}
+              className={`px-2 py-2 rounded-xl border text-center transition-all ${
+                suAnki
+                  ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                  : tamamlandi
+                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                  : 'bg-purple-950/40 border-purple-900/50 text-purple-400'
+              }`}
+            >
+              <span className="text-[10px] font-black block truncate">{asama.etiket}</span>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Sonraki Aşamaya Geçiş Butonu */}
+      {sonraki ? (
+        <button
+          type="button"
+          disabled={guncelleniyorMu}
+          onClick={() => onDurumGuncelle(pay.id, sonraki.yeniDurum)}
+          className="w-full py-2.5 px-4 rounded-xl bg-[#6D237A] hover:bg-[#7E298E] disabled:opacity-60 text-white font-black text-xs sm:text-sm transition-all shadow-md cursor-pointer flex items-center justify-center gap-2"
+        >
+          {guncelleniyorMu ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin" />
+              <span>Güncelleniyor...</span>
+            </>
+          ) : (
+            <>
+              {pay.durum === 'ustlenildi' ? (
+                <Flame className="w-4 h-4 text-amber-400" />
+              ) : (
+                <PackageCheck className="w-4 h-4 text-amber-400" />
+              )}
+              <span>{sonraki.butonMetni}</span>
+              <ArrowRight className="w-4 h-4 text-amber-300" />
+            </>
+          )}
+        </button>
+      ) : (
+        <div className="py-2.5 px-4 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-black flex items-center justify-center gap-2">
+          <CheckCircle2 className="w-4 h-4" />
+          <span>Teslim Edildi · Hakediş Kaydınıza İşlendi</span>
+        </div>
+      )}
+    </article>
+  );
+};

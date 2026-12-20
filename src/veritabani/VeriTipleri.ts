@@ -328,3 +328,50 @@ export interface KacirilanSiparisTipi {
   olusturma_tarihi: string;
 }
 
+export type TopluSiparisDurumu = 'acik' | 'kismi_alindi' | 'tamamlandi' | 'kapali' | 'iptal';
+
+export interface TopluSiparisTalebiTipi {
+  id: string;
+  urun_adi: string;
+  kategori?: string;
+  olcu_birimi: string;
+  min_gramaj: number;
+  standart_aciklama: string;
+  toplam_miktar: number;
+  kalan_miktar: number;
+  birim_fiyat: number;
+  teslim_tarihi: string;
+  teslim_saati?: string;
+  mahalle: string;
+  durum: TopluSiparisDurumu | string;
+  olusturma_tarihi?: string;
+}
+
+export type TopluSiparisPayDurumu =
+  | 'ustlenildi'
+  | 'hazirlaniyor'
+  | 'teslime_hazir'
+  | 'teslim_edildi';
+
+export interface TopluSiparisPayiTipi {
+  id: string;
+  talep_id: string;
+  mutfak_id: string;
+  mutfak_adi?: string;
+  urun_adi: string;
+  olcu_birimi: string;
+  min_gramaj?: number;
+  standart_aciklama?: string;
+  alinan_miktar: number;
+  birim_fiyat: number;
+  toplam_tutar: number;
+  hakedis_tutari: number;
+  teslim_tarihi: string;
+  teslim_saati?: string;
+  mahalle: string;
+  durum: TopluSiparisPayDurumu;
+  standart_onaylandi_mi: boolean;
+  olusturma_tarihi?: string;
+  guncellenme_zamani?: string;
+}
+

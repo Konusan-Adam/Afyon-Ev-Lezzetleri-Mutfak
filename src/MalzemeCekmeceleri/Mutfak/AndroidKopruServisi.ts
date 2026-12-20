@@ -8,6 +8,9 @@ export interface AfyonMutfakAndroidArayuzu {
   ) => void;
   oturumKapat?: () => void;
   zilSustur?: () => void;
+  zilSusturSiparis?: (siparisId: string) => void;
+  siparisSusturulduBildir?: (siparisId: string) => void;
+  siparisSusturulduMu?: (siparisId: string) => boolean;
   zilCal?: (baslik: string, detay: string, kesintisiz: boolean, sureSn: number) => void;
   zilCalKimlikle?: (
     baslik: string,
@@ -15,6 +18,14 @@ export interface AfyonMutfakAndroidArayuzu {
     kesintisiz: boolean,
     sureSn: number,
     kimlik: string
+  ) => void;
+  zilCalSiparis?: (
+    baslik: string,
+    detay: string,
+    kesintisiz: boolean,
+    sureSn: number,
+    kimlik: string,
+    siparisId: string
   ) => void;
   zilAyarla?: (seciliKimlik: string, sesSeviyesi: number, ozelSesVeriUrl: string) => void;
   pilOptimizasyonuIste?: () => void;
@@ -82,11 +93,36 @@ export function androidOturumKapatBildir() {
   } catch {}
 }
 
-export function androidZilSustur() {
+export function androidZilSustur(siparisId?: string) {
   if (typeof window === 'undefined') return;
   try {
+    const temizId = (siparisId || '').trim();
+    if (window.AfyonMutfakAndroid?.zilSusturSiparis) {
+      window.AfyonMutfakAndroid.zilSusturSiparis(temizId);
+      return;
+    }
     window.AfyonMutfakAndroid?.zilSustur?.();
   } catch {}
+}
+
+export function androidSiparisSusturulduBildir(siparisId: string) {
+  if (typeof window === 'undefined') return;
+  const temizId = (siparisId || '').trim();
+  if (!temizId) return;
+  try {
+    window.AfyonMutfakAndroid?.siparisSusturulduBildir?.(temizId);
+  } catch {}
+}
+
+export function androidSiparisSusturulduMu(siparisId: string): boolean {
+  if (typeof window === 'undefined') return false;
+  const temizId = (siparisId || '').trim();
+  if (!temizId) return false;
+  try {
+    return Boolean(window.AfyonMutfakAndroid?.siparisSusturulduMu?.(temizId));
+  } catch {
+    return false;
+  }
 }
 
 export function androidZilCal(
@@ -94,13 +130,26 @@ export function androidZilCal(
   detay: string,
   kesintisiz = true,
   sureSn = 5,
-  ozelKimlik?: string
+  ozelKimlik?: string,
+  siparisId?: string
 ) {
   if (typeof window === 'undefined') return;
   try {
     const temizBaslik = baslik || '🚨 YENİ MUTFAK SİPARİŞİ!';
     const temizDetay = detay || 'Yeni sipariş geldi — Hemen onaylayın!';
     const guvenliSure = Math.max(2, Math.round(sureSn));
+    const temizId = (siparisId || '').trim();
+    if (window.AfyonMutfakAndroid?.zilCalSiparis) {
+      window.AfyonMutfakAndroid.zilCalSiparis(
+        temizBaslik,
+        temizDetay,
+        kesintisiz,
+        guvenliSure,
+        ozelKimlik || '',
+        temizId
+      );
+      return;
+    }
     if (ozelKimlik && window.AfyonMutfakAndroid?.zilCalKimlikle) {
       window.AfyonMutfakAndroid.zilCalKimlikle(
         temizBaslik,

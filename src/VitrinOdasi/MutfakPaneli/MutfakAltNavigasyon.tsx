@@ -1,13 +1,20 @@
 import React from 'react';
-import { ShoppingBag, Flame, UtensilsCrossed, Wallet, Store, Coffee } from 'lucide-react';
+import { ShoppingBag, Briefcase, Flame, UtensilsCrossed, Wallet, Store, Coffee } from 'lucide-react';
 import { useKaydirmaMenusu } from '@/src/MalzemeCekmeceleri/Mutfak/useKaydirmaMenusu';
 
-export type MutfakAnaSekme = 'siparisler' | 'kacirilanlar' | 'menum' | 'kazanc' | 'dukkanim';
+export type MutfakAnaSekme =
+  | 'siparisler'
+  | 'toplu_ihaleler'
+  | 'kacirilanlar'
+  | 'menum'
+  | 'kazanc'
+  | 'dukkanim';
 
 interface MutfakAltNavigasyonProps {
   aktifSekme: MutfakAnaSekme;
   onSekmeSec: (sekme: MutfakAnaSekme) => void;
   aktifSiparisSayisi: number;
+  topluIhaleSayisi?: number;
   kacirilanSiparisSayisi: number;
   yemekSayisi: number;
   onMolaAc?: () => void;
@@ -18,6 +25,7 @@ export const MutfakAltNavigasyon: React.FC<MutfakAltNavigasyonProps> = ({
   aktifSekme,
   onSekmeSec,
   aktifSiparisSayisi,
+  topluIhaleSayisi = 0,
   kacirilanSiparisSayisi,
   yemekSayisi,
   onMolaAc,
@@ -37,6 +45,13 @@ export const MutfakAltNavigasyon: React.FC<MutfakAltNavigasyonProps> = ({
       etiket: 'Sipariş',
       ikon: <ShoppingBag className="w-5 h-5" />,
       rozet: aktifSiparisSayisi > 0 ? aktifSiparisSayisi : undefined,
+      rozetVurgulu: true,
+    },
+    {
+      id: 'toplu_ihaleler',
+      etiket: 'İhaleler',
+      ikon: <Briefcase className="w-5 h-5" />,
+      rozet: topluIhaleSayisi > 0 ? topluIhaleSayisi : undefined,
       rozetVurgulu: true,
     },
     {
@@ -73,7 +88,7 @@ export const MutfakAltNavigasyon: React.FC<MutfakAltNavigasyonProps> = ({
           : 'translate-y-full opacity-0 pointer-events-none'
       }`}
     >
-      <div className="grid grid-cols-6 gap-1 px-1 py-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))]">
+      <div className="grid grid-cols-7 gap-0.5 px-1 py-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))]">
         {ogeler.map((oge) => {
           const secili = aktifSekme === oge.id;
           return (

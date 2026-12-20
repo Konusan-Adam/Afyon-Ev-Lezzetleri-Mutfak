@@ -3,10 +3,36 @@ import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
 import { koleksiyonFiltreliCanliDinle } from '@/src/veritabani/FirebaseKoleksiyonServisi';
 import { KacirilanSiparisTipi, KacirilanSiparisKalemiTipi } from '@/src/veritabani/VeriTipleri';
 import { mutfakZiliCal, mutfakZiliDurdur } from './MutfakZilServisi';
-import { androidZilSustur } from './AndroidKopruServisi';
+import {
+  androidSiparisSusturulduBildir,
+  androidZilSustur,
+} from './AndroidKopruServisi';
 import { mutfakSesliAnonsYap } from './MutfakSesliAsistanServisi';
 
 const KACIRILAN_SIPARISLER_KOLEKSIYONU = 'kacirilan_siparisler';
+const SUSTURULAN_KACIRILAN_ANAHTARI = 'afyon_susturulan_kacirilan_idleri';
+const MAKS_SUSTURULAN_KACIRILAN = 200;
+
+function susturulanKacirilanlariYukle(): Set<string> {
+  if (typeof window === 'undefined') return new Set();
+  try {
+    const ham = window.localStorage.getItem(SUSTURULAN_KACIRILAN_ANAHTARI);
+    if (!ham) return new Set();
+    const liste = JSON.parse(ham);
+    if (Array.isArray(liste)) {
+      return new Set(liste.filter((id) => typeof id === 'string' && id.trim().length > 0));
+    }
+  } catch {}
+  return new Set();
+}
+
+function susturulanKacirilanlariKaydet(set: Set<string>) {
+  if (typeof window === 'undefined') return;
+  try {
+    const dizi = Array.from(set).slice(-MAKS_SUSTURULAN_KACIRILAN);
+    window.localStorage.setItem(SUSTURULAN_KACIRILAN_ANAHTARI, JSON.stringify(dizi));
+  } catch {}
+}
 
 /**
  * Müşteri adını gizlilik kuralına uygun maskeler (örn: Ahmet Yılmaz -> A*** Y***)
@@ -143,6 +169,8 @@ export function useMutfakKacirilanSiparisler(
   const [hata, setHata] = useState<string | null>(null);
 
   const bilinenKacirilanIdleri = useRef<Set<string>>(new Set());
+  const susturulanKacirilanIdleriRef = useRef<Set<string>>(susturulanKacirilanlariYukle());
+  const aktifKacirilanAlarmAnahtariRef = useRef<string | null>(null);
   const ilkYukleme = useRef<boolean>(true);
 
   const gecerliKimlikler = useMemo(() => {
@@ -159,9 +187,22 @@ export function useMutfakKacirilanSiparisler(
   );
 
   const kacirilanUyarisiKapat = useCallback(() => {
+    const anahtar = aktifKacirilanAlarmAnahtariRef.current || undefined;
+    aktifKacirilanAlarmAnahtariRef.current = null;
+    if (anahtar) {
+      if (susturulanKacirilanIdleriRef.current.size >= MAKS_SUSTURULAN_KACIRILAN) {
+        const dizi = Array.from(susturulanKacirilanIdleriRef.current).slice(-(MAKS_SUSTURULAN_KACIRILAN - 1));
+        susturulanKacirilanIdleriRef.current = new Set(dizi);
+      }
+      if (!susturulanKacirilanIdleriRef.current.has(anahtar)) {
+        susturulanKacirilanIdleriRef.current.add(anahtar);
+        susturulanKacirilanlariKaydet(susturulanKacirilanIdleriRef.current);
+      }
+      androidSiparisSusturulduBildir(anahtar);
+    }
     setYeniKacirilanUyarisi(null);
-    mutfakZiliDurdur();
-    androidZilSustur();
+    mutfakZiliDurdur(anahtar);
+    androidZilSustur(anahtar);
   }, []);
 
   useEffect(() => {
@@ -206,13 +247,18 @@ export function useMutfakKacirilanSiparisler(
           if (yeniGelenler.length > 0) {
             yeniGelenler.forEach((k) => bilinenKacirilanIdleri.current.add(k.id));
             const sonKacirilan = yeniGelenler[0];
+            const alarmAnahtari = `kacirilan:${sonKacirilan.id}`;
+            if (susturulanKacirilanIdleriRef.current.has(alarmAnahtari)) {
+              return;
+            }
+            aktifKacirilanAlarmAnahtariRef.current = alarmAnahtari;
             setYeniKacirilanUyarisi(sonKacirilan);
 
             // 🔔 KAÇIRILAN SİPARİŞ ZİLİ ÇAL (kapatılana / susturulana kadar kesintisiz)
             mutfakZiliCal(
               'KAÇIRILAN SİPARİŞ VAR! ⚠️',
               `Bir müşteri ${sonKacirilan.sepet_tutari.toLocaleString('tr-TR')} ₺ tutarında sipariş vermek istedi fakat veremedi!`,
-              { kesintisiz: true }
+              { kesintisiz: true, siparisId: alarmAnahtari }
             );
 
             // 🗣️ SESLİ ASİSTAN ANONSU

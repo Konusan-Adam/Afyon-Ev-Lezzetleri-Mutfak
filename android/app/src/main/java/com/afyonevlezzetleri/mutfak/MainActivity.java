@@ -491,18 +491,58 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void zilSustur() {
-            Intent sustur = new Intent(MainActivity.this, SiparisDinleyiciServisi.class);
-            sustur.setAction(SiparisDinleyiciServisi.ACTION_SUSTUR);
-            startService(sustur);
+            zilSusturSiparis("");
+        }
+
+        @JavascriptInterface
+        public void zilSusturSiparis(String siparisId) {
+            try {
+                Intent sustur = new Intent(MainActivity.this, SiparisDinleyiciServisi.class);
+                sustur.setAction(SiparisDinleyiciServisi.ACTION_SUSTUR);
+                if (siparisId != null && !siparisId.trim().isEmpty()) {
+                    sustur.putExtra("siparis_id", siparisId.trim());
+                }
+                startService(sustur);
+            } catch (Throwable ignored) {
+            }
+        }
+
+        @JavascriptInterface
+        public void siparisSusturulduBildir(String siparisId) {
+            if (siparisId == null || siparisId.trim().isEmpty()) return;
+            try {
+                Intent bildir = new Intent(MainActivity.this, SiparisDinleyiciServisi.class);
+                bildir.setAction(SiparisDinleyiciServisi.ACTION_SIPARIS_SUSTURULDU);
+                bildir.putExtra("siparis_id", siparisId.trim());
+                startService(bildir);
+            } catch (Throwable ignored) {
+            }
+        }
+
+        @JavascriptInterface
+        public boolean siparisSusturulduMu(String siparisId) {
+            if (siparisId == null || siparisId.trim().isEmpty()) return false;
+            try {
+                SharedPreferences prefs = getSharedPreferences(SiparisDinleyiciServisi.PREFS_ADI, Context.MODE_PRIVATE);
+                java.util.Set<String> kayitli = prefs.getStringSet("susturulan_siparis_idleri", null);
+                return kayitli != null && kayitli.contains(siparisId.trim());
+            } catch (Throwable ignored) {
+                return false;
+            }
         }
 
         @JavascriptInterface
         public void zilCal(String baslik, String detay, boolean kesintisiz, int sureSn) {
-            zilCalKimlikle(baslik, detay, kesintisiz, sureSn, "");
+            zilCalSiparis(baslik, detay, kesintisiz, sureSn, "", "");
         }
 
         @JavascriptInterface
         public void zilCalKimlikle(String baslik, String detay, boolean kesintisiz, int sureSn, String kimlikGecersiz) {
+            zilCalSiparis(baslik, detay, kesintisiz, sureSn, kimlikGecersiz, "");
+        }
+
+        @JavascriptInterface
+        public void zilCalSiparis(String baslik, String detay, boolean kesintisiz, int sureSn, String kimlikGecersiz, String siparisId) {
             try {
                 Intent cal = new Intent(MainActivity.this, SiparisDinleyiciServisi.class);
                 cal.setAction(SiparisDinleyiciServisi.ACTION_ANLIK_CAL);
@@ -513,6 +553,9 @@ public class MainActivity extends Activity {
                 cal.putExtra("manuel_tetik", true);
                 if (kimlikGecersiz != null && !kimlikGecersiz.isEmpty()) {
                     cal.putExtra("onizleme_kimlik", kimlikGecersiz);
+                }
+                if (siparisId != null && !siparisId.trim().isEmpty()) {
+                    cal.putExtra("siparis_id", siparisId.trim());
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     startForegroundService(cal);

@@ -4,7 +4,11 @@ import {
   aktifSiparisleriCanliDinle,
 } from '@/src/veritabani/FirebaseKoleksiyonServisi';
 import { mutfakZiliCal, mutfakZiliDurdur } from './MutfakZilServisi';
-import { androidKopruMevcutMu, androidZilSustur } from './AndroidKopruServisi';
+import {
+  androidKopruMevcutMu,
+  androidSiparisSusturulduBildir,
+  androidZilSustur,
+} from './AndroidKopruServisi';
 import { mutfakTeslimZiliCal } from '@/src/MalzemeCekmeceleri/MutfakTeslimZili';
 import { sekmeAlarmiDurdur } from '@/src/MalzemeCekmeceleri/SekmeAlarmi';
 import {
@@ -30,6 +34,29 @@ export interface IptalSiparisBildirimi {
 }
 
 const VARSAYILAN_MUTFAK_KIMLIKLERI = ['m1', 'asci_fatma_01', 'mutfak-fatma-teyze', 'mutfak-1'];
+const SUSTURULAN_SIPARIS_ANAHTARI = 'afyon_susturulan_siparis_idleri';
+const MAKS_SUSTURULAN_SIPARIS = 200;
+
+function susturulanSiparisleriYukle(): Set<string> {
+  if (typeof window === 'undefined') return new Set();
+  try {
+    const ham = window.localStorage.getItem(SUSTURULAN_SIPARIS_ANAHTARI);
+    if (!ham) return new Set();
+    const liste = JSON.parse(ham);
+    if (Array.isArray(liste)) {
+      return new Set(liste.filter((id) => typeof id === 'string' && id.trim().length > 0));
+    }
+  } catch {}
+  return new Set();
+}
+
+function susturulanSiparisleriKaydet(set: Set<string>) {
+  if (typeof window === 'undefined') return;
+  try {
+    const dizi = Array.from(set).slice(-MAKS_SUSTURULAN_SIPARIS);
+    window.localStorage.setItem(SUSTURULAN_SIPARIS_ANAHTARI, JSON.stringify(dizi));
+  } catch {}
+}
 
 export function useMutfakBildirimleri(
   mutfakId: string,
@@ -56,25 +83,56 @@ export function useMutfakBildirimleri(
   const ilkYukleme = useRef<boolean>(true);
   const tekrarZiliRef = useRef<any>(null);
   const aktifUyariSiparisIdRef = useRef<string | null>(null);
+  const susturulanSiparisIdleriRef = useRef<Set<string>>(susturulanSiparisleriYukle());
   const bildirimIsleyiciRef = useRef<((liste: any[]) => void) | null>(null);
+
+  const siparisiSusturulanlaraEkle = (siparisId?: string | null) => {
+    const temiz = String(siparisId || '').trim();
+    if (!temiz) return;
+    if (susturulanSiparisIdleriRef.current.size >= MAKS_SUSTURULAN_SIPARIS) {
+      const dizi = Array.from(susturulanSiparisIdleriRef.current).slice(-(MAKS_SUSTURULAN_SIPARIS - 1));
+      susturulanSiparisIdleriRef.current = new Set(dizi);
+    }
+    if (!susturulanSiparisIdleriRef.current.has(temiz)) {
+      susturulanSiparisIdleriRef.current.add(temiz);
+      susturulanSiparisleriKaydet(susturulanSiparisIdleriRef.current);
+    }
+    androidSiparisSusturulduBildir(temiz);
+  };
+
+  const siparisiSusturulanlardanKaldir = (siparisId?: string | null) => {
+    const temiz = String(siparisId || '').trim();
+    if (!temiz) return;
+    if (susturulanSiparisIdleriRef.current.delete(temiz)) {
+      susturulanSiparisleriKaydet(susturulanSiparisIdleriRef.current);
+    }
+  };
 
   const uyariKapat = () => {
     if (tekrarZiliRef.current) {
       clearInterval(tekrarZiliRef.current);
       tekrarZiliRef.current = null;
     }
+    const susturulanId = aktifUyariSiparisIdRef.current || undefined;
     aktifUyariSiparisIdRef.current = null;
-    mutfakZiliDurdur();
+    if (susturulanId) {
+      siparisiSusturulanlaraEkle(susturulanId);
+    }
+    mutfakZiliDurdur(susturulanId);
     sekmeAlarmiDurdur();
-    androidZilSustur();
+    androidZilSustur(susturulanId);
     setYeniSiparisUyarisi(null);
   };
 
   const iptalUyarisiKapat = () => {
+    const susturulanId = iptalSiparisUyarisi?.id || aktifUyariSiparisIdRef.current || undefined;
     setIptalSiparisUyarisi(null);
-    mutfakZiliDurdur();
+    if (susturulanId) {
+      siparisiSusturulanlaraEkle(susturulanId);
+    }
+    mutfakZiliDurdur(susturulanId);
     sekmeAlarmiDurdur();
-    androidZilSustur();
+    androidZilSustur(susturulanId);
   };
 
   useEffect(() => {
@@ -83,10 +141,10 @@ export function useMutfakBildirimleri(
     bilinenTeslimEdilenler.current = new Set();
     bilinenIptalEdilenler.current = new Set();
     ilkYukleme.current = true;
-    uyariKapat();
-    setIptalSiparisUyarisi(null);
 
     if (!aktifMi || !mutfakId) {
+      uyariKapat();
+      setIptalSiparisUyarisi(null);
       return;
     }
 
@@ -108,17 +166,22 @@ export function useMutfakBildirimleri(
     };
 
     const yeniSiparisBildir = (siparis: any) => {
-      const kod = siparis.siparis_kodu || siparis.siparisKodu || siparis.id;
+      const siparisId = String(siparis?.id || '').trim();
+      if (siparisId && susturulanSiparisIdleriRef.current.has(siparisId)) {
+        return;
+      }
+
+      const kod = siparis.siparis_kodu || siparis.siparisKodu || siparisId;
       const tutar = Number(siparis.toplam_tutar || siparis.toplamTutar || siparis.tutar || 0);
       const musteri = siparis.musteri_adi || siparis.musteriAdi || 'Müşteri';
 
-      aktifUyariSiparisIdRef.current = siparis.id;
+      aktifUyariSiparisIdRef.current = siparisId || null;
 
-      // Mutfak siparişi alana/reddedene kadar KESİNTİSİZ çal
+      // Mutfak siparişi alana/reddedene kadar KESİNTİSİZ çal (siparisId Android servisi ile senkron)
       mutfakZiliCal(
         'Yeni Mutfak Siparişi! 🔔',
         `#${kod} nolu yeni sipariş geldi (${tutar} ₺). Tencere menünüze eklendi.`,
-        { kesintisiz: true }
+        { kesintisiz: true, siparisId: siparisId || undefined }
       );
       if (!androidKopruMevcutMu()) {
         yeniSiparisSesliAnonsYap(kod, musteri, tutar);
@@ -204,6 +267,11 @@ export function useMutfakBildirimleri(
         }
       }
 
+      const degisenSiparisId = detay.siparisKimligi || detay.id;
+      if (degisenSiparisId && detay.durum && detay.durum !== 'beklemede') {
+        siparisiSusturulanlardanKaldir(degisenSiparisId);
+      }
+
       if (
         aktifUyariSiparisIdRef.current &&
         detay.siparisKimligi === aktifUyariSiparisIdRef.current &&
@@ -263,6 +331,11 @@ export function useMutfakBildirimleri(
           if (teslimMi && !bilinenTeslimEdilenler.current.has(s.id)) {
             bilinenTeslimEdilenler.current.add(s.id);
             mutfakTeslimZiliCal(s.siparis_kodu || s.id);
+          }
+
+          // Sipariş onaylandı/işleme alındıysa kalıcı susturulan listesinden temizle
+          if (s.durum && s.durum !== 'beklemede') {
+            siparisiSusturulanlardanKaldir(s.id);
           }
 
           // Açık uyarıdaki sipariş onaylandıysa/iptal edildiyse tekrar zilini sustur

@@ -94,13 +94,13 @@ function tumAudioElementleriniDurdur() {
   }
 }
 
-export function mutfakZiliDurdur() {
+export function mutfakZiliDurdur(siparisId?: string) {
   tumZamanlayicilariTemizle();
   tumAudioElementleriniDurdur();
   suAnKesintisizCaliyorMu = false;
   calinmaBildir(false);
   sekmeAlarmiDurdur();
-  androidZilSustur();
+  androidZilSustur(siparisId);
 }
 
 function ortakSesNesneleriniHazirla() {
@@ -338,12 +338,13 @@ export async function melodiOnizle(
 export const mutfakZiliCal = (
   baslik?: string,
   detay?: string,
-  secenekler?: { sureSn?: number; kesintisiz?: boolean }
+  secenekler?: { sureSn?: number; kesintisiz?: boolean; siparisId?: string }
 ) => {
   const kesintisiz = secenekler?.kesintisiz ?? false;
   const sureMs = Math.max(2000, Math.round((secenekler?.sureSn ?? 5) * 1000));
   const bildirimBaslik = baslik || '🔔 YENİ MUTFAK SİPARİŞİ!';
   const bildirimDetay = detay || 'Yeni taze sipariş düştü! Onaylamak için tıklayın.';
+  const siparisId = secenekler?.siparisId;
 
   sekmeAlarmiBaslat('🚨 (1) YENİ SİPARİŞ GELİYOR!');
 
@@ -355,7 +356,14 @@ export const mutfakZiliCal = (
 
   // Android APK içinde tek ses kaynağı olarak Native MediaPlayer kullanılır (takılma ve AudioFocus çakışmasını önler)
   if (androidKopruMevcutMu()) {
-    androidZilCal(bildirimBaslik, bildirimDetay, kesintisiz, Math.round(sureMs / 1000));
+    androidZilCal(
+      bildirimBaslik,
+      bildirimDetay,
+      kesintisiz,
+      Math.round(sureMs / 1000),
+      undefined,
+      siparisId
+    );
     if (!kesintisiz) {
       aktifSesDurdurZamanlayici = setTimeout(() => {
         suAnKesintisizCaliyorMu = false;
@@ -369,14 +377,19 @@ export const mutfakZiliCal = (
   const seciliKimlik = seciliZilKimliginiGetir();
   melodiBaslat(seciliKimlik, kesintisiz);
 
-  if (!kesintisiz) {
-    aktifSesDurdurZamanlayici = setTimeout(() => {
-      tumAudioElementleriniDurdur();
-      suAnKesintisizCaliyorMu = false;
-      calinmaBildir(false);
-      aktifSesDurdurZamanlayici = null;
-    }, sureMs);
-  }
+  // Kesintisiz modda dahi sonsuz döngüye girmemesi için 5 dakikalık (300 sn) güvenlik sınırı uygula
+  const guvenlikSureMs = kesintisiz ? 300_000 : sureMs;
+  aktifSesDurdurZamanlayici = setTimeout(() => {
+    if (aktifDonguZamanlayici) {
+      clearInterval(aktifDonguZamanlayici);
+      aktifDonguZamanlayici = null;
+    }
+    tumAudioElementleriniDurdur();
+    suAnKesintisizCaliyorMu = false;
+    calinmaBildir(false);
+    sekmeAlarmiDurdur();
+    aktifSesDurdurZamanlayici = null;
+  }, guvenlikSureMs);
 
   // Arka Plan & Masaüstü/Telefon Bildirimi & Titreşim (Web tarayıcısı)
   if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {

@@ -16,7 +16,8 @@ import {
   Coffee,
   Package,
   Flame,
-  AlertTriangle
+  AlertTriangle,
+  Briefcase
 } from 'lucide-react';
 import { kullaniciHafizasiKullan } from '@/src/OrtakHavuz/KullaniciHafizasi';
 import { Yemek, CokluMenuTipi } from '@/src/veritabani/VeriTipleri';
@@ -91,6 +92,9 @@ import {
 import { mutfakRoluMu, telefonAdaylariniUret } from '@/src/MalzemeCekmeceleri/Mutfak/mutfakKullaniciSorgusu';
 import { mutfakHesapDurumuKontrolEt } from '@/src/MalzemeCekmeceleri/kullaniciIslemleri';
 import { fcmBildirimleriniBaslatVeTokenKaydet, fcmHedefTabloBelirle } from '@/src/MalzemeCekmeceleri/FcmBildirimServisi';
+import { useTopluSiparisIhaleleri } from '@/src/MalzemeCekmeceleri/Mutfak/useTopluSiparisIhaleleri';
+import { TopluSiparisIhaleleriSekmesi } from './TopluSiparisIhaleleriSekmesi';
+import { MutfakTopluIhaleUyarisi } from '../Bilesenler/Mutfak/MutfakTopluIhaleUyarisi';
 
 function telefonRakamTemizle(tel?: string): string {
   if (!tel) return '';
@@ -222,6 +226,11 @@ export const MutfakPaneli: React.FC = () => {
     () => mutfakUcBelgeOnayliMi(mutfakKaydi),
     [mutfakKaydi]
   );
+
+  const topluIhaleYonetimi = useTopluSiparisIhaleleri(mutfakId, mutfakAdi, mutfakKaydi, {
+    aktifMi: canliOperasyonYetkiliMi,
+    ekMutfakKimlikleri: gecerliMutfakKimlikleri,
+  });
 
   const satisKilitliMi = operasyonKilitliMi || hesapDurumu.satisIzinliMi === false;
   const canliSatisYetkiliMi = canliOperasyonYetkiliMi && !satisKilitliMi;
@@ -718,6 +727,16 @@ export const MutfakPaneli: React.FC = () => {
         onSipariseGit={() => setAktifSekme('siparisler')}
       />
 
+      {/* 📢 YENİ TOPLU İHALE CANLI BİLDİRİMİ & ZİL ALARMI */}
+      <MutfakTopluIhaleUyarisi
+        uyari={topluIhaleYonetimi.yeniIhaleUyarisi}
+        onKapat={topluIhaleYonetimi.ihaleUyarisiKapat}
+        onIhalelereGit={() => {
+          setAktifSekme('toplu_ihaleler');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
+
       {/* 🛑 MÜŞTERİ SİPARİŞ İPTAL & İADE ACİL ALARMI */}
       <MutfakSiparisIptalUyarisi
         uyari={iptalSiparisUyarisi}
@@ -953,6 +972,19 @@ export const MutfakPaneli: React.FC = () => {
 
           <button
             type="button"
+            onClick={() => setAktifSekme('toplu_ihaleler')}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer whitespace-nowrap transition-all ${
+              aktifSekme === 'toplu_ihaleler'
+                ? 'bg-[#6D237A] text-white shadow-md'
+                : 'bg-[#180A1F] text-gray-400 hover:text-white border border-[#3E1646]'
+            }`}
+          >
+            <Briefcase className="w-4 h-4 text-amber-400" />
+            <span>Toplu İhaleler ({topluIhaleYonetimi.ozet.acikIhaleSayisi})</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setAktifSekme('kacirilanlar')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer whitespace-nowrap transition-all ${
               aktifSekme === 'kacirilanlar'
@@ -1085,6 +1117,25 @@ export const MutfakPaneli: React.FC = () => {
               ))
             )}
           </div>
+        )}
+
+        {/* Sekme 1.5: Toplu Sipariş İhaleleri */}
+        {aktifSekme === 'toplu_ihaleler' && (
+          <TopluSiparisIhaleleriSekmesi
+            acikIhaleler={topluIhaleYonetimi.acikIhaleler}
+            ustlenilenPaylar={topluIhaleYonetimi.ustlenilenPaylar}
+            ucBelgeTamOnayliMi={topluIhaleYonetimi.ucBelgeTamOnayliMi}
+            yukleniyor={topluIhaleYonetimi.yukleniyor}
+            yenileniyor={topluIhaleYonetimi.yenileniyor}
+            islemdekiTalepId={topluIhaleYonetimi.islemdekiTalepId}
+            islemdekiPayId={topluIhaleYonetimi.islemdekiPayId}
+            sonHata={topluIhaleYonetimi.sonHata}
+            ozet={topluIhaleYonetimi.ozet}
+            onYenile={topluIhaleYonetimi.verileriYenile}
+            onPayKilitle={topluIhaleYonetimi.payKilitle}
+            onPayDurumuGuncelle={topluIhaleYonetimi.payDurumuGuncelle}
+            onEvraklaraGit={belgeEkraninaGit}
+          />
         )}
 
         {/* Sekme 2: Kaçırılan Siparişler */}
@@ -1565,6 +1616,7 @@ export const MutfakPaneli: React.FC = () => {
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           aktifSiparisSayisi={aktifMutfakSiparisleri.length}
+          topluIhaleSayisi={topluIhaleYonetimi.ozet.acikIhaleSayisi}
           kacirilanSiparisSayisi={kacirilanTalepler.length}
           yemekSayisi={mutfakYemekleri.length + cokluMenuler.length}
           onMolaAc={
