@@ -845,7 +845,14 @@ function sistemBildirimiNormalizeEt(ham: any): SistemBildirimiTipi | null {
     hedef_rol: String(ham.hedef_rol || 'tumu').trim().toLowerCase(),
     hedef_id: ham.hedef_id !== undefined && ham.hedef_id !== null ? String(ham.hedef_id).trim() : '',
     aktif,
-    oncelik: String(ham.oncelik || ham.seviye || ham.onem || 'normal').trim().toLowerCase(),
+    oncelik: (() => {
+      const o = String(ham.oncelik || ham.seviye || ham.onem || 'normal').trim().toLowerCase();
+      if (o === 'yüksek' || o === 'yuksek') return 'yuksek';
+      if (o === 'acil' || o === 'acıl') return 'acil';
+      if (o === 'düşük' || o === 'dusuk') return 'dusuk';
+      if (o === 'orta') return 'orta';
+      return o;
+    })(),
     tiklama_eylemi: ham.tiklama_eylemi ? String(ham.tiklama_eylemi).trim().toLowerCase() : undefined,
     baslangic_tarihi: ham.baslangic_tarihi ? String(ham.baslangic_tarihi).trim() : undefined,
     bitis_tarihi:

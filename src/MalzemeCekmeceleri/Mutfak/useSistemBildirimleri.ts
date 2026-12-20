@@ -134,10 +134,9 @@ export function useSistemBildirimleri(
         setOkunanIdler(new Set(birlesikOkunan));
         setHamBildirimler(suzulmus);
 
+        // Öncelik kısıtlaması olmaksızın (normal/bilgi/yüksek/acil tümü) yeni okunmamış bildirimde ses çal
         const sesCalinacak = suzulmus.find((b) => {
-          const yuksekMi = b.oncelik === 'yuksek' || b.oncelik === 'acil';
           return (
-            yuksekMi &&
             !birlesikOkunan.has(b.id) &&
             !sesCalinanIdlerRef.current.has(b.id)
           );
@@ -145,12 +144,25 @@ export function useSistemBildirimleri(
 
         if (sesCalinacak) {
           sesCalinanIdlerRef.current.add(sesCalinacak.id);
+          suzulmus.forEach((b) => {
+            sesCalinanIdlerRef.current.add(b.id);
+          });
           yerelSetKaydet(`${SES_CALINAN_ON_EKI}${mutfakId}`, sesCalinanIdlerRef.current);
+
+          const acilVeyaYuksek =
+            sesCalinacak.oncelik === 'acil' ||
+            sesCalinacak.oncelik === 'yuksek' ||
+            sesCalinacak.oncelik === 'yüksek';
+
           if (!kesintisizZilCaliyorMu()) {
             mutfakZiliCal(
-              sesCalinacak.baslik || '📢 Önemli Sistem Bildirimi',
-              sesCalinacak.mesaj || 'Yeni sistem duyurunuz var.',
-              { sureSn: 3, kesintisiz: false, siparisId: `sistem:${sesCalinacak.id}` }
+              sesCalinacak.baslik || '📢 Yeni Sistem Bildirimi',
+              sesCalinacak.mesaj || 'Merkezi sistemden yeni bildiriminiz var.',
+              {
+                sureSn: acilVeyaYuksek ? 5 : 3,
+                kesintisiz: false,
+                siparisId: `sistem:${sesCalinacak.id}`,
+              }
             );
           }
         }
