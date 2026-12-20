@@ -64,6 +64,10 @@ export function sesKilidiAcikMi(): boolean {
   return sesKilidiAcildi;
 }
 
+export function kesintisizZilCaliyorMu(): boolean {
+  return suAnKesintisizCaliyorMu;
+}
+
 function tumZamanlayicilariTemizle() {
   if (aktifSesDurdurZamanlayici) {
     clearTimeout(aktifSesDurdurZamanlayici);

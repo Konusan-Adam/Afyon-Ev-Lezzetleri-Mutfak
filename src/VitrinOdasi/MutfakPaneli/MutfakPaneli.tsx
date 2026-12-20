@@ -95,6 +95,8 @@ import { fcmBildirimleriniBaslatVeTokenKaydet, fcmHedefTabloBelirle } from '@/sr
 import { useTopluSiparisIhaleleri } from '@/src/MalzemeCekmeceleri/Mutfak/useTopluSiparisIhaleleri';
 import { TopluSiparisIhaleleriSekmesi } from './TopluSiparisIhaleleriSekmesi';
 import { MutfakTopluIhaleUyarisi } from '../Bilesenler/Mutfak/MutfakTopluIhaleUyarisi';
+import { useSistemBildirimleri } from '@/src/MalzemeCekmeceleri/Mutfak/useSistemBildirimleri';
+import { MutfakSistemBildirimZili } from '../Bilesenler/Mutfak/MutfakSistemBildirimZili';
 
 function telefonRakamTemizle(tel?: string): string {
   if (!tel) return '';
@@ -229,6 +231,11 @@ export const MutfakPaneli: React.FC = () => {
 
   const topluIhaleYonetimi = useTopluSiparisIhaleleri(mutfakId, mutfakAdi, mutfakKaydi, {
     aktifMi: canliOperasyonYetkiliMi,
+    ekMutfakKimlikleri: gecerliMutfakKimlikleri,
+  });
+
+  const sistemBildirimYonetimi = useSistemBildirimleri(mutfakId, {
+    aktifMi: oturumYetkiliMi && mutfakDurumYuklendiMi,
     ekMutfakKimlikleri: gecerliMutfakKimlikleri,
   });
 
@@ -832,12 +839,30 @@ export const MutfakPaneli: React.FC = () => {
             </div>
           </div>
 
-          {/* Sağ Alan: Masaüstünde Sesli Asistan + Zil + Çıkış, mobilde sadece Aç/Kapa */}
+          {/* Sağ Alan: Masaüstünde Sesli Asistan + Zil, tüm ekranlarda Bildirim Zili + Aç/Kapa */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <div className="hidden lg:flex items-center gap-2">
               <SesliAsistanButonu />
               <MutfakZilButonu />
             </div>
+
+            <MutfakSistemBildirimZili
+              bildirimler={sistemBildirimYonetimi.bildirimler}
+              okunmamisSayi={sistemBildirimYonetimi.okunmamisSayi}
+              acilOkunmamisVarMi={sistemBildirimYonetimi.acilOkunmamisVarMi}
+              yukleniyor={sistemBildirimYonetimi.yukleniyor}
+              onYenile={sistemBildirimYonetimi.yenile}
+              onOkunduIsaretle={sistemBildirimYonetimi.okunduIsaretle}
+              onTumunuOkunduIsaretle={sistemBildirimYonetimi.tumunuOkunduIsaretle}
+              onTopluIhalelereGit={() => {
+                setAktifSekme('toplu_ihaleler');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onSiparislerGit={() => {
+                setAktifSekme('siparisler');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            />
 
             {operasyonKilitliMi ? (
               <div

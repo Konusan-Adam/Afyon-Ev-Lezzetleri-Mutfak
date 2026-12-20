@@ -375,3 +375,27 @@ export interface TopluSiparisPayiTipi {
   guncellenme_zamani?: string;
 }
 
+export type SistemBildirimOnceligi = 'dusuk' | 'normal' | 'yuksek' | 'acil' | string;
+
+export interface SistemBildirimiTipi {
+  id: string;
+  baslik: string;
+  mesaj: string;
+  hedef_rol: string;
+  hedef_id?: string;
+  aktif: boolean;
+  oncelik: SistemBildirimOnceligi;
+  tiklama_eylemi?: string;
+  baslangic_tarihi?: string;
+  bitis_tarihi?: string;
+  olusturma_tarihi?: string;
+  guncellenme_zamani?: string;
+}
+
+export interface SistemBildirimOkumaTipi {
+  id: string;
+  bildirim_id: string;
+  mutfak_id: string;
+  okundu_mu?: number | boolean;
+  okunma_tarihi?: string;
+}

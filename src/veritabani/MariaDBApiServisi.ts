@@ -1,4 +1,6 @@
 import {
+  SistemBildirimOkumaTipi,
+  SistemBildirimiTipi,
   TopluSiparisPayDurumu,
   TopluSiparisPayiTipi,
   TopluSiparisTalebiTipi,
@@ -734,18 +736,35 @@ export async function mariadbTopluSiparisPayAl(parametreler: {
   alinan_miktar: number;
   standart_onaylandi_mi: true;
 }): Promise<{ basarili: boolean; mesaj?: string; veri?: any }> {
+  const temelGovde = {
+    talep_id: String(parametreler.talep_id || '').trim(),
+    mutfak_id: String(parametreler.mutfak_id || '').trim(),
+    mutfak_adi: String(parametreler.mutfak_adi || '').trim(),
+    alinan_miktar: Math.max(1, Math.floor(Number(parametreler.alinan_miktar) || 0)),
+    standart_onaylandi_mi: parametreler.standart_onaylandi_mi,
+  };
+
   try {
-    const sonuc = await postIstegi<any>(
-      'toplu_siparis_pay_al',
-      {
-        talep_id: String(parametreler.talep_id || '').trim(),
-        mutfak_id: String(parametreler.mutfak_id || '').trim(),
-        mutfak_adi: String(parametreler.mutfak_adi || '').trim(),
-        alinan_miktar: Math.max(1, Math.floor(Number(parametreler.alinan_miktar) || 0)),
-        standart_onaylandi_mi: parametreler.standart_onaylandi_mi,
-      },
-      'mutfak'
-    );
+    let sonuc: ApiSonuc<any> | null = null;
+    try {
+      sonuc = await postIstegi<any>(
+        'toplu_siparis_pay_al',
+        { koleksiyon: 'toplu_siparis_paylari', ...temelGovde },
+        'mutfak'
+      );
+    } catch (ilkHata: any) {
+      const mesaj = String(ilkHata?.message || '').toLowerCase();
+      if (mesaj.includes('tablo adi') || mesaj.includes('tablo adı')) {
+        sonuc = await postIstegi<any>(
+          'toplu_siparis_pay_al',
+          { koleksiyon: 'toplu_siparis_talepleri', ...temelGovde },
+          'mutfak'
+        );
+      } else {
+        throw ilkHata;
+      }
+    }
+
     if (sonuc?.durum === 'basarili') {
       mariadbDegisiklikBildir('toplu_siparis_talepleri');
       mariadbDegisiklikBildir('toplu_siparis_paylari');
@@ -806,4 +825,165 @@ export async function mariadbTopluPayDurumGuncelle(
     };
   }
 }
+
+function sistemBildirimiNormalizeEt(ham: any): SistemBildirimiTipi | null {
+  if (!ham || typeof ham !== 'object') return null;
+  const id = String(ham.id ?? ham.belge_id ?? ham.kimlik ?? '').trim();
+  if (!id) return null;
+
+  const hamAktif = ham.aktif ?? ham.aktif_mi;
+  const aktif =
+    hamAktif === 1 ||
+    hamAktif === '1' ||
+    hamAktif === true ||
+    String(hamAktif || '').toLowerCase() === 'true';
+
+  return {
+    id,
+    baslik: String(ham.baslik || ham.title || 'Sistem Bildirimi').trim(),
+    mesaj: String(ham.mesaj || ham.icerik || ham.aciklama || ham.body || '').trim(),
+    hedef_rol: String(ham.hedef_rol || 'tumu').trim().toLowerCase(),
+    hedef_id: ham.hedef_id !== undefined && ham.hedef_id !== null ? String(ham.hedef_id).trim() : '',
+    aktif,
+    oncelik: String(ham.oncelik || ham.seviye || ham.onem || 'normal').trim().toLowerCase(),
+    tiklama_eylemi: ham.tiklama_eylemi ? String(ham.tiklama_eylemi).trim().toLowerCase() : undefined,
+    baslangic_tarihi: ham.baslangic_tarihi ? String(ham.baslangic_tarihi).trim() : undefined,
+    bitis_tarihi:
+      ham.bitis_tarihi || ham.son_gecerlilik_tarihi || ham.gecerlilik_tarihi || ham.son_tarih
+        ? String(
+            ham.bitis_tarihi || ham.son_gecerlilik_tarihi || ham.gecerlilik_tarihi || ham.son_tarih
+          ).trim()
+        : undefined,
+    olusturma_tarihi: ham.olusturma_tarihi ? String(ham.olusturma_tarihi) : undefined,
+    guncellenme_zamani: ham.guncellenme_zamani ? String(ham.guncellenme_zamani) : undefined,
+  };
+}
+
+export async function mariadbSistemBildirimleriGetir(): Promise<SistemBildirimiTipi[]> {
+  try {
+    const sonuc = await getIstegi<any>(
+      {
+        islem: 'koleksiyon_getir',
+        koleksiyon: 'sistem_bildirimleri',
+        maks: 200,
+      },
+      'mutfak'
+    );
+    if (sonuc?.durum === 'basarili' && Array.isArray(sonuc.veriler)) {
+      return sonuc.veriler
+        .map((k) => sistemBildirimiNormalizeEt(belgeNormalizeEt<any>(k)))
+        .filter((x): x is SistemBildirimiTipi => Boolean(x));
+    }
+    return [];
+  } catch (hata) {
+    console.warn('MySQL sistem_bildirimleri okuma hatası:', hata);
+    return [];
+  }
+}
+
+export async function mariadbSistemBildirimOkumalariGetir(
+  mutfakIdleri: string[]
+): Promise<SistemBildirimOkumaTipi[]> {
+  const temizIdler = Array.from(
+    new Set(mutfakIdleri.map((x) => String(x || '').trim()).filter(Boolean))
+  );
+  if (temizIdler.length === 0) return [];
+
+  const kayitlariSuz = (veriler: any[]): SistemBildirimOkumaTipi[] =>
+    veriler
+      .map((k) => belgeNormalizeEt<any>(k))
+      .map((k): SistemBildirimOkumaTipi | null => {
+        const id = String(k?.id || '').trim();
+        const bildirimId = String(k?.bildirim_id || (id.includes('__') ? id.split('__')[0] : '')).trim();
+        const mutfakId = String(k?.mutfak_id || (id.includes('__') ? id.split('__')[1] : '')).trim();
+        if (!id || !bildirimId || !mutfakId) return null;
+        return {
+          id,
+          bildirim_id: bildirimId,
+          mutfak_id: mutfakId,
+          okundu_mu: k?.okundu_mu ?? 1,
+          okunma_tarihi: k?.okunma_tarihi ? String(k.okunma_tarihi) : undefined,
+        };
+      })
+      .filter((x): x is SistemBildirimOkumaTipi => Boolean(x && temizIdler.includes(x.mutfak_id)));
+
+  try {
+    const govde: Record<string, unknown> =
+      temizIdler.length === 1
+        ? {
+            koleksiyon: 'sistem_bildirim_okumalari',
+            alan: 'mutfak_id',
+            deger: temizIdler[0],
+            maks: 500,
+          }
+        : {
+            koleksiyon: 'sistem_bildirim_okumalari',
+            alan: 'mutfak_id',
+            degerler: temizIdler,
+            maks: 500,
+          };
+    const sonuc = await postIstegi<any>('sorgula', govde, 'mutfak');
+    if (sonuc?.durum === 'basarili' && Array.isArray(sonuc.veriler)) {
+      return kayitlariSuz(sonuc.veriler);
+    }
+  } catch {
+    // sorgula desteklenmiyorsa koleksiyon_getir yedeğine geç
+  }
+
+  try {
+    const yedekSonuc = await getIstegi<any>(
+      {
+        islem: 'koleksiyon_getir',
+        koleksiyon: 'sistem_bildirim_okumalari',
+        maks: 500,
+      },
+      'mutfak'
+    );
+    if (yedekSonuc?.durum === 'basarili' && Array.isArray(yedekSonuc.veriler)) {
+      return kayitlariSuz(yedekSonuc.veriler);
+    }
+    return [];
+  } catch (hata) {
+    console.warn('MySQL sistem_bildirim_okumalari okuma hatası:', hata);
+    return [];
+  }
+}
+
+export async function mariadbSistemBildirimiOkunduIsaretle(
+  bildirimId: string,
+  mutfakId: string
+): Promise<boolean> {
+  const temizBildirimId = String(bildirimId || '').trim();
+  const temizMutfakId = String(mutfakId || '').trim();
+  if (!temizBildirimId || !temizMutfakId) return false;
+
+  const okumaId = `${temizBildirimId}__${temizMutfakId}`;
+  try {
+    const sonuc = await postIstegi(
+      'belge_kaydet',
+      {
+        koleksiyon: 'sistem_bildirim_okumalari',
+        belge_id: okumaId,
+        veri: {
+          id: okumaId,
+          bildirim_id: temizBildirimId,
+          mutfak_id: temizMutfakId,
+          okundu_mu: 1,
+          okunma_tarihi: new Date().toISOString(),
+        },
+        merge: true,
+      },
+      'mutfak'
+    );
+    if (sonuc?.durum === 'basarili') {
+      mariadbDegisiklikBildir('sistem_bildirim_okumalari');
+      return true;
+    }
+    return false;
+  } catch (hata) {
+    console.warn('MySQL sistem_bildirim_okumalari kayıt hatası:', hata);
+    return false;
+  }
+}
+
 
