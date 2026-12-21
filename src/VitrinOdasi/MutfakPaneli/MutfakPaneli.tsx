@@ -1207,6 +1207,7 @@ export const MutfakPaneli: React.FC = () => {
           yemekModalAcik ? (
             <YeniYemekEklePenceresi
               mutfakId={mutfakId}
+              mutfakKaydi={mutfakKaydi}
               onKapat={() => {
                 setYemekModalAcik(false);
                 window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1219,6 +1220,7 @@ export const MutfakPaneli: React.FC = () => {
           ) : duzenlenenYemek ? (
             <YemekDuzenlemePenceresi
               yemek={duzenlenenYemek}
+              mutfakKaydi={mutfakKaydi}
               onKapat={() => {
                 setDuzenlenenYemek(null);
                 window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1230,6 +1232,7 @@ export const MutfakPaneli: React.FC = () => {
             <CokluMenuOlusturPenceresi
               mutfakId={mutfakId}
               mutfakAdi={mutfakAdi}
+              mutfakKaydi={mutfakKaydi}
               duzenlenecekMenu={duzenlenecekCokluMenu}
               onKapat={() => {
                 setCokluMenuModalAcik(false);

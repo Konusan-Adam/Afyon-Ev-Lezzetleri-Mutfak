@@ -124,6 +124,14 @@ export async function cokluMenuKaydet(
     aciklama: String(menu.aciklama || '').trim(),
     fiyat_tipi: menu.fiyat_tipi === 'kalem_toplam' ? 'kalem_toplam' : 'paket',
     fiyat: Math.max(0, Number(menu.fiyat) || 0),
+    birim: String(menu.birim || '2-3 Kişilik Ziyafet Menüsü').trim(),
+    malzemeler: Array.isArray(menu.malzemeler)
+      ? menu.malzemeler.map((m) => String(m).trim()).filter(Boolean)
+      : [],
+    alerjenler: Array.isArray(menu.alerjenler)
+      ? menu.alerjenler.map((a) => String(a).trim()).filter(Boolean)
+      : [],
+    kategori: String(menu.kategori || 'Çoklu Menüler').trim(),
     hazirlanma_suresi: String(menu.hazirlanma_suresi || '35-45 dk').trim(),
     kapak_gorselleri: kapakGorselleri,
     kalemler: duzenliKalemler,

@@ -2,12 +2,16 @@ import React, { useState, useMemo } from 'react';
 import { ArrowLeft, Plus, Check, Loader2, Layers } from 'lucide-react';
 import { CokluMenuKalemiTipi, CokluMenuTipi } from '@/src/veritabani/VeriTipleri';
 import { cokluMenuKaydet } from '@/src/MalzemeCekmeceleri/Mutfak/cokluMenuIslemleri';
+import { mutfakSeoOtopilotTetikleArkaPlanda } from '@/src/MalzemeCekmeceleri/MutfakSeoEntegrasyonu';
+import { AlerjenDiyetSecici } from '@/src/VitrinOdasi/Bilesenler/AlerjenDiyetSecici';
+import { PorsiyonBirimSecici } from '@/src/VitrinOdasi/Bilesenler/PorsiyonBirimSecici';
 import { CokluMenuKalemSatiri } from './CokluMenuKalemSatiri';
 import { CokluMenuKolajOnizleme } from './CokluMenuKolajOnizleme';
 
 interface CokluMenuOlusturPenceresiProps {
   mutfakId: string;
   mutfakAdi: string;
+  mutfakKaydi?: any;
   duzenlenecekMenu?: CokluMenuTipi | null;
   onKapat: () => void;
 }
@@ -29,6 +33,7 @@ function bosKalemOlustur(sira: number): CokluMenuKalemiTipi {
 export const CokluMenuOlusturPenceresi: React.FC<CokluMenuOlusturPenceresiProps> = ({
   mutfakId,
   mutfakAdi,
+  mutfakKaydi,
   duzenlenecekMenu,
   onKapat,
 }) => {
@@ -36,6 +41,19 @@ export const CokluMenuOlusturPenceresi: React.FC<CokluMenuOlusturPenceresiProps>
 
   const [baslik, setBaslik] = useState(duzenlenecekMenu?.baslik || '');
   const [aciklama, setAciklama] = useState(duzenlenecekMenu?.aciklama || '');
+  const [birim, setBirim] = useState(
+    duzenlenecekMenu?.birim || '2-3 Kişilik Ziyafet Menüsü'
+  );
+  const [malzemeler, setMalzemeler] = useState(
+    Array.isArray(duzenlenecekMenu?.malzemeler)
+      ? duzenlenecekMenu.malzemeler.join(', ')
+      : ''
+  );
+  const [alerjenler, setAlerjenler] = useState<string[]>(
+    Array.isArray(duzenlenecekMenu?.alerjenler) && duzenlenecekMenu.alerjenler.length > 0
+      ? duzenlenecekMenu.alerjenler.map(String)
+      : ['Gluten']
+  );
   const [fiyatTipi, setFiyatTipi] = useState<'paket' | 'kalem_toplam'>(
     duzenlenecekMenu?.fiyat_tipi || 'paket'
   );
@@ -142,12 +160,25 @@ export const CokluMenuOlusturPenceresi: React.FC<CokluMenuOlusturPenceresiProps>
 
     setKaydediliyor(true);
     try {
+      const ayrilmisMalzemeler = malzemeler
+        ? malzemeler.split(/[\n,;•-]+/).map((s) => s.trim()).filter(Boolean)
+        : [];
+      const temizAlerjenler = Array.isArray(alerjenler)
+        ? alerjenler.map((a) => String(a).trim()).filter(Boolean)
+        : [];
+
       const menuVerisi: CokluMenuTipi = {
         id: duzenlenecekMenu?.id || `menu_${Date.now()}`,
         mutfak_id: mutfakId,
         mutfak_adi: mutfakAdi,
         baslik: baslik.trim(),
-        aciklama: aciklama.trim() || `${gecerliKalemler.length} çeşit taze Afyon ev yemeği menüsü`,
+        aciklama:
+          aciklama.trim() ||
+          'Sipariş üzerine sıcak fırınlanır, dondurulmuş ürün kullanılmaz.',
+        birim: (birim || '2-3 Kişilik Ziyafet Menüsü').trim(),
+        malzemeler: ayrilmisMalzemeler,
+        alerjenler: temizAlerjenler,
+        kategori: 'Çoklu Menüler',
         fiyat_tipi: fiyatTipi,
         fiyat: nihaiFiyat,
         hazirlanma_suresi: hazirlanmaSuresi.trim() || '35-45 dk',
@@ -162,9 +193,28 @@ export const CokluMenuOlusturPenceresi: React.FC<CokluMenuOlusturPenceresiProps>
 
       const basarili = await cokluMenuKaydet(menuVerisi, !duzenlemeMi);
       if (basarili) {
+        mutfakSeoOtopilotTetikleArkaPlanda(
+          {
+            id: menuVerisi.id,
+            baslik: menuVerisi.baslik,
+            aciklama: menuVerisi.aciklama || '',
+            fiyat: menuVerisi.fiyat,
+            birim: menuVerisi.birim || '2-3 Kişilik Ziyafet Menüsü',
+            malzemeler: menuVerisi.malzemeler || [],
+            alerjenler: menuVerisi.alerjenler || [],
+            kategori: menuVerisi.kategori || 'Çoklu Menüler',
+          },
+          {
+            id: mutfakId,
+            ilce: mutfakKaydi?.ilce || 'Merkez',
+            mahalle: mutfakKaydi?.mahalle || 'Afyonkarahisar (Merkez)',
+          },
+          !duzenlemeMi
+        );
+
         onKapat();
       } else {
-        setHata('Menü Firestore veritabanına kaydedilemedi.');
+        setHata('Menü veritabanına kaydedilemedi.');
       }
     } finally {
       setKaydediliyor(false);
@@ -229,13 +279,25 @@ export const CokluMenuOlusturPenceresi: React.FC<CokluMenuOlusturPenceresiProps>
           {/* Menü Genel Bilgileri */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="sm:col-span-2">
-              <label className="block text-gray-300 font-semibold mb-1">Menü Başlığı *</label>
+              <label className="block text-gray-300 font-semibold mb-1">
+                Menü Başlığı (Net &amp; Yöresel) *
+              </label>
               <input
                 type="text"
                 value={baslik}
                 onChange={(e) => setBaslik(e.target.value)}
-                placeholder="Örn: Günün 8 Çeşit Anne Ziyafeti"
-                className="w-full bg-[#130713] border border-purple-900/70 rounded-xl px-3 py-2.5 text-white placeholder-gray-500 focus:border-amber-400 outline-none font-bold"
+                placeholder="Örn: 2 Kişilik Afyon Yöresel Gurme Menüsü"
+                className="w-full bg-[#130713] border border-purple-900/70 rounded-xl px-3 py-2.5 text-white placeholder-gray-500 focus:border-amber-400 outline-none font-bold text-xs"
+              />
+            </div>
+
+            {/* Porsiyon / Kişi Sayısı */}
+            <div className="sm:col-span-2">
+              <PorsiyonBirimSecici
+                value={birim}
+                onChange={setBirim}
+                mod="coklu"
+                label="Porsiyon / Gramaj / Kişi Sayısı *"
               />
             </div>
 
@@ -244,7 +306,7 @@ export const CokluMenuOlusturPenceresi: React.FC<CokluMenuOlusturPenceresiProps>
               <select
                 value={fiyatTipi}
                 onChange={(e) => setFiyatTipi(e.target.value as 'paket' | 'kalem_toplam')}
-                className="w-full bg-[#130713] border border-purple-900/70 rounded-xl px-3 py-2.5 text-white focus:border-amber-400 outline-none font-semibold"
+                className="w-full bg-[#130713] border border-purple-900/70 rounded-xl px-3 py-2.5 text-white focus:border-amber-400 outline-none font-semibold text-xs"
               >
                 <option value="paket">Sabit Menü Fiyatı</option>
                 <option value="kalem_toplam">Çeşit Fiyatlarının Toplamı ({kalemlerToplami} ₺)</option>
@@ -260,37 +322,83 @@ export const CokluMenuOlusturPenceresi: React.FC<CokluMenuOlusturPenceresiProps>
                   value={paketFiyati}
                   onChange={(e) => setPaketFiyati(e.target.value)}
                   placeholder="Örn: 450"
-                  className="w-full bg-[#130713] border border-purple-900/70 rounded-xl px-3 py-2.5 text-amber-300 font-black focus:border-amber-400 outline-none"
+                  className="w-full bg-[#130713] border border-purple-900/70 rounded-xl px-3 py-2.5 text-amber-300 font-black focus:border-amber-400 outline-none text-xs"
                 />
               </div>
             ) : (
               <div>
                 <label className="block text-gray-300 font-semibold mb-1">Otomatik Toplam Tutar</label>
-                <div className="w-full bg-[#130713] border border-emerald-700/50 rounded-xl px-3 py-2.5 text-emerald-300 font-black">
+                <div className="w-full bg-[#130713] border border-emerald-700/50 rounded-xl px-3 py-2.5 text-emerald-300 font-black text-xs">
                   {kalemlerToplami} ₺
                 </div>
               </div>
             )}
 
             <div>
-              <label className="block text-gray-300 font-semibold mb-1">Hazırlık Süresi</label>
+              <label className="block text-gray-300 font-semibold mb-1">Tahmini Hazırlık Süresi</label>
               <input
                 type="text"
                 value={hazirlanmaSuresi}
                 onChange={(e) => setHazirlanmaSuresi(e.target.value)}
                 placeholder="Örn: 35-45 dk"
-                className="w-full bg-[#130713] border border-purple-900/70 rounded-xl px-3 py-2.5 text-white focus:border-amber-400 outline-none"
+                className="w-full bg-[#130713] border border-purple-900/70 rounded-xl px-3 py-2.5 text-white focus:border-amber-400 outline-none text-xs"
               />
             </div>
 
+            {/* Hazırlanış & Tazelik Notu */}
             <div>
-              <label className="block text-gray-300 font-semibold mb-1">Menü Kısa Notu</label>
+              <label className="block text-gray-300 font-semibold mb-1">
+                Hazırlanış &amp; Tazelik Notu (Mutfak Pişirme Standardı)
+              </label>
               <input
                 type="text"
                 value={aciklama}
                 onChange={(e) => setAciklama(e.target.value)}
-                placeholder="Örn: Çorba, ana yemek, salata ve tatlı dahil"
-                className="w-full bg-[#130713] border border-purple-900/70 rounded-xl px-3 py-2.5 text-white placeholder-gray-500 focus:border-amber-400 outline-none"
+                placeholder="Örn: Sipariş üzerine sıcak fırınlanır, dondurulmuş ürün kullanılmaz"
+                className="w-full bg-[#130713] border border-purple-900/70 rounded-xl px-3 py-2.5 text-white placeholder-gray-500 focus:border-amber-400 outline-none text-xs"
+              />
+            </div>
+
+            {/* Kullanılan Malzemeler */}
+            <div className="sm:col-span-2 space-y-1">
+              <div className="flex items-center justify-between">
+                <label className="block text-gray-300 font-semibold text-xs">
+                  Kullanılan Malzemeler (Virgülle Ayrılmış)
+                </label>
+                {kalemler.some((k) => k.malzemeler && k.malzemeler.length > 0) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const birlesik = Array.from(
+                        new Set(
+                          kalemler
+                            .flatMap((k) => k.malzemeler || [])
+                            .map((m) => m.trim())
+                            .filter(Boolean)
+                        )
+                      ).join(', ');
+                      if (birlesik) setMalzemeler(birlesik);
+                    }}
+                    className="text-[11px] text-amber-300 hover:text-amber-200 font-bold cursor-pointer"
+                  >
+                    Alt Çeşitlerden Doldur
+                  </button>
+                )}
+              </div>
+              <textarea
+                rows={2}
+                value={malzemeler}
+                onChange={(e) => setMalzemeler(e.target.value)}
+                placeholder="Örn: Köy unu, yerli haşhaş, yeşil mercimek, tereyağı"
+                className="w-full bg-[#130713] border border-purple-900/70 rounded-xl px-3 py-2 text-white placeholder-gray-500 focus:border-amber-400 outline-none resize-none text-xs"
+              />
+            </div>
+
+            {/* Alerjenler & Diyet */}
+            <div className="sm:col-span-2">
+              <AlerjenDiyetSecici
+                seciliAlerjenler={alerjenler}
+                onChange={setAlerjenler}
               />
             </div>
           </div>

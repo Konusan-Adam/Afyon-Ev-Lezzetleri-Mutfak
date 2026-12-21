@@ -4,8 +4,12 @@ export interface SeoUrunVerisi {
   id?: string;
   mutfak_id?: string;
   baslik?: string;
+  aciklama?: string;
   fiyat?: number | string | null;
+  birim?: string | null;
   malzemeler?: string[] | string | null;
+  alerjenler?: string[] | null;
+  kategori?: string | null;
   gunluk_stok?: number | string | null;
   kalan_stok?: number | string | null;
   sinirsiz_stok?: boolean | number | null;

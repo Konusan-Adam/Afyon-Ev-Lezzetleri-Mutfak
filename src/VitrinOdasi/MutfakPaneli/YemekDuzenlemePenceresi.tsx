@@ -11,10 +11,13 @@ import { YemekGorselSecici } from './YemekGorselSecici';
 import { porsiyonBelirle, yemekPorsiyonGetir } from '@/src/MalzemeCekmeceleri/OnSiparisVePorsiyon/PorsiyonServisi';
 import { TarifVeBesinFormBolumu } from '@/src/VitrinOdasi/Bilesenler/TarifVeBesin/TarifVeBesinFormBolumu';
 import { KaloriBesinDegeri, YasalAlerjenKodu } from '@/src/MalzemeCekmeceleri/TarifVeBesin/tipler';
-import { urunSeoTetikleArkaPlanda } from '@/src/MalzemeCekmeceleri/Seo/mutfakSeoTetikleyici';
+import { mutfakSeoOtopilotTetikleArkaPlanda } from '@/src/MalzemeCekmeceleri/MutfakSeoEntegrasyonu';
+import { AlerjenDiyetSecici } from '@/src/VitrinOdasi/Bilesenler/AlerjenDiyetSecici';
+import { PorsiyonBirimSecici } from '@/src/VitrinOdasi/Bilesenler/PorsiyonBirimSecici';
 
 interface YemekDuzenlemePenceresiProps {
   yemek: Yemek;
+  mutfakKaydi?: any;
   onKapat: () => void;
   onGuncellendi: () => void;
   onSilindi: () => void;
@@ -22,6 +25,7 @@ interface YemekDuzenlemePenceresiProps {
 
 export const YemekDuzenlemePenceresi: React.FC<YemekDuzenlemePenceresiProps> = ({
   yemek,
+  mutfakKaydi,
   onKapat,
   onGuncellendi,
   onSilindi,
@@ -57,8 +61,8 @@ export const YemekDuzenlemePenceresi: React.FC<YemekDuzenlemePenceresiProps> = (
   const [malzemeler, setMalzemeler] = useState(
     Array.isArray(yemek.malzemeler) ? yemek.malzemeler.join(', ') : ''
   );
-  const [alerjenler, setAlerjenler] = useState<YasalAlerjenKodu[]>(
-    (yemek.alerjenler as YasalAlerjenKodu[]) || []
+  const [alerjenler, setAlerjenler] = useState<string[]>(
+    Array.isArray(yemek.alerjenler) ? yemek.alerjenler.map(String) : ['Gluten']
   );
   const [kaloriBilgisi, setKaloriBilgisi] = useState<KaloriBesinDegeri>(
     yemek.kalori_bilgisi
@@ -105,11 +109,20 @@ export const YemekDuzenlemePenceresi: React.FC<YemekDuzenlemePenceresiProps> = (
       ? Math.max(0, Math.min(yeniMiktar, Number(yemek.kalan_stok)))
       : yeniMiktar;
 
+    const ayrilmisMalzemeler = malzemeler
+      ? malzemeler.split(/[\n,;•-]+/).map((s) => s.trim()).filter(Boolean)
+      : [];
+    const temizAlerjenler = Array.isArray(alerjenler)
+      ? alerjenler.map((a) => String(a).trim()).filter(Boolean)
+      : [];
+
     const guncelVeri = {
       baslik: baslik.trim(),
-      aciklama: aciklama.trim(),
+      aciklama:
+        aciklama.trim() ||
+        'Sipariş üzerine sıcak fırınlanır, dondurulmuş ürün kullanılmaz.',
       fiyat: Number(fiyat),
-      birim: birim || 'Porsiyon',
+      birim: (birim || 'Porsiyon').trim(),
       gunluk_stok: stokTipi === 'sinirli' ? yeniMiktar : (null as any),
       kalan_stok: stokTipi === 'sinirli' ? hedefKalan : (null as any),
       sinirsiz_stok: stokTipi === 'sinirsiz',
@@ -121,19 +134,17 @@ export const YemekDuzenlemePenceresi: React.FC<YemekDuzenlemePenceresiProps> = (
       gorsel_url: gorselUrl.trim() || yemek.gorsel_url,
       secenek_gruplari: secenekGruplari,
       tarif: tarif.trim() || undefined,
-      malzemeler: malzemeler
-        ? malzemeler.split(/[\n,;•-]+/).map((s) => s.trim()).filter(Boolean)
-        : [],
-      alerjenler: alerjenler || [],
+      malzemeler: ayrilmisMalzemeler,
+      alerjenler: temizAlerjenler,
       kalori_bilgisi: kaloriBilgisi.kalori > 0 ? kaloriBilgisi : undefined,
       otomatik_besin_onaylandi: true,
       guncellenme_zamani: new Date().toISOString()
     };
 
     if (stokTipi === 'sinirli') {
-      porsiyonBelirle(yemek.id, yeniMiktar, hedefKalan, birim, false);
+      porsiyonBelirle(yemek.id, yeniMiktar, hedefKalan, guncelVeri.birim, false);
     } else {
-      porsiyonBelirle(yemek.id, 999, 999, birim, true);
+      porsiyonBelirle(yemek.id, 999, 999, guncelVeri.birim, true);
     }
 
     testYemekGuncelle(yemek.id, guncelVeri);
@@ -143,12 +154,24 @@ export const YemekDuzenlemePenceresi: React.FC<YemekDuzenlemePenceresiProps> = (
       await belgeKaydet('yemekler', yemek.id, birlesikGuncel);
     }
 
-    urunSeoTetikleArkaPlanda({
-      urunId: yemek.id,
-      mutfakId: yemek.mutfak_id || '',
-      oncekiVeri: yemek,
-      yeniVeri: birlesikGuncel,
-    });
+    mutfakSeoOtopilotTetikleArkaPlanda(
+      {
+        id: yemek.id,
+        baslik: birlesikGuncel.baslik,
+        aciklama: birlesikGuncel.aciklama,
+        fiyat: birlesikGuncel.fiyat,
+        birim: birlesikGuncel.birim,
+        malzemeler: birlesikGuncel.malzemeler,
+        alerjenler: birlesikGuncel.alerjenler,
+        kategori: birlesikGuncel.kategori,
+      },
+      {
+        id: yemek.mutfak_id || mutfakKaydi?.id || '',
+        ilce: mutfakKaydi?.ilce || 'Merkez',
+        mahalle: mutfakKaydi?.mahalle || 'Afyonkarahisar (Merkez)',
+      },
+      false
+    );
 
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new Event('afyon_yemekler_guncellendi'));
@@ -229,19 +252,21 @@ export const YemekDuzenlemePenceresi: React.FC<YemekDuzenlemePenceresiProps> = (
             </button>
           </div>
 
-          {/* Yemek Adı */}
+          {/* Yemek Adı (Net & Yöresel Başlık) */}
           <div>
-            <label className="block text-gray-300 font-semibold mb-1">Yemek / Lezzet Adı</label>
+            <label className="block text-gray-300 font-semibold mb-1">
+              Yemek / Lezzet Adı (Net &amp; Yöresel Başlık) *
+            </label>
             <input
               type="text"
               value={baslik}
               onChange={(e) => { setBaslik(e.target.value); setHata(''); }}
-              placeholder="Yemek adı"
-              className="w-full bg-[#130713] border border-purple-900/60 rounded-xl px-3 py-2 text-white placeholder-gray-500 focus:border-amber-400 outline-none"
+              placeholder="Örn: Mercimekli Haşhaşlı Afyon Bükmesi"
+              className="w-full bg-[#130713] border border-purple-900/60 rounded-xl px-3 py-2 text-white placeholder-gray-500 focus:border-amber-400 outline-none font-bold"
             />
           </div>
 
-          {/* Kategori, Fiyat ve Satış Birimi */}
+          {/* Kategori, Fiyat ve Porsiyon / Satış Birimi */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="block text-gray-300 font-semibold mb-1">Ana Kategori</label>
@@ -262,7 +287,7 @@ export const YemekDuzenlemePenceresi: React.FC<YemekDuzenlemePenceresiProps> = (
             </div>
 
             <div>
-              <label className="block text-gray-300 font-semibold mb-1">Birim Fiyatı (₺)</label>
+              <label className="block text-gray-300 font-semibold mb-1">Birim Fiyatı (₺) *</label>
               <input
                 type="number"
                 min="10"
@@ -274,23 +299,12 @@ export const YemekDuzenlemePenceresi: React.FC<YemekDuzenlemePenceresiProps> = (
             </div>
 
             <div>
-              <label className="block text-gray-300 font-semibold mb-1">Satış Birimi</label>
-              <select
+              <PorsiyonBirimSecici
                 value={birim}
-                onChange={(e) => setBirim(e.target.value)}
-                className="w-full bg-[#130713] border border-purple-900/60 rounded-xl px-2.5 py-2 text-white focus:border-amber-400 outline-none font-medium"
-              >
-                <option value="Porsiyon">Porsiyon</option>
-                <option value="Adet">Adet</option>
-                <option value="Kg">Kg (Kilogram)</option>
-                <option value="Gram">Gram</option>
-                <option value="Litre">Litre</option>
-                <option value="Dilim">Dilim</option>
-                <option value="Tepsi">Tepsi</option>
-                <option value="Kavanoz">Kavanoz</option>
-                <option value="Tabak">Tabak</option>
-                <option value="Paket">Paket</option>
-              </select>
+                onChange={setBirim}
+                mod="tekli"
+                label="Porsiyon / Gramaj / Kişi Sayısı"
+              />
             </div>
           </div>
 
@@ -408,15 +422,23 @@ export const YemekDuzenlemePenceresi: React.FC<YemekDuzenlemePenceresiProps> = (
             onKaloriBilgisiDegisti={setKaloriBilgisi}
           />
 
-          {/* Kısa Tanıtım Açıklaması */}
+          {/* Alerjenler & Diyet (SEO Standartları) */}
+          <AlerjenDiyetSecici
+            seciliAlerjenler={alerjenler}
+            onChange={setAlerjenler}
+          />
+
+          {/* Hazırlanış & Tazelik Notu (Mutfak Pişirme Standardı / Açıklama) */}
           <div>
-            <label className="block text-gray-300 font-semibold mb-1">Menü Kısa Vitrin Notu</label>
+            <label className="block text-gray-300 font-semibold mb-1">
+              Hazırlanış &amp; Tazelik Notu (Açıklama / Pişirme Standardı)
+            </label>
             <textarea
               rows={2}
               value={aciklama}
               onChange={(e) => setAciklama(e.target.value)}
-              placeholder="Yemeğinizin özellikleri..."
-              className="w-full bg-[#130713] border border-purple-900/60 rounded-xl px-3 py-2 text-white placeholder-gray-500 focus:border-amber-400 outline-none resize-none"
+              placeholder="Örn: Sipariş üzerine sıcak fırınlanır, dondurulmuş ürün kullanılmaz"
+              className="w-full bg-[#130713] border border-purple-900/60 rounded-xl px-3 py-2 text-white placeholder-gray-500 focus:border-amber-400 outline-none resize-none text-xs"
             />
           </div>
 

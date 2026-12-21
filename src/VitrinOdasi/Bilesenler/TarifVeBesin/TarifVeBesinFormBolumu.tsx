@@ -10,8 +10,8 @@ interface TarifVeBesinFormBolumuProps {
   onTarifDegisti: (yeniTarif: string) => void;
   malzemeler: string;
   onMalzemelerDegisti: (yeniMalzemeler: string) => void;
-  alerjenler: YasalAlerjenKodu[];
-  onAlerjenlerDegisti: (yeniAlerjenler: YasalAlerjenKodu[]) => void;
+  alerjenler: Array<YasalAlerjenKodu | string>;
+  onAlerjenlerDegisti: (yeniAlerjenler: any[]) => void;
   kaloriBilgisi: KaloriBesinDegeri;
   onKaloriBilgisiDegisti: (yeniKalori: KaloriBesinDegeri) => void;
 }
@@ -97,7 +97,7 @@ export const TarifVeBesinFormBolumu: React.FC<TarifVeBesinFormBolumuProps> = ({
           rows={3}
           value={malzemeler}
           onChange={(e) => onMalzemelerDegisti(e.target.value)}
-          placeholder="Örn: 250g un, 1 su bardağı süt, 2 yemek kaşığı tereyağı, 1 adet yumurta..."
+          placeholder="Örn: Köy unu, yerli haşhaş, yeşil mercimek, tereyağı"
           className="w-full bg-[#130713] border border-purple-900/60 rounded-xl p-2.5 text-white placeholder-gray-500 focus:border-amber-400 outline-none text-xs"
         />
       </div>
@@ -119,7 +119,7 @@ export const TarifVeBesinFormBolumu: React.FC<TarifVeBesinFormBolumuProps> = ({
 
       {/* Alerjen Seçim Rozetleri */}
       <AlerjenSecimKutusu
-        seciliAlerjenler={alerjenler}
+        seciliAlerjenler={alerjenler as YasalAlerjenKodu[]}
         onAlerjenDegisti={onAlerjenlerDegisti}
       />
 

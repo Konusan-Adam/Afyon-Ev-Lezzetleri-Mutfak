@@ -100,6 +100,10 @@ export interface CokluMenuTipi {
   aciklama?: string;
   fiyat_tipi: 'paket' | 'kalem_toplam';
   fiyat: number;
+  birim?: string;
+  malzemeler?: string[];
+  alerjenler?: string[];
+  kategori?: string;
   hazirlanma_suresi?: string;
   kapak_gorselleri: string[];
   kalemler: CokluMenuKalemiTipi[];
