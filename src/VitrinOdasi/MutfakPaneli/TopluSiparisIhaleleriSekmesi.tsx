@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Briefcase,
   ClipboardCheck,
@@ -8,6 +8,8 @@ import {
   Wallet,
   Sparkles,
   Loader2,
+  Clock,
+  X,
 } from 'lucide-react';
 import {
   TopluSiparisPayDurumu,
@@ -44,6 +46,7 @@ interface TopluSiparisIhaleleriSekmesiProps {
     yeniDurum: TopluSiparisPayDurumu
   ) => Promise<{ basarili: boolean; mesaj?: string }>;
   onEvraklaraGit: () => void;
+  altSekmeIstegi?: { sekme: 'ihaleler' | 'islerim'; tetik: number } | null;
 }
 
 export const TopluSiparisIhaleleriSekmesi: React.FC<TopluSiparisIhaleleriSekmesiProps> = ({
@@ -60,8 +63,31 @@ export const TopluSiparisIhaleleriSekmesi: React.FC<TopluSiparisIhaleleriSekmesi
   onPayKilitle,
   onPayDurumuGuncelle,
   onEvraklaraGit,
+  altSekmeIstegi,
 }) => {
   const [altSekme, setAltSekme] = useState<'ihaleler' | 'islerim'>('ihaleler');
+  const [kilitBilgiMesaji, setKilitBilgiMesaji] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (altSekmeIstegi?.sekme) {
+      setAltSekme(altSekmeIstegi.sekme);
+    }
+  }, [altSekmeIstegi]);
+
+  const handlePayKilitleVeYonlendir = async (
+    talepId: string,
+    alinanMiktar: number,
+    standartOnaylandiMi: boolean
+  ) => {
+    const sonuc = await onPayKilitle(talepId, alinanMiktar, standartOnaylandiMi);
+    if (sonuc.basarili) {
+      setKilitBilgiMesaji(
+        'Payınız kilitlendi ve Üstlendiğim İşler listesine eklendi. Yönetim ödeme onayı verene kadar hazırlığa başlamayın.'
+      );
+      setAltSekme('islerim');
+    }
+    return sonuc;
+  };
 
   return (
     <section className="space-y-4">
@@ -166,6 +192,23 @@ export const TopluSiparisIhaleleriSekmesi: React.FC<TopluSiparisIhaleleriSekmesi
         </div>
       </div>
 
+      {kilitBilgiMesaji && (
+        <div className="px-4 py-3 rounded-xl bg-amber-500/15 border border-amber-400/50 text-amber-200 text-xs font-bold flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Clock className="w-4 h-4 text-amber-300 shrink-0" />
+            <span>{kilitBilgiMesaji}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setKilitBilgiMesaji(null)}
+            className="p-1 rounded-lg hover:bg-white/10 text-amber-300 cursor-pointer shrink-0"
+            title="Kapat"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {sonHata && (
         <div className="px-4 py-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs font-bold">
           {sonHata}
@@ -194,7 +237,7 @@ export const TopluSiparisIhaleleriSekmesi: React.FC<TopluSiparisIhaleleriSekmesi
                 ihale={ihale}
                 ucBelgeTamOnayliMi={ucBelgeTamOnayliMi}
                 islemYapiliyorMu={islemdekiTalepId === ihale.id}
-                onPayKilitle={onPayKilitle}
+                onPayKilitle={handlePayKilitleVeYonlendir}
                 onEvraklaraGit={onEvraklaraGit}
               />
             ))}

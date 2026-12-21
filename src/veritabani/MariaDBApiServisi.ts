@@ -577,6 +577,29 @@ function hamMahalleAyikla(kayit: any): string {
   return 'Afyonkarahisar (Merkez)';
 }
 
+export interface TopluTalepOzeti {
+  id: string;
+  durum: string;
+  odeme_durumu: string;
+  birim_fiyat: number;
+  urun_adi?: string;
+  olcu_birimi?: string;
+  teslim_tarihi?: string;
+  teslim_saati?: string;
+  mahalle?: string;
+}
+
+function ilkPozitifSayi(...degerler: unknown[]): number {
+  for (const ham of degerler) {
+    if (ham === null || ham === undefined || ham === '') continue;
+    const sayi = Number(ham);
+    if (Number.isFinite(sayi) && sayi > 0) {
+      return sayi;
+    }
+  }
+  return 0;
+}
+
 function topluTalepGuvenliDonustur(ham: any): TopluSiparisTalebiTipi | null {
   if (!ham || typeof ham !== 'object') return null;
   const hamDurum = String(ham.durum || '').trim().toLowerCase();
@@ -608,16 +631,48 @@ function topluTalepGuvenliDonustur(ham: any): TopluSiparisTalebiTipi | null {
     teslim_saati: ham.teslim_saati ? String(ham.teslim_saati).trim() : undefined,
     mahalle: hamMahalleAyikla(ham),
     durum: hamDurum,
+    odeme_durumu: String(ham.odeme_durumu || ham.odemeDurumu || '').trim().toLowerCase(),
     olusturma_tarihi: ham.olusturma_tarihi ? String(ham.olusturma_tarihi) : undefined,
+  };
+}
+
+function topluTalepOzetiOlustur(ham: any): TopluTalepOzeti | null {
+  if (!ham || typeof ham !== 'object') return null;
+  const id = String(ham.id ?? ham.belge_id ?? ham.kimlik ?? '').trim();
+  if (!id) return null;
+  return {
+    id,
+    durum: String(ham.durum || '').trim().toLowerCase(),
+    odeme_durumu: String(ham.odeme_durumu || ham.odemeDurumu || '').trim().toLowerCase(),
+    birim_fiyat: Math.max(0, Number(ham.birim_fiyat ?? ham.birimFiyat ?? ham.fiyat ?? 0) || 0),
+    urun_adi: ham.urun_adi || ham.urun || ham.yemek_adi || ham.baslik ? String(ham.urun_adi || ham.urun || ham.yemek_adi || ham.baslik).trim() : undefined,
+    olcu_birimi: ham.olcu_birimi || ham.birim ? String(ham.olcu_birimi || ham.birim).trim() : undefined,
+    teslim_tarihi: ham.teslim_tarihi || ham.teslimat_tarihi ? String(ham.teslim_tarihi || ham.teslimat_tarihi).trim() : undefined,
+    teslim_saati: ham.teslim_saati ? String(ham.teslim_saati).trim() : undefined,
+    mahalle: hamMahalleAyikla(ham),
   };
 }
 
 function topluPayGuvenliDonustur(ham: any): TopluSiparisPayiTipi | null {
   if (!ham || typeof ham !== 'object') return null;
-  const alinanMiktar = Math.max(0, Number(ham.alinan_miktar ?? ham.miktar ?? 0));
-  const birimFiyat = Math.max(0, Number(ham.birim_fiyat ?? ham.fiyat ?? 0));
-  const toplamTutar = Math.max(0, Number(ham.toplam_tutar ?? alinanMiktar * birimFiyat));
-  const hakedisTutari = Math.max(0, Number(ham.hakedis_tutari ?? ham.net_hakedis ?? toplamTutar));
+  const payMiktarHam = ham.alinan_miktar ?? ham.ustlenilen_miktar ?? ham.miktar;
+  const alinanMiktar = ilkPozitifSayi(
+    payMiktarHam,
+    ham.ustlenilen_miktar,
+    ham.miktar
+  );
+  const birimFiyat = Math.max(0, Number(ham.birim_fiyat ?? ham.birimFiyat ?? ham.fiyat ?? 0) || 0);
+  const hesaplananToplam = Math.round(alinanMiktar * birimFiyat * 100) / 100;
+  const toplamTutar = ilkPozitifSayi(ham.toplam_tutar, ham.brut_hakedis, hesaplananToplam);
+  const hakedisHam = ham.toplam_hakedis ?? ham.brut_hakedis;
+  const hakedisTutari = ilkPozitifSayi(
+    hakedisHam,
+    ham.brut_hakedis,
+    ham.hakedis_tutari,
+    ham.net_hakedis,
+    toplamTutar,
+    hesaplananToplam
+  );
   const hamDurum = String(ham.durum || 'ustlenildi').trim().toLowerCase();
   const gecerliDurum: TopluSiparisPayDurumu =
     hamDurum === 'hazirlaniyor' || hamDurum === 'teslime_hazir' || hamDurum === 'teslim_edildi'
@@ -635,20 +690,31 @@ function topluPayGuvenliDonustur(ham: any): TopluSiparisPayiTipi | null {
     min_gramaj: ham.min_gramaj !== undefined ? Number(ham.min_gramaj) : undefined,
     standart_aciklama: ham.standart_aciklama ? String(ham.standart_aciklama).trim() : undefined,
     alinan_miktar: alinanMiktar,
+    ustlenilen_miktar:
+      ham.ustlenilen_miktar !== undefined ? Number(ham.ustlenilen_miktar) || 0 : undefined,
+    miktar: ham.miktar !== undefined ? Number(ham.miktar) || 0 : undefined,
     birim_fiyat: birimFiyat,
     toplam_tutar: toplamTutar,
+    toplam_hakedis:
+      ham.toplam_hakedis !== undefined ? Number(ham.toplam_hakedis) || 0 : hakedisTutari,
+    brut_hakedis:
+      ham.brut_hakedis !== undefined ? Number(ham.brut_hakedis) || 0 : undefined,
     hakedis_tutari: hakedisTutari,
     teslim_tarihi: String(ham.teslim_tarihi || ham.teslimat_tarihi || '').trim(),
     teslim_saati: ham.teslim_saati ? String(ham.teslim_saati).trim() : undefined,
     mahalle: hamMahalleAyikla(ham),
     durum: gecerliDurum,
+    odeme_durumu: String(ham.odeme_durumu || ham.odemeDurumu || '').trim().toLowerCase(),
     standart_onaylandi_mi: ham.standart_onaylandi_mi === true || ham.standart_onaylandi_mi === 1,
     olusturma_tarihi: ham.olusturma_tarihi ? String(ham.olusturma_tarihi) : undefined,
     guncellenme_zamani: ham.guncellenme_zamani ? String(ham.guncellenme_zamani) : undefined,
   };
 }
 
-export async function mariadbTopluSiparisTalepleriGetir(): Promise<TopluSiparisTalebiTipi[]> {
+export async function mariadbTopluSiparisTalepleriDetayliGetir(): Promise<{
+  acikIhaleler: TopluSiparisTalebiTipi[];
+  talepHaritasi: Record<string, TopluTalepOzeti>;
+}> {
   try {
     const sonuc = await getIstegi<any>(
       {
@@ -659,15 +725,33 @@ export async function mariadbTopluSiparisTalepleriGetir(): Promise<TopluSiparisT
       'mutfak'
     );
     if (sonuc?.durum === 'basarili' && Array.isArray(sonuc.veriler)) {
-      return sonuc.veriler
-        .map((kayit) => topluTalepGuvenliDonustur(belgeNormalizeEt<any>(kayit)))
-        .filter((x): x is TopluSiparisTalebiTipi => Boolean(x && x.id));
+      const acikIhaleler: TopluSiparisTalebiTipi[] = [];
+      const talepHaritasi: Record<string, TopluTalepOzeti> = {};
+
+      sonuc.veriler.forEach((hamKayit) => {
+        const kayit = belgeNormalizeEt<any>(hamKayit);
+        const ozet = topluTalepOzetiOlustur(kayit);
+        if (ozet) {
+          talepHaritasi[ozet.id] = ozet;
+        }
+        const acik = topluTalepGuvenliDonustur(kayit);
+        if (acik && acik.id) {
+          acikIhaleler.push(acik);
+        }
+      });
+
+      return { acikIhaleler, talepHaritasi };
     }
-    return [];
+    return { acikIhaleler: [], talepHaritasi: {} };
   } catch (hata) {
     console.warn('MySQL toplu_siparis_talepleri okuma hatası:', hata);
-    return [];
+    return { acikIhaleler: [], talepHaritasi: {} };
   }
+}
+
+export async function mariadbTopluSiparisTalepleriGetir(): Promise<TopluSiparisTalebiTipi[]> {
+  const { acikIhaleler } = await mariadbTopluSiparisTalepleriDetayliGetir();
+  return acikIhaleler;
 }
 
 export async function mariadbMutfakTopluPaylariGetir(
@@ -742,6 +826,7 @@ export async function mariadbTopluSiparisPayAl(parametreler: {
     mutfak_adi: String(parametreler.mutfak_adi || '').trim(),
     alinan_miktar: Math.max(1, Math.floor(Number(parametreler.alinan_miktar) || 0)),
     standart_onaylandi_mi: parametreler.standart_onaylandi_mi,
+    durum: 'ustlenildi',
   };
 
   try {

@@ -97,6 +97,8 @@ import { TopluSiparisIhaleleriSekmesi } from './TopluSiparisIhaleleriSekmesi';
 import { MutfakTopluIhaleUyarisi } from '../Bilesenler/Mutfak/MutfakTopluIhaleUyarisi';
 import { useSistemBildirimleri } from '@/src/MalzemeCekmeceleri/Mutfak/useSistemBildirimleri';
 import { MutfakSistemBildirimZili } from '../Bilesenler/Mutfak/MutfakSistemBildirimZili';
+import { MutfakTopluOdemeOnayUyarisi } from '../Bilesenler/Mutfak/MutfakTopluOdemeOnayUyarisi';
+import { urunSeoTetikleArkaPlanda } from '@/src/MalzemeCekmeceleri/Seo/mutfakSeoTetikleyici';
 
 function telefonRakamTemizle(tel?: string): string {
   if (!tel) return '';
@@ -166,6 +168,10 @@ export const MutfakPaneli: React.FC = () => {
   const [kapakGorselHatali, setKapakGorselHatali] = useState(false);
   const [dukkanAcikBolumIstegi, setDukkanAcikBolumIstegi] = useState<{
     bolum: DukkanBolumu;
+    tetik: number;
+  } | null>(null);
+  const [topluIhaleAltSekmeIstegi, setTopluIhaleAltSekmeIstegi] = useState<{
+    sekme: 'ihaleler' | 'islerim';
     tetik: number;
   } | null>(null);
   const [belgeHatirlatmaTetik, setBelgeHatirlatmaTetik] = useState(0);
@@ -688,6 +694,12 @@ export const MutfakPaneli: React.FC = () => {
       if (canliFirebaseAktifMi()) {
         await belgeKaydet('yemekler', yemek.id, guncelleme);
       }
+      urunSeoTetikleArkaPlanda({
+        urunId: yemek.id,
+        mutfakId: yemek.mutfak_id || mutfakId,
+        oncekiVeri: yemek,
+        yeniVeri: { ...yemek, ...guncelleme },
+      });
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new Event('afyon_yemekler_guncellendi'));
       }
@@ -740,6 +752,20 @@ export const MutfakPaneli: React.FC = () => {
         onKapat={topluIhaleYonetimi.ihaleUyarisiKapat}
         onIhalelereGit={() => {
           setAktifSekme('toplu_ihaleler');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
+
+      {/* ✅ TOPLU SİPARİŞ ÖDEME ONAYI GELDİĞİ UYARISI */}
+      <MutfakTopluOdemeOnayUyarisi
+        uyari={topluIhaleYonetimi.odemeOnayUyarisi}
+        onKapat={topluIhaleYonetimi.odemeOnayUyarisiKapat}
+        onIslerimeGit={() => {
+          setAktifSekme('toplu_ihaleler');
+          setTopluIhaleAltSekmeIstegi((prev) => ({
+            sekme: 'islerim',
+            tetik: (prev?.tetik || 0) + 1,
+          }));
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
       />
@@ -1160,6 +1186,7 @@ export const MutfakPaneli: React.FC = () => {
             onPayKilitle={topluIhaleYonetimi.payKilitle}
             onPayDurumuGuncelle={topluIhaleYonetimi.payDurumuGuncelle}
             onEvraklaraGit={belgeEkraninaGit}
+            altSekmeIstegi={topluIhaleAltSekmeIstegi}
           />
         )}
 

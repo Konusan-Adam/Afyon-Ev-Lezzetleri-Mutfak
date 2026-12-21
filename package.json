@@ -1,7 +1,7 @@
 {
   "name": "afyon-ev-lezzetleri-mutfak",
   "private": true,
-  "version": "2.2.55",
+  "version": "2.2.58",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",

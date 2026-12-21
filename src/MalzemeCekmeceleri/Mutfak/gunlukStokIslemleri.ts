@@ -3,6 +3,7 @@ import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
 import { belgeGetir, belgeKaydet } from '@/src/veritabani/FirebaseKoleksiyonServisi';
 import { testYemekGuncelle } from '@/src/veritabani/CanliVeriYardimcisi';
 import { porsiyonBelirle, porsiyonDusur } from '@/src/MalzemeCekmeceleri/OnSiparisVePorsiyon/PorsiyonServisi';
+import { urunSeoTetikleArkaPlanda } from '@/src/MalzemeCekmeceleri/Seo/mutfakSeoTetikleyici';
 
 export const KRITIK_STOK_ESIGI = 5;
 
@@ -107,6 +108,13 @@ export async function yemekGunlukStokKaydet(
       if (!ok) return false;
     }
 
+    urunSeoTetikleArkaPlanda({
+      urunId: yemek.id,
+      mutfakId: yemek.mutfak_id || '',
+      oncekiVeri: yemek,
+      yeniVeri: { ...yemek, ...guncelleme },
+    });
+
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new Event('afyon_yemekler_guncellendi'));
     }
@@ -136,6 +144,13 @@ export async function yemekGunlukStokKaydet(
     const ok = await belgeKaydet('yemekler', yemek.id, guncelleme);
     if (!ok) return false;
   }
+
+  urunSeoTetikleArkaPlanda({
+    urunId: yemek.id,
+    mutfakId: yemek.mutfak_id || '',
+    oncekiVeri: yemek,
+    yeniVeri: { ...yemek, ...guncelleme },
+  });
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new Event('afyon_yemekler_guncellendi'));
@@ -248,14 +263,21 @@ export async function siparisStokDusumuUygula(
       tukendi_mi: !satistaMi,
     });
 
+    const stokGuncellemesi = {
+      kalan_stok: yeniKalan,
+      stokta_var_mi: satistaMi,
+      tukendi_mi: !satistaMi,
+      guncellenme_zamani: new Date().toISOString(),
+    };
     if (canliFirebaseAktifMi()) {
-      await belgeKaydet('yemekler', yemekId, {
-        kalan_stok: yeniKalan,
-        stokta_var_mi: satistaMi,
-        tukendi_mi: !satistaMi,
-        guncellenme_zamani: new Date().toISOString(),
-      });
+      await belgeKaydet('yemekler', yemekId, stokGuncellemesi);
     }
+    urunSeoTetikleArkaPlanda({
+      urunId: yemekId,
+      mutfakId: guncelYemek.mutfak_id || siparis.mutfak_id || '',
+      oncekiVeri: guncelYemek,
+      yeniVeri: { ...guncelYemek, ...stokGuncellemesi },
+    });
   }
 
   if (typeof window !== 'undefined') {
@@ -296,11 +318,18 @@ export async function siparisStokIadeUygula(siparisId: string): Promise<boolean>
       tukendi_mi: yeniKalan <= 0,
     });
 
-    await belgeKaydet('yemekler', yemek.id, {
+    const iadeStokGuncellemesi = {
       kalan_stok: yeniKalan,
       stokta_var_mi: yeniKalan > 0,
       tukendi_mi: yeniKalan <= 0,
       guncellenme_zamani: new Date().toISOString(),
+    };
+    await belgeKaydet('yemekler', yemek.id, iadeStokGuncellemesi);
+    urunSeoTetikleArkaPlanda({
+      urunId: yemek.id,
+      mutfakId: yemek.mutfak_id || siparis.mutfak_id || '',
+      oncekiVeri: yemek,
+      yeniVeri: { ...yemek, ...iadeStokGuncellemesi },
     });
   }
 

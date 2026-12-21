@@ -11,6 +11,7 @@ import { YemekGorselSecici } from './YemekGorselSecici';
 import { porsiyonBelirle, yemekPorsiyonGetir } from '@/src/MalzemeCekmeceleri/OnSiparisVePorsiyon/PorsiyonServisi';
 import { TarifVeBesinFormBolumu } from '@/src/VitrinOdasi/Bilesenler/TarifVeBesin/TarifVeBesinFormBolumu';
 import { KaloriBesinDegeri, YasalAlerjenKodu } from '@/src/MalzemeCekmeceleri/TarifVeBesin/tipler';
+import { urunSeoTetikleArkaPlanda } from '@/src/MalzemeCekmeceleri/Seo/mutfakSeoTetikleyici';
 
 interface YemekDuzenlemePenceresiProps {
   yemek: Yemek;
@@ -137,9 +138,17 @@ export const YemekDuzenlemePenceresi: React.FC<YemekDuzenlemePenceresiProps> = (
 
     testYemekGuncelle(yemek.id, guncelVeri);
 
+    const birlesikGuncel = { ...yemek, ...guncelVeri };
     if (canliFirebaseAktifMi()) {
-      await belgeKaydet('yemekler', yemek.id, { ...yemek, ...guncelVeri });
+      await belgeKaydet('yemekler', yemek.id, birlesikGuncel);
     }
+
+    urunSeoTetikleArkaPlanda({
+      urunId: yemek.id,
+      mutfakId: yemek.mutfak_id || '',
+      oncekiVeri: yemek,
+      yeniVeri: birlesikGuncel,
+    });
 
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new Event('afyon_yemekler_guncellendi'));

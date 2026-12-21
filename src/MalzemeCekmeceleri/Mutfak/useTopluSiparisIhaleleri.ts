@@ -9,7 +9,7 @@ import {
   mariadbMutfakTopluPaylariGetir,
   mariadbTopluPayDurumGuncelle,
   mariadbTopluSiparisPayAl,
-  mariadbTopluSiparisTalepleriGetir,
+  mariadbTopluSiparisTalepleriDetayliGetir,
 } from '@/src/veritabani/MariaDBApiServisi';
 import { mutfakUcBelgeOnayliMi } from '@/src/MalzemeCekmeceleri/MutfakYonetimi/BelgelerVeIzinler';
 import {
@@ -18,6 +18,41 @@ import {
   topluIhaleAlarmiCal,
   topluIhaleAlarmiSustur,
 } from './topluIhaleAlarmYardimcisi';
+import {
+  ODEME_ONAYI_UYARI_METNI,
+  payHakedisGetir,
+  payMiktariGetir,
+  topluOdemeOnaylandiMi,
+} from './topluPayYardimcilari';
+import { kesintisizZilCaliyorMu, mutfakZiliCal } from './MutfakZilServisi';
+import { androidKopruMevcutMu } from './AndroidKopruServisi';
+import { mutfakSesliAnonsYap } from './MutfakSesliAsistanServisi';
+
+const ODEME_ONAY_BILDIRILEN_ONEKI = 'afyon_toplu_odeme_onay_bildirilen_';
+
+function odemeBildirilenleriYukle(mutfakId: string): Set<string> {
+  if (typeof window === 'undefined' || !mutfakId) return new Set();
+  try {
+    const ham = window.localStorage.getItem(`${ODEME_ONAY_BILDIRILEN_ONEKI}${mutfakId}`);
+    if (!ham) return new Set();
+    const liste = JSON.parse(ham);
+    if (Array.isArray(liste)) {
+      return new Set(liste.filter((x) => typeof x === 'string' && x.trim().length > 0));
+    }
+  } catch {}
+  return new Set();
+}
+
+function odemeBildirilenleriKaydet(mutfakId: string, set: Set<string>): void {
+  if (typeof window === 'undefined' || !mutfakId) return;
+  try {
+    const kirpilmis = Array.from(set).slice(-200);
+    window.localStorage.setItem(
+      `${ODEME_ONAY_BILDIRILEN_ONEKI}${mutfakId}`,
+      JSON.stringify(kirpilmis)
+    );
+  } catch {}
+}
 
 interface UseTopluSiparisIhaleleriSecenekler {
   aktifMi?: boolean;
@@ -41,11 +76,13 @@ export function useTopluSiparisIhaleleri(
   const [islemdekiPayId, setIslemdekiPayId] = useState<string | null>(null);
   const [sonHata, setSonHata] = useState<string | null>(null);
   const [yeniIhaleUyarisi, setYeniIhaleUyarisi] = useState<TopluSiparisTalebiTipi | null>(null);
+  const [odemeOnayUyarisi, setOdemeOnayUyarisi] = useState<TopluSiparisPayiTipi | null>(null);
 
   const bilinenIhaleIdleriRef = useRef<Set<string>>(new Set());
   const susturulanIhaleIdleriRef = useRef<Set<string>>(susturulanIhaleleriYukle());
   const aktifUyariIhaleIdRef = useRef<string | null>(null);
   const ilkYuklemeRef = useRef<boolean>(true);
+  const odemeBildirilenIdlerRef = useRef<Set<string>>(odemeBildirilenleriYukle(mutfakId));
 
   const gecerliKimlikler = useMemo(() => {
     const ekler = ekKimlikAnahtari ? ekKimlikAnahtari.split('|') : [];
@@ -64,6 +101,10 @@ export function useTopluSiparisIhaleleri(
     topluIhaleAlarmiSustur(susturulanIhaleIdleriRef.current, susturulanId);
   }, []);
 
+  const odemeOnayUyarisiKapat = useCallback(() => {
+    setOdemeOnayUyarisi(null);
+  }, []);
+
   const verileriGetir = useCallback(
     async (sessiz = false) => {
       if (!aktifMi || !mutfakId) {
@@ -72,20 +113,70 @@ export function useTopluSiparisIhaleleri(
       }
       if (!sessiz) setYenileniyor(true);
       try {
-        const [ihaleListesi, payListesi] = await Promise.all([
-          mariadbTopluSiparisTalepleriGetir(),
+        const [{ acikIhaleler: ihaleListesi, talepHaritasi }, payListesi] = await Promise.all([
+          mariadbTopluSiparisTalepleriDetayliGetir(),
           mariadbMutfakTopluPaylariGetir(gecerliKimlikler),
         ]);
 
         const siraliIhaleler = [...ihaleListesi].sort((a, b) =>
           String(a.teslim_tarihi || '').localeCompare(String(b.teslim_tarihi || ''))
         );
-        const siraliPaylar = [...payListesi].sort((a, b) =>
+        const birlesikPaylar = payListesi.map((pay): TopluSiparisPayiTipi => {
+          const talep = pay.talep_id ? talepHaritasi[pay.talep_id] : undefined;
+          const birimFiyat = pay.birim_fiyat > 0 ? pay.birim_fiyat : talep?.birim_fiyat || 0;
+          const alinanMiktar = payMiktariGetir(pay);
+          const guncelPay: TopluSiparisPayiTipi = {
+            ...pay,
+            urun_adi: pay.urun_adi || talep?.urun_adi || 'Toplu Sipariş',
+            olcu_birimi: pay.olcu_birimi || talep?.olcu_birimi || 'Porsiyon',
+            teslim_tarihi: pay.teslim_tarihi || talep?.teslim_tarihi || '',
+            teslim_saati: pay.teslim_saati || talep?.teslim_saati,
+            mahalle:
+              pay.mahalle && pay.mahalle !== 'Afyonkarahisar (Merkez)'
+                ? pay.mahalle
+                : talep?.mahalle || pay.mahalle,
+            birim_fiyat: birimFiyat,
+            alinan_miktar: alinanMiktar,
+            odeme_durumu: talep?.odeme_durumu || pay.odeme_durumu || '',
+          };
+          const hakedis = payHakedisGetir(guncelPay);
+          return {
+            ...guncelPay,
+            toplam_hakedis: hakedis,
+            hakedis_tutari: hakedis,
+          };
+        });
+        const siraliPaylar = [...birlesikPaylar].sort((a, b) =>
           String(b.olusturma_tarihi || b.id).localeCompare(String(a.olusturma_tarihi || a.id))
         );
 
         setAcikIhaleler(siraliIhaleler);
         setUstlenilenPaylar(siraliPaylar);
+
+        // Ödeme onayı yeni gelen ve henüz hazırlığa başlanmamış paylar için müjde uyarısı + kısa zil
+        const odemeOnaylananPay = siraliPaylar.find(
+          (p) =>
+            p.durum === 'ustlenildi' &&
+            topluOdemeOnaylandiMi(p.odeme_durumu) &&
+            !odemeBildirilenIdlerRef.current.has(p.id)
+        );
+        if (odemeOnaylananPay) {
+          odemeBildirilenIdlerRef.current.add(odemeOnaylananPay.id);
+          odemeBildirilenleriKaydet(mutfakId, odemeBildirilenIdlerRef.current);
+          setOdemeOnayUyarisi(odemeOnaylananPay);
+          if (!kesintisizZilCaliyorMu()) {
+            mutfakZiliCal(
+              '✅ TOPLU SİPARİŞ ÖDEMESİ ONAYLANDI',
+              `${odemeOnaylananPay.urun_adi} (${odemeOnaylananPay.alinan_miktar} ${odemeOnaylananPay.olcu_birimi}) için artık hazırlığa başlayabilirsiniz!`,
+              { sureSn: 4, kesintisiz: false, siparisId: `odeme:${odemeOnaylananPay.id}` }
+            );
+            if (!androidKopruMevcutMu()) {
+              mutfakSesliAnonsYap(
+                `Toplu sipariş ödemesi onaylandı! ${odemeOnaylananPay.urun_adi} için hazırlığa başlayabilirsiniz.`
+              );
+            }
+          }
+        }
 
         const ustlenilenTalepIdleri = new Set(siraliPaylar.map((p) => p.talep_id));
         const yeniGelenIhaleler = siraliIhaleler.filter((ihale) => {
@@ -128,6 +219,8 @@ export function useTopluSiparisIhaleleri(
   useEffect(() => {
     bilinenIhaleIdleriRef.current = new Set();
     ilkYuklemeRef.current = true;
+    odemeBildirilenIdlerRef.current = odemeBildirilenleriYukle(mutfakId);
+    setOdemeOnayUyarisi(null);
 
     if (!aktifMi || !mutfakId) {
       ihaleUyarisiKapat();
@@ -204,7 +297,9 @@ export function useTopluSiparisIhaleleri(
           await verileriGetir(true);
           return {
             basarili: true,
-            mesaj: sonuc.mesaj || 'Pay başarıyla kilitlendi ve iş listenize eklendi.',
+            mesaj:
+              sonuc.mesaj ||
+              'Pay başarıyla kilitlendi. Ödeme onayı gelmeden hazırlığa başlamayın.',
           };
         }
         const hataMesaji = sonuc.mesaj || 'Pay kilitlenemedi.';
@@ -223,6 +318,13 @@ export function useTopluSiparisIhaleleri(
       yeniDurum: TopluSiparisPayDurumu
     ): Promise<{ basarili: boolean; mesaj?: string }> => {
       setSonHata(null);
+
+      const hedefPay = ustlenilenPaylar.find((p) => p.id === payId);
+      if (yeniDurum !== 'ustlenildi' && !topluOdemeOnaylandiMi(hedefPay?.odeme_durumu)) {
+        setSonHata(ODEME_ONAYI_UYARI_METNI);
+        return { basarili: false, mesaj: ODEME_ONAYI_UYARI_METNI };
+      }
+
       setIslemdekiPayId(payId);
       try {
         const sonuc = await mariadbTopluPayDurumGuncelle(payId, yeniDurum);
@@ -237,7 +339,7 @@ export function useTopluSiparisIhaleleri(
         setIslemdekiPayId(null);
       }
     },
-    [verileriGetir]
+    [ustlenilenPaylar, verileriGetir]
   );
 
   const ozet = useMemo(() => {
@@ -246,7 +348,7 @@ export function useTopluSiparisIhaleleri(
     let aktifPaySayisi = 0;
 
     ustlenilenPaylar.forEach((pay) => {
-      const tutar = Number(pay.hakedis_tutari || pay.toplam_tutar || 0);
+      const tutar = payHakedisGetir(pay);
       if (pay.durum === 'teslim_edildi') {
         tamamlananHakedis += tutar;
       } else {
@@ -275,6 +377,8 @@ export function useTopluSiparisIhaleleri(
     sonHata,
     yeniIhaleUyarisi,
     ihaleUyarisiKapat,
+    odemeOnayUyarisi,
+    odemeOnayUyarisiKapat,
     ozet,
     verileriYenile: () => verileriGetir(false),
     payKilitle,

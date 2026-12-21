@@ -256,6 +256,13 @@ export const TopluIhaleKarti: React.FC<TopluIhaleKartiProps> = ({
             </div>
           )}
 
+          <div className="px-3 py-2.5 rounded-xl bg-amber-500/10 border border-amber-400/40 text-amber-200 text-[11px] font-semibold flex items-start gap-2 leading-snug">
+            <Clock className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+            <span>
+              <strong>Önemli:</strong> Payı üstlendiğinizde yönetim ödeme onayını verene kadar hazırlığa başlanmaz. Ödeme onaylandığında bildirim gelecektir.
+            </span>
+          </div>
+
           <button
             type="button"
             disabled={islemYapiliyorMu || !standartOnaylandi || ihale.kalan_miktar <= 0}

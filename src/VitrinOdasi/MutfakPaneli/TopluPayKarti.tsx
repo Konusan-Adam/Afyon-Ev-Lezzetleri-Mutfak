@@ -9,8 +9,17 @@ import {
   PackageCheck,
   Wallet,
   ArrowRight,
+  Lock,
+  Clock,
+  ShieldCheck,
 } from 'lucide-react';
 import { TopluSiparisPayDurumu, TopluSiparisPayiTipi } from '@/src/veritabani/VeriTipleri';
+import {
+  ODEME_ONAYI_UYARI_METNI,
+  payHakedisGetir,
+  payMiktariGetir,
+  topluOdemeOnaylandiMi,
+} from '@/src/MalzemeCekmeceleri/Mutfak/topluPayYardimcilari';
 
 interface TopluPayKartiProps {
   pay: TopluSiparisPayiTipi;
@@ -35,7 +44,7 @@ const SONRAKI_ADIM: Record<
   TopluSiparisPayDurumu,
   { yeniDurum: TopluSiparisPayDurumu; butonMetni: string } | null
 > = {
-  ustlenildi: { yeniDurum: 'hazirlaniyor', butonMetni: 'Hazırlamaya Başla' },
+  ustlenildi: { yeniDurum: 'hazirlaniyor', butonMetni: 'Hazırlığa Başla' },
   hazirlaniyor: { yeniDurum: 'teslime_hazir', butonMetni: 'Teslime Hazır Olarak İşaretle' },
   teslime_hazir: { yeniDurum: 'teslim_edildi', butonMetni: 'Teslim Edildi Olarak Tamamla' },
   teslim_edildi: null,
@@ -52,9 +61,16 @@ export const TopluPayKarti: React.FC<TopluPayKartiProps> = ({
     ASAMA_SIRASI.findIndex((a) => a.kod === pay.durum)
   );
   const sonraki = SONRAKI_ADIM[pay.durum];
-  const hakedis = Number(pay.hakedis_tutari || pay.toplam_tutar || 0);
+  const payMiktari = payMiktariGetir(pay);
+  const hakedis = payHakedisGetir(pay);
+  const odemeOnayliMi = topluOdemeOnaylandiMi(pay.odeme_durumu);
+  const odemeKilitliMi = !odemeOnayliMi && pay.durum !== 'teslim_edildi';
 
   const handleDurumIlerlet = async (yeniDurum: TopluSiparisPayDurumu) => {
+    if (odemeKilitliMi) {
+      setYerelHata(ODEME_ONAYI_UYARI_METNI);
+      return;
+    }
     setYerelHata(null);
     const sonuc = await onDurumGuncelle(pay.id, yeniDurum);
     if (!sonuc.basarili) {
@@ -81,8 +97,20 @@ export const TopluPayKarti: React.FC<TopluPayKartiProps> = ({
             >
               {ASAMA_SIRASI[aktifAdimIndeksi]?.etiket || 'Üstlenildi'}
             </span>
+            {pay.durum !== 'teslim_edildi' &&
+              (odemeOnayliMi ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black bg-emerald-500/15 text-emerald-300 border border-emerald-500/40">
+                  <ShieldCheck className="w-3 h-3" />
+                  Ödeme Onaylı
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black bg-amber-500/15 text-amber-300 border border-amber-500/40">
+                  <Clock className="w-3 h-3" />
+                  Ödeme Bekleniyor
+                </span>
+              ))}
             <span className="text-[11px] font-black text-amber-300 tabular-nums">
-              {pay.alinan_miktar} {pay.olcu_birimi}
+              {payMiktari.toLocaleString('tr-TR')} {pay.olcu_birimi}
             </span>
           </div>
           <h3 className="text-base font-black text-white leading-snug">{pay.urun_adi}</h3>
@@ -154,6 +182,13 @@ export const TopluPayKarti: React.FC<TopluPayKartiProps> = ({
         })}
       </div>
 
+      {odemeKilitliMi && (
+        <div className="px-3.5 py-2.5 rounded-xl bg-amber-500/15 border border-amber-400/50 text-amber-200 text-xs font-bold flex items-center gap-2">
+          <Lock className="w-4 h-4 text-amber-300 shrink-0" />
+          <span>{ODEME_ONAYI_UYARI_METNI}</span>
+        </div>
+      )}
+
       {yerelHata && (
         <div className="px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs font-bold">
           {yerelHata}
@@ -164,14 +199,23 @@ export const TopluPayKarti: React.FC<TopluPayKartiProps> = ({
       {sonraki ? (
         <button
           type="button"
-          disabled={guncelleniyorMu}
+          disabled={guncelleniyorMu || odemeKilitliMi}
           onClick={() => handleDurumIlerlet(sonraki.yeniDurum)}
-          className="w-full py-2.5 px-4 rounded-xl bg-[#6D237A] hover:bg-[#7E298E] disabled:opacity-60 text-white font-black text-xs sm:text-sm transition-all shadow-md cursor-pointer flex items-center justify-center gap-2"
+          className={`w-full py-2.5 px-4 rounded-xl font-black text-xs sm:text-sm transition-all shadow-md flex items-center justify-center gap-2 ${
+            odemeKilitliMi
+              ? 'bg-purple-950/80 border border-purple-800/70 text-purple-400 cursor-not-allowed opacity-75'
+              : 'bg-[#6D237A] hover:bg-[#7E298E] disabled:opacity-60 text-white cursor-pointer'
+          }`}
         >
           {guncelleniyorMu ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin" />
               <span>Güncelleniyor...</span>
+            </>
+          ) : odemeKilitliMi ? (
+            <>
+              <Lock className="w-4 h-4 text-amber-400" />
+              <span>{sonraki.butonMetni} (Ödeme Onayı Bekleniyor)</span>
             </>
           ) : (
             <>

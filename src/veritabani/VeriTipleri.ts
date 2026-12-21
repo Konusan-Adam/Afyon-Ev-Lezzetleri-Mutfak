@@ -344,6 +344,7 @@ export interface TopluSiparisTalebiTipi {
   teslim_saati?: string;
   mahalle: string;
   durum: TopluSiparisDurumu | string;
+  odeme_durumu?: string;
   olusturma_tarihi?: string;
 }
 
@@ -363,13 +364,18 @@ export interface TopluSiparisPayiTipi {
   min_gramaj?: number;
   standart_aciklama?: string;
   alinan_miktar: number;
+  ustlenilen_miktar?: number;
+  miktar?: number;
   birim_fiyat: number;
   toplam_tutar: number;
+  toplam_hakedis?: number;
+  brut_hakedis?: number;
   hakedis_tutari: number;
   teslim_tarihi: string;
   teslim_saati?: string;
   mahalle: string;
   durum: TopluSiparisPayDurumu;
+  odeme_durumu?: string;
   standart_onaylandi_mi: boolean;
   olusturma_tarihi?: string;
   guncellenme_zamani?: string;

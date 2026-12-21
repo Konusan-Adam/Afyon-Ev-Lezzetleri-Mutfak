@@ -12,6 +12,7 @@ import { patronBildirimiEkle } from '@/src/MalzemeCekmeceleri/PatronBildirimServ
 import { porsiyonBelirle } from '@/src/MalzemeCekmeceleri/OnSiparisVePorsiyon/PorsiyonServisi';
 import { TarifVeBesinFormBolumu } from '@/src/VitrinOdasi/Bilesenler/TarifVeBesin/TarifVeBesinFormBolumu';
 import { KaloriBesinDegeri, YasalAlerjenKodu } from '@/src/MalzemeCekmeceleri/TarifVeBesin/tipler';
+import { urunSeoTetikleArkaPlanda } from '@/src/MalzemeCekmeceleri/Seo/mutfakSeoTetikleyici';
 
 interface YeniYemekEklePenceresiOzellikleri {
   mutfakId: string;
@@ -117,6 +118,13 @@ export const YeniYemekEklePenceresi: React.FC<YeniYemekEklePenceresiOzellikleri>
     if (canliFirebaseAktifMi()) {
       await belgeKaydet('yemekler', yemekId, temizYemekVerisi);
     }
+
+    urunSeoTetikleArkaPlanda({
+      urunId: yemekId,
+      mutfakId,
+      yeniUrunMu: true,
+      yeniVeri: temizYemekVerisi,
+    });
 
     patronBildirimiEkle(
       'yeni_yemek',
