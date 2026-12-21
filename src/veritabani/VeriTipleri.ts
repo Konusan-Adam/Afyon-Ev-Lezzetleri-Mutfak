@@ -330,6 +330,14 @@ export interface KacirilanSiparisTipi {
 
 export type TopluSiparisDurumu = 'acik' | 'kismi_alindi' | 'tamamlandi' | 'kapali' | 'iptal';
 
+export interface TopluSiparisKalemTipi {
+  ad: string;
+  miktar: number;
+  birim?: string;
+  birim_fiyat?: number;
+  not?: string;
+}
+
 export interface TopluSiparisTalebiTipi {
   id: string;
   urun_adi: string;
@@ -337,6 +345,9 @@ export interface TopluSiparisTalebiTipi {
   olcu_birimi: string;
   min_gramaj: number;
   standart_aciklama: string;
+  aciklama?: string;
+  siparis_notu?: string;
+  kalemler?: TopluSiparisKalemTipi[];
   toplam_miktar: number;
   kalan_miktar: number;
   birim_fiyat: number;
@@ -360,9 +371,14 @@ export interface TopluSiparisPayiTipi {
   mutfak_id: string;
   mutfak_adi?: string;
   urun_adi: string;
+  kategori?: string;
   olcu_birimi: string;
   min_gramaj?: number;
   standart_aciklama?: string;
+  aciklama?: string;
+  siparis_notu?: string;
+  kalemler?: TopluSiparisKalemTipi[];
+  toplam_miktar?: number;
   alinan_miktar: number;
   ustlenilen_miktar?: number;
   miktar?: number;

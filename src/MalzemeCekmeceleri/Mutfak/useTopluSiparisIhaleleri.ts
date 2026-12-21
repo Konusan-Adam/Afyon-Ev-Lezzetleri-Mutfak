@@ -24,6 +24,10 @@ import {
   payMiktariGetir,
   topluOdemeOnaylandiMi,
 } from './topluPayYardimcilari';
+import {
+  gercekOlcuBirimiSec,
+  gercekUrunAdiSec,
+} from './topluDetayYardimcisi';
 import { kesintisizZilCaliyorMu, mutfakZiliCal } from './MutfakZilServisi';
 import { androidKopruMevcutMu } from './AndroidKopruServisi';
 import { mutfakSesliAnonsYap } from './MutfakSesliAsistanServisi';
@@ -127,8 +131,17 @@ export function useTopluSiparisIhaleleri(
           const alinanMiktar = payMiktariGetir(pay);
           const guncelPay: TopluSiparisPayiTipi = {
             ...pay,
-            urun_adi: pay.urun_adi || talep?.urun_adi || 'Toplu Sipariş',
-            olcu_birimi: pay.olcu_birimi || talep?.olcu_birimi || 'Porsiyon',
+            urun_adi: gercekUrunAdiSec(pay.urun_adi, talep?.urun_adi) || 'Toplu Sipariş',
+            kategori: pay.kategori || talep?.kategori,
+            olcu_birimi:
+              gercekOlcuBirimiSec(talep?.olcu_birimi, pay.olcu_birimi) || 'Porsiyon',
+            min_gramaj: pay.min_gramaj ?? talep?.min_gramaj,
+            standart_aciklama: pay.standart_aciklama || talep?.standart_aciklama,
+            aciklama: pay.aciklama || talep?.aciklama,
+            siparis_notu: pay.siparis_notu || talep?.siparis_notu,
+            kalemler:
+              pay.kalemler && pay.kalemler.length > 0 ? pay.kalemler : talep?.kalemler,
+            toplam_miktar: pay.toplam_miktar ?? talep?.toplam_miktar,
             teslim_tarihi: pay.teslim_tarihi || talep?.teslim_tarihi || '',
             teslim_saati: pay.teslim_saati || talep?.teslim_saati,
             mahalle:

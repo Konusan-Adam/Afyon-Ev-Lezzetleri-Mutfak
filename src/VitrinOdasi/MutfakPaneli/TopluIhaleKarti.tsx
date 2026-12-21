@@ -11,6 +11,8 @@ import {
   PackageCheck,
 } from 'lucide-react';
 import { TopluSiparisTalebiTipi } from '@/src/veritabani/VeriTipleri';
+import { tarihVeSaatMetniHazirla } from '@/src/MalzemeCekmeceleri/Mutfak/topluDetayYardimcisi';
+import { TopluSiparisDetayKutusu } from './TopluSiparisDetayKutusu';
 
 interface TopluIhaleKartiProps {
   ihale: TopluSiparisTalebiTipi;
@@ -22,19 +24,6 @@ interface TopluIhaleKartiProps {
     standartOnaylandiMi: boolean
   ) => Promise<{ basarili: boolean; mesaj: string }>;
   onEvraklaraGit: () => void;
-}
-
-function tarihMetniHazirla(tarih?: string, saat?: string): string {
-  if (!tarih) return saat || 'Tarih belirtilmedi';
-  try {
-    const d = new Date(tarih);
-    const tarihStr = isNaN(d.getTime())
-      ? tarih
-      : d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
-    return saat ? `${tarihStr} · ${saat}` : tarihStr;
-  } catch {
-    return saat ? `${tarih} · ${saat}` : tarih;
-  }
 }
 
 export const TopluIhaleKarti: React.FC<TopluIhaleKartiProps> = ({
@@ -135,7 +124,7 @@ export const TopluIhaleKarti: React.FC<TopluIhaleKartiProps> = ({
           <div className="min-w-0">
             <span className="text-[10px] text-purple-400 block">Teslim Zamanı</span>
             <span className="font-bold text-white truncate block">
-              {tarihMetniHazirla(ihale.teslim_tarihi, ihale.teslim_saati)}
+              {tarihVeSaatMetniHazirla(ihale.teslim_tarihi, ihale.teslim_saati)}
             </span>
           </div>
         </div>
@@ -158,6 +147,13 @@ export const TopluIhaleKarti: React.FC<TopluIhaleKartiProps> = ({
           </div>
         </div>
       </div>
+
+      <TopluSiparisDetayKutusu
+        olcuBirimi={ihale.olcu_birimi}
+        aciklama={ihale.aciklama}
+        siparisNotu={ihale.siparis_notu}
+        kalemler={ihale.kalemler}
+      />
 
       {ihale.toplam_miktar > 0 && (
         <div className="space-y-1">

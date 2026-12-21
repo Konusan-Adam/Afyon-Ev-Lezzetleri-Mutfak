@@ -1,10 +1,18 @@
 import {
   SistemBildirimOkumaTipi,
   SistemBildirimiTipi,
+  TopluSiparisKalemTipi,
   TopluSiparisPayDurumu,
   TopluSiparisPayiTipi,
   TopluSiparisTalebiTipi,
 } from './VeriTipleri';
+import {
+  gercekOlcuBirimiSec,
+  gercekUrunAdiSec,
+  hamAciklamaAyikla,
+  hamSiparisNotuAyikla,
+  kalemleriGuvenliAyikla,
+} from '@/src/MalzemeCekmeceleri/Mutfak/topluDetayYardimcisi';
 
 const VARSAYILAN_MARIADB_API_URL = 'https://api.afyonevlezzetleri.com.tr/api.php';
 
@@ -583,7 +591,14 @@ export interface TopluTalepOzeti {
   odeme_durumu: string;
   birim_fiyat: number;
   urun_adi?: string;
+  kategori?: string;
   olcu_birimi?: string;
+  min_gramaj?: number;
+  standart_aciklama?: string;
+  aciklama?: string;
+  siparis_notu?: string;
+  kalemler?: TopluSiparisKalemTipi[];
+  toplam_miktar?: number;
   teslim_tarihi?: string;
   teslim_saati?: string;
   mahalle?: string;
@@ -603,27 +618,55 @@ function ilkPozitifSayi(...degerler: unknown[]): number {
 function topluTalepGuvenliDonustur(ham: any): TopluSiparisTalebiTipi | null {
   if (!ham || typeof ham !== 'object') return null;
   const hamDurum = String(ham.durum || '').trim().toLowerCase();
-  const kalanMiktar = Number(ham.kalan_miktar ?? ham.kalanMiktar ?? 0);
+  const kalanMiktar = Number(ham.kalan_miktar ?? ham.kalanMiktar ?? ham.kalan_adet ?? 0);
   if ((hamDurum !== 'acik' && hamDurum !== 'kismi_alindi') || kalanMiktar <= 0) {
     return null;
   }
 
   const birimFiyat = Math.max(0, Number(ham.birim_fiyat ?? ham.birimFiyat ?? ham.fiyat ?? 0));
-  const toplamMiktar = Math.max(kalanMiktar, Number(ham.toplam_miktar ?? ham.miktar ?? kalanMiktar));
-  const minGramaj = Math.max(0, Number(ham.min_gramaj ?? ham.minGramaj ?? 0));
+  const toplamMiktar = Math.max(
+    kalanMiktar,
+    Number(
+      ham.toplam_miktar ??
+        ham.miktar ??
+        ham.adet ??
+        ham.toplam_adet ??
+        ham.talep_miktari ??
+        kalanMiktar
+    )
+  );
+  const minGramaj = Math.max(0, Number(ham.min_gramaj ?? ham.minGramaj ?? ham.gramaj ?? 0));
+  const kalemler = kalemleriGuvenliAyikla(ham);
+  const kalemBaslik = kalemler.length > 0 ? kalemler.map((k) => k.ad).join(' + ') : '';
+  const urunAdi =
+    gercekUrunAdiSec(
+      ham.urun_adi,
+      ham.urun,
+      ham.yemek_adi,
+      ham.baslik,
+      ham.urun_baslik,
+      ham.talep_basligi,
+      kalemBaslik
+    ) || 'Toplu Sipariş Ürünü';
+  const olcuBirimi =
+    gercekOlcuBirimiSec(ham.olcu_birimi, ham.birim, ham.olcu, kalemler[0]?.birim) || 'Porsiyon';
 
   // Müşteriye ait telefon (musteri_telefon) ve açık teslimat adresi (teslimat_adres) kesinlikle dahil edilmez
   return {
     id: String(ham.id ?? ham.belge_id ?? ham.kimlik ?? ''),
-    urun_adi: String(ham.urun_adi || ham.urun || ham.yemek_adi || ham.baslik || 'Toplu Sipariş Ürünü').trim(),
+    urun_adi: urunAdi,
     kategori: ham.kategori ? String(ham.kategori).trim() : undefined,
-    olcu_birimi: String(ham.olcu_birimi || ham.birim || 'Porsiyon').trim(),
+    olcu_birimi: olcuBirimi,
     min_gramaj: minGramaj,
     standart_aciklama: String(
       ham.standart_aciklama ||
         ham.standartAciklama ||
+        ham.ambalaj_notu ||
         'Standart gramaj ve tek tip hijyenik ambalaj şartı geçerlidir.'
     ).trim(),
+    aciklama: hamAciklamaAyikla(ham),
+    siparis_notu: hamSiparisNotuAyikla(ham),
+    kalemler: kalemler.length > 0 ? kalemler : undefined,
     toplam_miktar: toplamMiktar,
     kalan_miktar: kalanMiktar,
     birim_fiyat: birimFiyat,
@@ -640,13 +683,49 @@ function topluTalepOzetiOlustur(ham: any): TopluTalepOzeti | null {
   if (!ham || typeof ham !== 'object') return null;
   const id = String(ham.id ?? ham.belge_id ?? ham.kimlik ?? '').trim();
   if (!id) return null;
+  const kalemler = kalemleriGuvenliAyikla(ham);
+  const kalemBaslik = kalemler.length > 0 ? kalemler.map((k) => k.ad).join(' + ') : '';
+  const urunAdi = gercekUrunAdiSec(
+    ham.urun_adi,
+    ham.urun,
+    ham.yemek_adi,
+    ham.baslik,
+    ham.urun_baslik,
+    ham.talep_basligi,
+    kalemBaslik
+  );
+  const olcuBirimi = gercekOlcuBirimiSec(
+    ham.olcu_birimi,
+    ham.birim,
+    ham.olcu,
+    kalemler[0]?.birim
+  );
+  const minGramaj = Math.max(0, Number(ham.min_gramaj ?? ham.minGramaj ?? ham.gramaj ?? 0) || 0);
+  const standartAciklama = String(
+    ham.standart_aciklama || ham.standartAciklama || ham.ambalaj_notu || ''
+  ).trim();
+  const toplamMiktar = ilkPozitifSayi(
+    ham.toplam_miktar,
+    ham.miktar,
+    ham.adet,
+    ham.toplam_adet,
+    ham.talep_miktari
+  );
+
   return {
     id,
     durum: String(ham.durum || '').trim().toLowerCase(),
     odeme_durumu: String(ham.odeme_durumu || ham.odemeDurumu || '').trim().toLowerCase(),
     birim_fiyat: Math.max(0, Number(ham.birim_fiyat ?? ham.birimFiyat ?? ham.fiyat ?? 0) || 0),
-    urun_adi: ham.urun_adi || ham.urun || ham.yemek_adi || ham.baslik ? String(ham.urun_adi || ham.urun || ham.yemek_adi || ham.baslik).trim() : undefined,
-    olcu_birimi: ham.olcu_birimi || ham.birim ? String(ham.olcu_birimi || ham.birim).trim() : undefined,
+    urun_adi: urunAdi || undefined,
+    kategori: ham.kategori ? String(ham.kategori).trim() : undefined,
+    olcu_birimi: olcuBirimi || undefined,
+    min_gramaj: minGramaj > 0 ? minGramaj : undefined,
+    standart_aciklama: standartAciklama || undefined,
+    aciklama: hamAciklamaAyikla(ham),
+    siparis_notu: hamSiparisNotuAyikla(ham),
+    kalemler: kalemler.length > 0 ? kalemler : undefined,
+    toplam_miktar: toplamMiktar > 0 ? toplamMiktar : undefined,
     teslim_tarihi: ham.teslim_tarihi || ham.teslimat_tarihi ? String(ham.teslim_tarihi || ham.teslimat_tarihi).trim() : undefined,
     teslim_saati: ham.teslim_saati ? String(ham.teslim_saati).trim() : undefined,
     mahalle: hamMahalleAyikla(ham),
@@ -655,11 +734,12 @@ function topluTalepOzetiOlustur(ham: any): TopluTalepOzeti | null {
 
 function topluPayGuvenliDonustur(ham: any): TopluSiparisPayiTipi | null {
   if (!ham || typeof ham !== 'object') return null;
-  const payMiktarHam = ham.alinan_miktar ?? ham.ustlenilen_miktar ?? ham.miktar;
+  const payMiktarHam = ham.alinan_miktar ?? ham.ustlenilen_miktar ?? ham.miktar ?? ham.adet;
   const alinanMiktar = ilkPozitifSayi(
     payMiktarHam,
     ham.ustlenilen_miktar,
-    ham.miktar
+    ham.miktar,
+    ham.adet
   );
   const birimFiyat = Math.max(0, Number(ham.birim_fiyat ?? ham.birimFiyat ?? ham.fiyat ?? 0) || 0);
   const hesaplananToplam = Math.round(alinanMiktar * birimFiyat * 100) / 100;
@@ -678,17 +758,37 @@ function topluPayGuvenliDonustur(ham: any): TopluSiparisPayiTipi | null {
     hamDurum === 'hazirlaniyor' || hamDurum === 'teslime_hazir' || hamDurum === 'teslim_edildi'
       ? (hamDurum as TopluSiparisPayDurumu)
       : 'ustlenildi';
+  const kalemler = kalemleriGuvenliAyikla(ham);
+  const kalemBaslik = kalemler.length > 0 ? kalemler.map((k) => k.ad).join(' + ') : '';
 
-  // Açık müşteri telefon ve adres alanları mutfağa asla taşınmaz
+  // Açık müşteri telefon ve adres alanları mutfağa asla taşınmaz; jenerik yer tutucular ana ihale ile birleşmeyi engellememesi için boş bırakılır
   return {
     id: String(ham.id ?? ham.belge_id ?? ham.kimlik ?? '').trim(),
     talep_id: String(ham.talep_id || '').trim(),
     mutfak_id: String(ham.mutfak_id || ham.mutfakId || '').trim(),
     mutfak_adi: ham.mutfak_adi ? String(ham.mutfak_adi) : undefined,
-    urun_adi: String(ham.urun_adi || ham.urun || ham.yemek_adi || 'Toplu Sipariş').trim(),
-    olcu_birimi: String(ham.olcu_birimi || ham.birim || 'Porsiyon').trim(),
+    urun_adi: gercekUrunAdiSec(
+      ham.urun_adi,
+      ham.urun,
+      ham.yemek_adi,
+      ham.baslik,
+      ham.urun_baslik,
+      kalemBaslik
+    ),
+    kategori: ham.kategori ? String(ham.kategori).trim() : undefined,
+    olcu_birimi: gercekOlcuBirimiSec(
+      ham.olcu_birimi,
+      ham.birim,
+      ham.olcu,
+      kalemler[0]?.birim
+    ),
     min_gramaj: ham.min_gramaj !== undefined ? Number(ham.min_gramaj) : undefined,
-    standart_aciklama: ham.standart_aciklama ? String(ham.standart_aciklama).trim() : undefined,
+    standart_aciklama: ham.standart_aciklama
+      ? String(ham.standart_aciklama).trim()
+      : undefined,
+    aciklama: hamAciklamaAyikla(ham),
+    siparis_notu: hamSiparisNotuAyikla(ham),
+    kalemler: kalemler.length > 0 ? kalemler : undefined,
     alinan_miktar: alinanMiktar,
     ustlenilen_miktar:
       ham.ustlenilen_miktar !== undefined ? Number(ham.ustlenilen_miktar) || 0 : undefined,
