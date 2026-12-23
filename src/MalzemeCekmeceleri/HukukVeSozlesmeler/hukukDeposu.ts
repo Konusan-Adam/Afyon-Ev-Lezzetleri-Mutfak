@@ -19,7 +19,7 @@ const SILINEN_SOZLESMELER_ANAHTARI = 'afyon_silinen_sozlesmeler_v1';
 export const VARSAYILAN_SOZLESMELER: Record<string, HukukiSozlesme> = {
   mutfak_kayit_sozlesmesi: {
     tur: 'mutfak_kayit_sozlesmesi',
-    baslik: 'Ev Mutfağı & Aşçı İş Ortaklığı ve Hijyen Taahhüt Sözleşmesi',
+    baslik: 'Yöresel Mutfak & Şef İş Ortaklığı ve Hijyen Taahhüt Sözleşmesi',
     kisaBaslik: 'Mutfak Kayıt Sözleşmesi',
     versiyon: '1.0.0',
     guncellenmeTarihi: '2026-11-22',
@@ -31,9 +31,9 @@ SATICI, BUTİK MUTFAK VE TEDARİKÇİ İŞ BİRLİĞİ SÖZLEŞMESİ
 
 MADDE 1 - TARAFLAR
 1.1. PLATFORM (ARACI HİZMET SAĞLAYICI): Afyonkarahisar adresinde mukim, [Şahıs Şirketi Ticaret Unvanı / Ad-Soyad], Vergi Dairesi: [Vergi Dairesi], VKN/TCKN: [Numara] (İşbu Sözleşme’de kısaca "PLATFORM" olarak anılacaktır.)
-1.2. SATICI (İŞLETME / BUTİK MUTFAK / EV AŞÇISI / TEDARİKÇİ): Platform üzerinden kendi ürettiği yöresel ve ev yapımı gıda/içecek ürünlerini son tüketicilere veya PLATFORM’a bağlı şube/bayilere satışa sunan, aşağıda künyesi yer alan gerçek veya tüzel kişi (İşbu Sözleşme’de kısaca "SATICI" olarak anılacaktır.)
+1.2. SATICI (TİCARİ İŞLETME / BELGELİ MUTFAK / ŞUBE ALTI ÜRETİCİ / ŞEF): Platform üzerinden kendi ürettiği yöresel ve ev yapımı gıda/içecek ürünlerini son tüketicilere veya PLATFORM’a bağlı şube/bayilere satışa sunan, aşağıda künyesi yer alan gerçek veya tüzel kişi (İşbu Sözleşme’de kısaca "SATICI" olarak anılacaktır.)
 • Ticaret Unvanı / Adı Soyadı: ........................................................
-• Hukuki Statüsü: [  ] Vergi Mükellefi Ticari İşletme   |   [  ] Esnaf Muaflığı Belgesi Sahibi Üretici
+• Hukuki Statüsü: [  ] Vergi Levhalı Ticari İşletme / Belgeli Mutfak   |   [  ] GVK Onaylı Esnaf Muaflığı Belgesi Sahibi Üretici
 • Vergi Dairesi ve VKN / TCKN: ........................................................
 • Üretim / Teslimat Adresi: ........................................................
 • KEP Adresi / E-Posta / Telefon: ........................................................
@@ -52,7 +52,7 @@ MADDE 3 - SÖZLEŞMENİN KONUSU VE BAĞIMSIZLIK İLKESİ
 
 MADDE 4 - VERGİ, FATURA, YILLIK BİLGİ DOĞRULAMA VE YASAL BELGELER
 4.1. Vergi Mükellefi Satıcılar: Güncel Vergi Levhası, İşyeri Açma ve Çalışma Ruhsatı ve Tarım ve Orman Bakanlığı İşletme Kayıt/Onay Belgesi’ni sisteme yüklemek zorundadır. SATICI, son tüketicilere sattığı her ürün için Alıcı adına yasal süresi içinde e-Fatura, e-Arşiv Fatura veya ÖKC fişi; şube/franchise tedariklerinde ise ilgili ticari işletme adına sevk irsaliyesi ve fatura düzenlemekle yükümlüdür. Fatura düzenlenmemesinden doğacak tüm vergi cezaları münhasıran SATICI’ya aittir.
-4.2. Esnaf Muaflığı Kapsamındaki Satıcılar: 193 sayılı Gelir Vergisi Kanunu’nun 9/10. maddesi kapsamında faaliyet gösteren SATICI; geçerli Esnaf Muaflığı Belgesi’ni sisteme yüklemek ve tüm ödemeleri yalnızca yasal mevzuatın zorunlu kıldığı ticari banka hesabı üzerinden almak zorundadır. Ciro limitlerinin aşılması veya belgenin iptali halinde doğacak tüm vergi ve cezalardan münhasıran SATICI sorumludur.
+4.2. Vergi / Muafiyet — GVK Onaylı Esnaf Muaflığı Kapsamındaki Satıcılar: 193 sayılı Gelir Vergisi Kanunu’nun 9/10. maddesi kapsamında faaliyet gösteren SATICI; geçerli GVK Onaylı Esnaf Muaflığı Belgesi’ni sisteme yüklemek ve tüm ödemeleri yalnızca yasal mevzuatın zorunlu kıldığı ticari banka hesabı üzerinden almak zorundadır. Ciro limitlerinin aşılması veya belgenin iptali halinde doğacak tüm vergi ve cezalardan münhasıran SATICI sorumludur.
 4.3. Yıllık Bilgi Doğrulama ve ETBİS Uyumu: 6563 sayılı Kanun uyarınca PLATFORM her takvim yılında en az bir kez SATICI’nın tanıtıcı bilgilerini (adres, vergi no, ruhsat) doğrular. SATICI, bilgilerinde meydana gelen değişiklikleri aynı gün Panel üzerinden bildirmekle yükümlüdür; doğrulama yapılmayan veya belgesi eksik kalan mağazalar mevzuat gereği satışa kapatılır.
 
 MADDE 5 - GIDA GÜVENLİĞİ, ALERJEN BEYANI, SAĞLIK VE ACİL KARANTİNA

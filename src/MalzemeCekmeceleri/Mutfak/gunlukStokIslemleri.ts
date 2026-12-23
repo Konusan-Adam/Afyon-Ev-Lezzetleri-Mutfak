@@ -7,6 +7,26 @@ import { urunSeoTetikleArkaPlanda } from '@/src/MalzemeCekmeceleri/Seo/mutfakSeo
 
 export const KRITIK_STOK_ESIGI = 5;
 
+export function kisaStokBirimi(birim?: string): string {
+  const ham = String(birim || '').trim();
+  if (!ham) return 'Adet';
+  const kucuk = ham.toLocaleLowerCase('tr-TR');
+  if (kucuk.includes('adet')) return 'Adet';
+  if (kucuk.includes('porsiyon')) return 'Porsiyon';
+  if (kucuk.includes('tepsi')) return 'Tepsi';
+  if (kucuk.includes('tencere')) return 'Tencere';
+  if (kucuk.includes('kişilik') || kucuk.includes('kisilik')) return 'Menü';
+  if (kucuk.includes('kilo') || kucuk.includes('kg')) return 'Kg';
+  if (kucuk.includes('gr') || kucuk.includes('gram')) return 'Paket';
+  if (kucuk.includes('dilim')) return 'Dilim';
+  if (kucuk.includes('tabak')) return 'Tabak';
+  if (kucuk.includes('kutu')) return 'Kutu';
+  const temiz = ham.replace(/\(.*?\)/g, '').trim();
+  const parcalar = temiz.split(/\s+/).filter(Boolean);
+  if (parcalar.length === 1 && parcalar[0].length <= 12) return parcalar[0];
+  return 'Adet';
+}
+
 export interface YemekStokAnalizi {
   sinirliMi: boolean;
   gunlukStok: number;
@@ -15,6 +35,7 @@ export interface YemekStokAnalizi {
   kritikAzMi: boolean;
   sonKaldiMetni: string | null;
   birim: string;
+  kisaBirim: string;
   birimFiyat: number;
   kalanToplamDeger: number;
   minSepetTutari: number;
@@ -27,6 +48,7 @@ export function yemekStokVeMinSepetAnalizEt(
   minSiparisTutari: number = 0
 ): YemekStokAnalizi {
   const birim = yemek.birim || 'Porsiyon';
+  const kisaBirim = kisaStokBirimi(birim);
   const birimFiyat = Number(yemek.fiyat || 0);
   const sinirliMi =
     yemek.sinirsiz_stok !== true &&
@@ -42,6 +64,7 @@ export function yemekStokVeMinSepetAnalizEt(
       kritikAzMi: false,
       sonKaldiMetni: null,
       birim,
+      kisaBirim,
       birimFiyat,
       kalanToplamDeger: 0,
       minSepetTutari: Math.max(0, Number(minSiparisTutari) || 0),
@@ -53,8 +76,8 @@ export function yemekStokVeMinSepetAnalizEt(
   const gunlukStok = Math.max(0, Number(yemek.gunluk_stok ?? yemek.kalan_stok ?? 0));
   const kalanStok = Math.max(0, Number(yemek.kalan_stok ?? yemek.gunluk_stok ?? 0));
   const tukendiMi = kalanStok <= 0 || yemek.stokta_var_mi === false || yemek.tukendi_mi === true;
-  const kritikAzMi = !tukendiMi && kalanStok > 0 && kalanStok <= KRITIK_STOK_ESIGI;
-  const sonKaldiMetni = kritikAzMi ? `Son ${kalanStok} ${birim} Kaldı` : null;
+  const kritikAzMi = !tukendiMi && kalanStok > 0 && kalanStok < KRITIK_STOK_ESIGI;
+  const sonKaldiMetni = kritikAzMi ? `Son ${kalanStok} ${kisaBirim} Stokta` : null;
 
   const kalanToplamDeger = Math.round(kalanStok * birimFiyat * 100) / 100;
   const minSepetTutari = Math.max(0, Number(minSiparisTutari) || 0);
@@ -72,6 +95,7 @@ export function yemekStokVeMinSepetAnalizEt(
     kritikAzMi,
     sonKaldiMetni,
     birim,
+    kisaBirim,
     birimFiyat,
     kalanToplamDeger,
     minSepetTutari,

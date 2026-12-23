@@ -180,7 +180,7 @@ export const MutfakTeslimatAyarKarti: React.FC<Props> = ({
         ? senkronVeri
         : {
             id: hedefId,
-            ad: 'Afyon Ev Mutfağı',
+            ad: 'Afyon Ev Lezzetleri',
             ...senkronVeri,
           };
 

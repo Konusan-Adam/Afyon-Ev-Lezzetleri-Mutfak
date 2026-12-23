@@ -26,18 +26,18 @@ export const MUTFAK_TEMEL_SOZLESME_TURLERI = [
 export const EK_MUTFAK_SOZLESME_TANIMLARI: Record<string, HukukiSozlesme> = {
   hijyen_esnaf_muafiyet_onayi: {
     tur: 'hijyen_esnaf_muafiyet_onayi',
-    baslik: 'Hijyen Belgesi ve Esnaf Muafiyet Beyan Onayı',
-    kisaBaslik: 'Hijyen & Esnaf Muafiyet Onayı',
+    baslik: 'Hijyen Belgesi ve Vergi / Muafiyet Beyan Onayı',
+    kisaBaslik: 'Hijyen & Vergi / Muafiyet Onayı',
     versiyon: '1.0.0',
     guncellenmeTarihi: '2026-10-19',
     zorunluMu: true,
     konum: 'asci_basvuru',
     silinebilirMi: false,
-    icerik: `EV MUTFAĞI HİJYEN VE ESNAF MUAFIYET BEYANI
+    icerik: `YÖRESEL MUTFAK HİJYEN VE VERGİ / MUAFİYET BEYANI
 
-1. Üretici/Aşçı, ev mutfağında hazırladığı tüm gıda ürünlerini T.C. Tarım ve Orman Bakanlığı ile Sağlık Bakanlığı hijyen kurallarına uygun koşullarda ürettiğini beyan eder.
-2. Vergi Usul Kanunu ve Gelir Vergisi Kanunu çerçevesinde esnaf muaflığı belgesi veya ilgili yasal izin/vergi kaydı yükümlülüklerinin kendisine ait olduğunu kabul eder.
-3. Eksik veya onay bekleyen belgelerini panel üzerindeki "Hijyen & Esnaf Muafiyet Belgelerim" bölümünden tamamlamayı taahhüt eder.`,
+1. Üretici/Şef, belgeli üretim mutfağında hazırladığı tüm gıda ürünlerini T.C. Tarım ve Orman Bakanlığı ile Sağlık Bakanlığı hijyen kurallarına uygun koşullarda ürettiğini beyan eder.
+2. Vergi Usul Kanunu ve Gelir Vergisi Kanunu çerçevesinde Vergi Levhalı veya GVK Onaylı esnaf muaflığı belgesi yükümlülüklerinin kendisine ait olduğunu kabul eder.
+3. Eksik veya onay bekleyen belgelerini panel üzerindeki "Hijyen & Vergi / Muafiyet Belgelerim" bölümünden tamamlamayı taahhüt eder.`,
   },
   iptal_iade_kosullari: {
     tur: 'iptal_iade_kosullari',

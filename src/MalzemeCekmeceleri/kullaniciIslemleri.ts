@@ -305,9 +305,14 @@ export async function veritabaninaKullaniciKaydet(
     }
 
     if (yeniKullanici.hijyen_belgesi_durumu || yeniKullanici.esnaf_muafiyet_durumu) {
-      const turEtiketi = yeniKullanici.rol === 'ticari_restoran' ? 'Ticari Mutfak' : 'Ev Mutfağı';
+      const turEtiketi =
+        yeniKullanici.rol === 'ticari_restoran'
+          ? 'Ticari İşletme / Belgeli Mutfak'
+          : 'Şube Altı Üretici / Şef';
       const ikinciBelgeEtiketi =
-        yeniKullanici.rol === 'ticari_restoran' ? 'Vergi Levhasi / Isletme Belgesi' : 'Esnaf Muafiyeti';
+        yeniKullanici.rol === 'ticari_restoran'
+          ? 'Vergi / Muafiyet Belgesi (Vergi Levhalı)'
+          : 'Vergi / Muafiyet Belgesi (GVK Onaylı)';
       const beyanMetni = `Mutfak Basvuru Beyani | Tur: ${turEtiketi} | Isletme: ${kullaniciKaydi.isletme_adi} | Hijyen Belgesi: ${kullaniciKaydi.hijyen_belgesi_durumu} | ${ikinciBelgeEtiketi}: ${kullaniciKaydi.esnaf_muafiyet_durumu}`;
       damgaGorevleri.push(
         hukukiDelilDamgalaVeKaydet({
@@ -340,7 +345,10 @@ export async function veritabaninaKullaniciKaydet(
   if (yeniKullanici.rol === 'musteri') {
     patronBildirimiEkle('yeni_musteri', 'Yeni Müşteri Kaydı', `${kullaniciKaydi.ad_soyad} (${kullaniciKaydi.telefon}) sisteme üye oldu.`);
   } else if (yeniKullanici.rol === 'ev_mutfagi' || yeniKullanici.rol === 'ticari_restoran') {
-    const turEtiketi = yeniKullanici.rol === 'ticari_restoran' ? 'Ticari Mutfak' : 'Ev Mutfağı';
+    const turEtiketi =
+      yeniKullanici.rol === 'ticari_restoran'
+        ? 'Ticari İşletme / Belgeli Mutfak'
+        : 'Şube Altı Üretici / Şef';
     patronBildirimiEkle(
       'yeni_mutfak',
       `Yeni ${turEtiketi} Kaydı`,
@@ -380,7 +388,7 @@ export async function veritabaninaKullaniciKaydet(
           mutfak_turu: yeniKullanici.rol,
           aciklama:
             yeniKullanici.rol === 'ticari_restoran'
-              ? 'Afyonkarahisar lezzetlerini taze ve özenle hazırlayan ticari mutfak / restoran.'
+              ? 'Afyonkarahisar lezzetlerini taze ve özenle hazırlayan yöresel mutfak / işletme.'
               : 'Afyonkarahisar anne eliyle taze pişirilen sıcak ev lezzetleri.',
           adres: tamAdres,
           ilce: yeniKullanici.ilce || 'Merkez',

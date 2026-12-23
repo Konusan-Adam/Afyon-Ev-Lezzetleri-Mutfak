@@ -17,6 +17,7 @@ interface MutfakAltNavigasyonProps {
   topluIhaleSayisi?: number;
   kacirilanSiparisSayisi: number;
   yemekSayisi: number;
+  subeStokUyariSayisi?: number;
   onMolaAc?: () => void;
   molaAktifMi?: boolean;
 }
@@ -28,6 +29,7 @@ export const MutfakAltNavigasyon: React.FC<MutfakAltNavigasyonProps> = ({
   topluIhaleSayisi = 0,
   kacirilanSiparisSayisi,
   yemekSayisi,
+  subeStokUyariSayisi = 0,
   onMolaAc,
   molaAktifMi = false,
 }) => {
@@ -65,7 +67,13 @@ export const MutfakAltNavigasyon: React.FC<MutfakAltNavigasyonProps> = ({
       id: 'menum',
       etiket: 'Menüm',
       ikon: <UtensilsCrossed className="w-5 h-5" />,
-      rozet: yemekSayisi > 0 ? yemekSayisi : undefined,
+      rozet:
+        subeStokUyariSayisi > 0
+          ? subeStokUyariSayisi
+          : yemekSayisi > 0
+          ? yemekSayisi
+          : undefined,
+      rozetVurgulu: subeStokUyariSayisi > 0,
     },
     {
       id: 'kazanc',

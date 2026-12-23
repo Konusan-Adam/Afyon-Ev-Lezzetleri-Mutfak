@@ -34,7 +34,7 @@ interface MutfakAfisSekmesiProps {
 }
 
 const HAZIR_ROZETLER = [
-  'EV MUTFAĞI ÖZEL',
+  'YÖRESEL MUTFAK ÖZEL',
   'GÜNÜN TAZE MENÜSÜ',
   'ANNE ELİNDEN',
   'HAFTA SONU FIRSATI',
@@ -47,7 +47,7 @@ export const MutfakAfisSekmesi: React.FC<MutfakAfisSekmesiProps> = ({
 }) => {
   const { afis, yukleniyor, islemde, afisKaydet, konumKaydet, afisDurumDegistir, afisKaldir } = useMutfakAfisi(mutfakId, mutfakAdi);
 
-  const [rozet, setRozet] = useState('EV MUTFAĞI ÖZEL');
+  const [rozet, setRozet] = useState('YÖRESEL MUTFAK ÖZEL');
   const [baslik, setBaslik] = useState('');
   const [aciklama, setAciklama] = useState('');
   const [gorselUrl, setGorselUrl] = useState('');
@@ -74,7 +74,7 @@ export const MutfakAfisSekmesi: React.FC<MutfakAfisSekmesiProps> = ({
 
   useEffect(() => {
     if (afis) {
-      setRozet(afis.rozet || 'EV MUTFAĞI ÖZEL');
+      setRozet(afis.rozet || 'YÖRESEL MUTFAK ÖZEL');
       setBaslik(afis.baslik || '');
       setAciklama(afis.aciklama || '');
       setGorselUrl(afis.gorsel_url || '');
@@ -228,7 +228,7 @@ export const MutfakAfisSekmesi: React.FC<MutfakAfisSekmesiProps> = ({
     const ok = await afisKaldir();
     setSilmeOnayiAcik(false);
     if (ok) {
-      setRozet('EV MUTFAĞI ÖZEL');
+      setRozet('YÖRESEL MUTFAK ÖZEL');
       setBaslik('');
       setAciklama('');
       setGorselUrl('');
@@ -339,7 +339,7 @@ export const MutfakAfisSekmesi: React.FC<MutfakAfisSekmesiProps> = ({
               maxLength={32}
               value={rozet}
               onChange={(e) => setRozet(e.target.value)}
-              placeholder="Örn: EV MUTFAĞI ÖZEL"
+              placeholder="Örn: YÖRESEL MUTFAK ÖZEL"
               className="w-full bg-[#120614] border border-purple-900/60 rounded-xl px-3 py-2 text-amber-300 font-bold tracking-wide focus:border-amber-400 outline-none"
             />
             <div className="flex flex-wrap gap-1.5">
@@ -643,7 +643,7 @@ export const MutfakAfisSekmesi: React.FC<MutfakAfisSekmesiProps> = ({
               >
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span className="px-2.5 py-0.5 rounded-md bg-amber-500 text-purple-950 font-black text-[10px] tracking-wider uppercase">
-                    {rozet || 'EV MUTFAĞI ÖZEL'}
+                    {rozet || 'YÖRESEL MUTFAK ÖZEL'}
                   </span>
                   <span className="text-[10px] text-amber-200 font-semibold bg-black/50 px-2 py-0.5 rounded-md border border-white/10">
                     {mutfakAdi}

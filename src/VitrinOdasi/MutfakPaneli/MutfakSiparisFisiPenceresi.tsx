@@ -9,7 +9,7 @@ interface MutfakSiparisFisiPenceresiProps {
 
 export const MutfakSiparisFisiPenceresi: React.FC<MutfakSiparisFisiPenceresiProps> = ({
   siparis,
-  mutfakAdi = 'Afyon Ev Mutfağı',
+  mutfakAdi = 'Afyon Ev Lezzetleri',
   onKapat,
 }) => {
   const siparisKodu = siparis.siparis_kodu || siparis.siparisKodu || siparis.id?.substring(0, 8);
@@ -17,6 +17,10 @@ export const MutfakSiparisFisiPenceresi: React.FC<MutfakSiparisFisiPenceresiProp
   const telefon = siparis.musteri_telefon || siparis.telefon || '-';
   const adres = siparis.teslimat_adresi || siparis.teslimat_adresi_metni || siparis.adres || 'Afyonkarahisar';
   const teslimatTipi = siparis.teslimat_tipi || siparis.teslimatTipi || 'adrese_teslimat';
+  const kuryeAdi = siparis.teslim_alan_kurye || siparis.kurye_adi || siparis.kuryeAdi || siparis.kurye?.ad_soyad || siparis.kurye?.ad;
+  const kuryeTelefon = siparis.kurye_telefon || siparis.kuryeTelefon || siparis.kurye?.telefon;
+  const kuryePlaka = siparis.kurye_plaka || siparis.plaka || siparis.kurye?.plaka;
+  const kuryeTeslimZamani = siparis.kurye_teslim_alma_zamani || siparis.kurye_alis_zamani;
   const toplamTutar = Number(siparis.toplam_tutar || siparis.toplamTutar || siparis.tutar || 0);
   const siparisNotu = siparis.not || siparis.siparis_notu || siparis.adresNotu || siparis.ozelNot;
   const urunler: any[] = siparis.urunler || siparis.elemanlar || siparis.siparis_elemanlari || siparis.ogeler || siparis.sepet || [];
@@ -83,6 +87,18 @@ export const MutfakSiparisFisiPenceresi: React.FC<MutfakSiparisFisiPenceresiProp
             <p><strong>TEL:</strong> {telefon}</p>
             <p><strong>ADRES:</strong> {adres}</p>
           </div>
+
+          {/* Kurye Bilgisi (Adrese teslimat siparişlerinde) */}
+          {teslimatTipi !== 'gel_al' && (
+            <div className="py-2 border-b border-dashed border-black text-[11px] space-y-0.5">
+              <p><strong>KURYE:</strong> {kuryeAdi || 'Henüz atanmadı / Bekleniyor'}</p>
+              {kuryeTelefon && <p><strong>KURYE TEL:</strong> {kuryeTelefon}</p>}
+              {kuryePlaka && <p><strong>PLAKA:</strong> {kuryePlaka}</p>}
+              {kuryeTeslimZamani && (
+                <p><strong>TESLİM ALIM:</strong> {new Date(kuryeTeslimZamani).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}</p>
+              )}
+            </div>
+          )}
 
           {/* ⚠️ MÜŞTERİ ÖZEL NOTU (Çok Belirgin) */}
           {siparisNotu && (

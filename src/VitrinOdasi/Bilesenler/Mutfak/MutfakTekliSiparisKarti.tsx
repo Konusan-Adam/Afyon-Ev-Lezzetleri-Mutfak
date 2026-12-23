@@ -20,7 +20,8 @@ import {
 } from 'lucide-react';
 import { 
   mutfakSiparisDurumuGuncelle, 
-  mutfakSiparisEkSureEkle 
+  mutfakSiparisEkSureEkle,
+  MutfakKuryeTeslimBilgisi
 } from '@/src/MalzemeCekmeceleri/Mutfak/MutfakSiparisIslemleri';
 import { 
   mutfakGeriSayimAnonsKontrol,
@@ -28,6 +29,7 @@ import {
   mutfakAnonsHafizasiniTemizle
 } from '@/src/MalzemeCekmeceleri/Mutfak/MutfakSesliAsistanServisi';
 import { MutfakKuryeKarti } from '@/src/VitrinOdasi/MutfakPaneli/MutfakKuryeKarti';
+import { MutfakKuryeTeslimPenceresi } from '@/src/VitrinOdasi/MutfakPaneli/MutfakKuryeTeslimPenceresi';
 import { MutfakSiparisFisiPenceresi } from '@/src/VitrinOdasi/MutfakPaneli/MutfakSiparisFisiPenceresi';
 import { KuryeCanliKonumVerisi } from '@/src/veritabani/VeriTipleri';
 
@@ -51,6 +53,7 @@ export const MutfakTekliSiparisKarti: React.FC<MutfakTekliSiparisKartiProps> = (
   const [ekSureBilgisi, setEkSureBilgisi] = useState<string | null>(null);
   const [secilenSure, setSecilenSure] = useState(25);
   const [fisPenceresiAcik, setFisPenceresiAcik] = useState(false);
+  const [kuryeTeslimPenceresiAcik, setKuryeTeslimPenceresiAcik] = useState(false);
 
   const siparisId = siparis.id;
   const siparisKodu = siparis.siparis_kodu || siparis.siparisKodu || siparis.id?.substring(0, 8);
@@ -58,12 +61,34 @@ export const MutfakTekliSiparisKarti: React.FC<MutfakTekliSiparisKartiProps> = (
   const telefon = siparis.musteri_telefon || siparis.telefon || '';
   const adres = siparis.teslimat_adresi || siparis.teslimat_adresi_metni || siparis.adres || 'Afyonkarahisar Merkez';
   const teslimatTipi = siparis.teslimat_tipi || siparis.teslimatTipi || 'adrese_teslimat';
+  const gelAlMi = teslimatTipi === 'gel_al';
   const toplamTutar = Number(siparis.toplam_tutar || siparis.toplamTutar || siparis.tutar || 0);
   const durum = siparis.durum || 'beklemede';
+  const paketlendiMi = durum === 'paketlendi' || durum === 'teslime_hazir';
+  const yoldaMi = durum === 'yolda' || durum === 'kuryede';
   const siparisNotu = siparis.not || siparis.siparis_notu || siparis.adresNotu || siparis.ozelNot;
 
-  const kuryeAdi = siparis.kurye_adi || siparis.kuryeAdi || siparis.kurye?.ad_soyad || siparis.kurye?.ad;
-  const kuryeTelefon = siparis.kurye_telefon || siparis.kuryeTelefon || siparis.kurye?.telefon;
+  const kuryeId = siparis.kurye_id || siparis.kuryeId || canliKuryeKonumu?.kurye_id;
+  const kuryeAdi =
+    siparis.kurye_adi ||
+    siparis.kuryeAdi ||
+    siparis.teslim_alan_kurye ||
+    siparis.kurye?.ad_soyad ||
+    siparis.kurye?.ad ||
+    canliKuryeKonumu?.kurye_adi;
+  const kuryeTelefon =
+    siparis.kurye_telefon ||
+    siparis.kuryeTelefon ||
+    siparis.kurye?.telefon ||
+    canliKuryeKonumu?.kurye_telefon;
+  const kuryePlaka =
+    siparis.kurye_plaka ||
+    siparis.plaka ||
+    siparis.kurye?.plaka ||
+    canliKuryeKonumu?.plaka;
+  const teslimAlanKurye = siparis.teslim_alan_kurye || siparis.teslimAlanKurye;
+  const teslimZamani = siparis.kurye_teslim_alma_zamani || siparis.kurye_alis_zamani;
+  const sistemdeKuryeVarMi = Boolean(kuryeId || canliKuryeKonumu?.kurye_id || siparis.kurye_adi || siparis.kuryeAdi);
 
 // Her türlü tarih biçimini (ISO, Firebase Timestamp, Türkçe GG.AA.YYYY veya milisaniye) güvenle çözen fonksiyon
 function guvenliZamanMs(veri: any): number {
@@ -214,25 +239,54 @@ function guvenliZamanMs(veri: any): number {
   const handleDurumGuncelle = async (
     yeniDurum: 'beklemede' | 'hazirlaniyor' | 'paketlendi' | 'yolda' | 'teslim_edildi',
     sureDakika: number,
-    aciklama?: string
+    aciklama?: string,
+    kuryeBilgisi?: MutfakKuryeTeslimBilgisi
   ) => {
     try {
       setIslemde(true);
-      await mutfakSiparisDurumuGuncelle(siparisId, yeniDurum, sureDakika, aciklama, siparisKodu);
+      await mutfakSiparisDurumuGuncelle(
+        siparisId,
+        yeniDurum,
+        sureDakika,
+        aciklama,
+        siparisKodu,
+        kuryeBilgisi?.kuryeId || kuryeId,
+        kuryeBilgisi
+      );
 
       if (yeniDurum === 'hazirlaniyor') {
         mutfakSesliAnonsYap(`Sipariş ${siparisKodu} onaylandı. Pişirme süresi ${sureDakika} dakika.`);
       } else if (yeniDurum === 'paketlendi') {
         mutfakAnonsHafizasiniTemizle(siparisId);
-        mutfakSesliAnonsYap(`Sipariş ${siparisKodu} paketlendi, kurye bekleniyor.`);
+        mutfakSesliAnonsYap(
+          gelAlMi
+            ? `Gel-Al siparişi ${siparisKodu} teslime hazır.`
+            : `Sipariş ${siparisKodu} paketlendi, kurye bekleniyor.`
+        );
+      } else if (yeniDurum === 'yolda') {
+        mutfakSesliAnonsYap(
+          kuryeBilgisi?.kuryeAdi
+            ? `Sipariş ${siparisKodu}, kurye ${kuryeBilgisi.kuryeAdi}'ye teslim edildi.`
+            : `Sipariş ${siparisKodu} kuryeye teslim edildi ve yola çıktı.`
+        );
       }
 
+      setKuryeTeslimPenceresiAcik(false);
       onYenile();
     } catch (hata) {
       console.error('Durum güncellenemedi:', hata);
     } finally {
       setIslemde(false);
     }
+  };
+
+  const handleKuryeTeslimOnayla = async (bilgi: MutfakKuryeTeslimBilgisi) => {
+    await handleDurumGuncelle(
+      'yolda',
+      20,
+      `Sipariş kurye ${bilgi.kuryeAdi}'ye teslim edildi ve yola çıktı.`,
+      bilgi
+    );
   };
 
   const handleEkSureIste = async () => {
@@ -265,12 +319,14 @@ function guvenliZamanMs(veri: any): number {
           </span>
         );
       case 'paketlendi':
+      case 'teslime_hazir':
         return (
           <span className="px-2.5 py-1 rounded-lg bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 text-[11px] font-bold flex items-center gap-1">
-            <PackageCheck className="w-3 h-3" /> Paketlendi / Hazır
+            <PackageCheck className="w-3 h-3" /> {gelAlMi ? 'Teslime Hazır' : 'Paketlendi / Hazır'}
           </span>
         );
       case 'yolda':
+      case 'kuryede':
         return (
           <span className="px-2.5 py-1 rounded-lg bg-blue-500/20 text-blue-300 border border-blue-500/40 text-[11px] font-bold flex items-center gap-1">
             <Truck className="w-3 h-3" /> Kurye Yolda
@@ -419,15 +475,28 @@ function guvenliZamanMs(veri: any): number {
         </div>
       )}
 
-      {/* 🛵 Atanan Kurye & Canlı Konum Bilgi Kartı */}
-      {(kuryeAdi || kuryeTelefon || canliKuryeKonumu) && (
+      {/* 🛵 Kurye Durum & Canlı Konum Bilgi Kartı / Gel-Al Bilgilendirmesi */}
+      {gelAlMi && paketlendiMi && (
+        <div className="mt-2.5 p-3 rounded-2xl bg-indigo-950/60 border border-indigo-500/50 flex items-center gap-2.5 text-xs text-indigo-200">
+          <PackageCheck className="w-4 h-4 text-indigo-400 shrink-0" />
+          <span>
+            <strong className="text-white">Gel-Al Siparişi:</strong> Paket hazır, müşterinin mutfaktan teslim alması bekleniyor.
+          </span>
+        </div>
+      )}
+
+      {!gelAlMi && (paketlendiMi || yoldaMi || kuryeAdi || kuryeTelefon || canliKuryeKonumu) && (
         <div className="mt-2.5">
           <MutfakKuryeKarti
             kuryeAdi={kuryeAdi}
             kuryeTelefon={kuryeTelefon}
+            kuryePlaka={kuryePlaka}
             durum={durum}
             tahminiDakika={siparis.kurye_tahmini_dakika || siparis.tahmini_varis_dakika}
             canliKonum={canliKuryeKonumu}
+            teslimAlanKurye={teslimAlanKurye}
+            teslimZamani={teslimZamani}
+            onKuryeBelirt={!yoldaMi ? () => setKuryeTeslimPenceresiAcik(true) : undefined}
           />
         </div>
       )}
@@ -578,27 +647,58 @@ function guvenliZamanMs(veri: any): number {
 
             {durum === 'hazirlaniyor' && (
               <button
-                onClick={() => handleDurumGuncelle('paketlendi', 15)}
+                onClick={() =>
+                  handleDurumGuncelle(
+                    'paketlendi',
+                    15,
+                    gelAlMi
+                      ? 'Sipariş paketlendi, müşterinin gelip alması için hazır.'
+                      : 'Sipariş paketlendi, kurye çağrıldı.'
+                  )
+                }
                 disabled={islemde}
                 className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white text-xs font-extrabold transition-all shadow-lg shadow-cyan-900/30 flex items-center gap-2 cursor-pointer active:scale-98"
               >
                 {islemde ? <Loader2 className="w-4 h-4 animate-spin" /> : <PackageCheck className="w-4 h-4" />}
-                <span>PAKETLENDİ & KURYE ÇAĞIR</span>
+                <span>{gelAlMi ? 'PAKETLENDİ & TESLİME HAZIR' : 'PAKETLENDİ & KURYE ÇAĞIR'}</span>
               </button>
             )}
 
-            {durum === 'paketlendi' && (
+            {paketlendiMi && gelAlMi && (
               <button
-                onClick={() => handleDurumGuncelle('yolda', 20)}
+                onClick={() =>
+                  handleDurumGuncelle(
+                    'teslim_edildi',
+                    0,
+                    'Gel-Al siparişi müşteriye elden teslim edildi.'
+                  )
+                }
                 disabled={islemde}
-                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-extrabold transition-all shadow-lg shadow-blue-900/30 flex items-center gap-2 cursor-pointer active:scale-98"
+                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-extrabold transition-all shadow-lg shadow-emerald-900/30 flex items-center gap-2 cursor-pointer active:scale-98"
+              >
+                {islemde ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                <span>MÜŞTERİYE TESLİM EDİLDİ</span>
+              </button>
+            )}
+
+            {paketlendiMi && !gelAlMi && (
+              <button
+                onClick={() => setKuryeTeslimPenceresiAcik(true)}
+                disabled={islemde}
+                className={`px-5 py-2.5 rounded-xl text-white text-xs font-extrabold transition-all shadow-lg flex items-center gap-2 cursor-pointer active:scale-98 ${
+                  sistemdeKuryeVarMi
+                    ? 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 shadow-blue-900/30'
+                    : 'bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 shadow-amber-900/30'
+                }`}
               >
                 {islemde ? <Loader2 className="w-4 h-4 animate-spin" /> : <Truck className="w-4 h-4" />}
-                <span>KURYEYE TESLİM EDİLDİ</span>
+                <span>
+                  {kuryeAdi ? `KURYEYE TESLİM ET (${kuryeAdi})` : 'KURYEYE TESLİM ET'}
+                </span>
               </button>
             )}
 
-            {durum === 'yolda' && (
+            {yoldaMi && (
               <button
                 onClick={() => handleDurumGuncelle('teslim_edildi', 0)}
                 disabled={islemde}
@@ -612,10 +712,32 @@ function guvenliZamanMs(veri: any): number {
         </div>
       )}
 
+      {/* 🛵 Kurye Teslim Teyit Penceresi */}
+      {kuryeTeslimPenceresiAcik && (
+        <MutfakKuryeTeslimPenceresi
+          siparisKodu={siparisKodu}
+          varsayilanKuryeId={kuryeId}
+          varsayilanKuryeAdi={kuryeAdi || ''}
+          varsayilanKuryeTelefon={kuryeTelefon || ''}
+          varsayilanKuryePlaka={kuryePlaka || ''}
+          sistemdeKuryeVarMi={sistemdeKuryeVarMi}
+          islemde={islemde}
+          onOnayla={handleKuryeTeslimOnayla}
+          onKapat={() => setKuryeTeslimPenceresiAcik(false)}
+        />
+      )}
+
       {/* 🖨️ Mutfak Sipariş & Poşet Fişi Penceresi */}
       {fisPenceresiAcik && (
         <MutfakSiparisFisiPenceresi
-          siparis={siparis}
+          siparis={{
+            ...siparis,
+            kurye_adi: kuryeAdi,
+            kurye_telefon: kuryeTelefon,
+            kurye_plaka: kuryePlaka,
+            teslim_alan_kurye: teslimAlanKurye,
+            kurye_teslim_alma_zamani: teslimZamani,
+          }}
           mutfakAdi={mutfakAdi}
           onKapat={() => setFisPenceresiAcik(false)}
         />

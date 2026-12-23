@@ -119,7 +119,7 @@ export async function cokluMenuKaydet(
   const kayitVerisi: CokluMenuTipi = {
     id: menu.id,
     mutfak_id: menu.mutfak_id,
-    mutfak_adi: menu.mutfak_adi || 'Afyon Ev Mutfağı',
+    mutfak_adi: menu.mutfak_adi || 'Afyon Ev Lezzetleri',
     baslik: String(menu.baslik || '').trim(),
     aciklama: String(menu.aciklama || '').trim(),
     fiyat_tipi: menu.fiyat_tipi === 'kalem_toplam' ? 'kalem_toplam' : 'paket',

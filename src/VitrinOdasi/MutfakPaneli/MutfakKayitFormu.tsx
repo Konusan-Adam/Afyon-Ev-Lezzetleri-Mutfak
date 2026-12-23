@@ -99,10 +99,10 @@ export const MutfakKayitFormu: React.FC<MutfakKayitFormuProps> = ({
 
       {/* Tek Sayfa Kaydırılabilir Form Gövdesi */}
       <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 py-3 space-y-3">
-        {/* Mutfak Türü Seçimi */}
+        {/* Satıcı / Mutfak Türü Seçimi */}
         <div>
           <label className="block text-xs font-semibold text-purple-300 mb-1.5">
-            Mutfak Türü <span className="text-amber-400">*</span>
+            Satıcı / Mutfak Türü <span className="text-amber-400">*</span>
           </label>
           <div className="grid grid-cols-2 gap-2">
             <button
@@ -120,8 +120,8 @@ export const MutfakKayitFormu: React.FC<MutfakKayitFormuProps> = ({
                 }`}
               />
               <div className="min-w-0">
-                <div className="text-xs font-bold leading-tight">Ev Mutfağı</div>
-                <div className="text-[10px] text-gray-400 truncate">Evden üretim</div>
+                <div className="text-xs font-bold leading-tight">Şube Altı Üretici / Şef</div>
+                <div className="text-[10px] text-gray-400 truncate">GVK Onaylı / Belgeli üretim</div>
               </div>
             </button>
 
@@ -140,8 +140,8 @@ export const MutfakKayitFormu: React.FC<MutfakKayitFormuProps> = ({
                 }`}
               />
               <div className="min-w-0">
-                <div className="text-xs font-bold leading-tight">Ticari Mutfak</div>
-                <div className="text-[10px] text-gray-400 truncate">Restoran / İşletme</div>
+                <div className="text-xs font-bold leading-tight">Ticari İşletme / Belgeli Mutfak</div>
+                <div className="text-[10px] text-gray-400 truncate">Vergi Levhalı işletme</div>
               </div>
             </button>
           </div>

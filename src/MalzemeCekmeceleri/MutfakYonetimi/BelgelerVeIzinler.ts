@@ -1,12 +1,24 @@
 /**
- * Afyon Ev Lezzetleri — Ev Mutfağı & Ticari Mutfak Yasal Belgeler ve İzinler Modülü
+ * Afyon Ev Lezzetleri — Yöresel Mutfak & Ticari İşletme Yasal Belgeler ve İzinler Modülü
  *
  * Yasal Dayanaklar:
  * 1. 1593 Sayılı Umumi Hıfzıssıhha Kanunu & Hijyen Eğitimi Yönetmeliği (MEB / Halk Eğitim)
- * 2. 193 Sayılı Gelir Vergisi Kanunu Madde 9/10 ve 9/6 (Evde İmal Edilen Malların Satışında Esnaf Muafiyeti)
+ * 2. 193 Sayılı Gelir Vergisi Kanunu Madde 9/10 ve 9/6 (GVK Onaylı Esnaf Muafiyeti)
  * 3. 5996 Sayılı Veteriner Hizmetleri, Bitki Sağlığı, Gıda ve Yem Kanunu (Gıda İşletme Kayıt Belgesi)
  * 4. 213 Sayılı VUK (Vergi Levhası) & İşyeri Açma ve Çalışma Ruhsatlarına İlişkin Yönetmelik
  */
+
+export type VergiBelgeTuru = 'vergi_levhali' | 'gvk_onayli';
+
+export const VERGI_BELGE_TURU_ETIKETLERI: Record<VergiBelgeTuru, string> = {
+  vergi_levhali: 'Vergi Levhalı',
+  gvk_onayli: 'GVK Onaylı',
+};
+
+export const SATICI_TURU_ETIKETLERI = {
+  ticari_restoran: 'Ticari İşletme / Belgeli Mutfak',
+  ev_mutfagi: 'Şube Altı Üretici / Şef',
+} as const;
 
 export type BelgeOnayDurumu =
   | 'beklemede'
@@ -26,6 +38,7 @@ export interface AsciYasalBelgeleri {
   hijyenRedSebebi?: string;
 
   esnafMuafiyetVarMi: boolean;
+  vergiBelgeTuru?: VergiBelgeTuru | string;
   muafiyetBeyan?: 'var' | 'alacagim' | 'evet' | 'hayir_alacagim' | string;
   vergiMuafiyetNo?: string;
   vergiDairesi?: string;
@@ -72,15 +85,15 @@ export const RESMI_BELGE_REHBERI = {
     zorunluMu: true,
   },
   esnafMuafiyeti: {
-    baslik: 'Evden Satış Esnaf Vergi Muafiyet Belgesi',
+    baslik: 'GVK Onaylı Esnaf Vergi Muafiyet Belgesi',
     kanun: '193 Sayılı Gelir Vergisi Kanunu 9. Madde (6 ve 10 Nolu Bentler)',
     nasilAlinir:
-      'İnteraktif Vergi Dairesi (ivd.gib.gov.tr) veya e-Devlet üzerinden "Evde İmal Edilen Malların İnternetten Satışına İlişkin Esnaf Muafiyeti Belgesi" talebinde bulunup anında alabilirsiniz.',
+      'İnteraktif Vergi Dairesi (ivd.gib.gov.tr) veya e-Devlet üzerinden "GVK Kapsamında Esnaf Muafiyeti Belgesi" talebinde bulunup anında alabilirsiniz.',
     eDevletLink: 'https://dijital.gib.gov.tr',
     zorunluMu: true,
   },
   ticariIsletme: {
-    baslik: 'Vergi Levhası',
+    baslik: 'Vergi Levhalı İşletme Belgesi',
     kanun: '213 Sayılı Vergi Usul Kanunu (VUK)',
     nasilAlinir:
       'Dijital Vergi Dairesi (ivd.gib.gov.tr) üzerinden güncel barkodlu Vergi Levhanızı indirip fotoğrafını yükleyiniz ve vergi numaranızı giriniz.',
@@ -91,7 +104,7 @@ export const RESMI_BELGE_REHBERI = {
     baslik: 'Tarım Bakanlığı Gıda İşletme Kayıt Belgesi',
     kanun: '5996 Sayılı Veteriner Hizmetleri, Bitki Sağlığı, Gıda ve Yem Kanunu',
     nasilAlinir:
-      'Bağlı bulunduğunuz İl veya İlçe Tarım ve Orman Müdürlüğü’ne başvurarak hem ev mutfakları hem de ticari restoranlar için Gıda İşletme Kayıt Belgesi alabilirsiniz.',
+      'Bağlı bulunduğunuz İl veya İlçe Tarım ve Orman Müdürlüğü’ne başvurarak hem yöresel mutfaklar hem de ticari restoranlar için Gıda İşletme Kayıt Belgesi alabilirsiniz.',
     eDevletLink: 'https://www.turkiye.gov.tr/tarim-ve-orman-bakanligi-gida-isletme-kayit',
     zorunluMu: true,
   },
@@ -289,7 +302,7 @@ export function ucZorunluBelgeDogrula(girdi: UcZorunluBelgeGirdisi): string | nu
       gorselUrl: girdi.hijyenBelgeGorseliUrl,
     }) ||
     tekBelgeDogrula({
-      belgeAdi: 'GVK 9/10 Esnaf Vergi Muafiyeti',
+      belgeAdi: 'Vergi / Muafiyet Belgesi (Vergi Levhalı veya GVK Onaylı)',
       beyan: girdi.muafiyetBeyan,
       numara: girdi.vergiMuafiyetNo,
       gorselUrl: girdi.muafiyetBelgeGorseliUrl,
@@ -495,11 +508,15 @@ export function eksikBelgeDurumuAnalizEt(
     {
       kimlik: 'esnaf_muafiyeti',
       adimNo: 2,
-      baslik: ticariMi ? 'Vergi Levhası / İşletme Belgesi' : 'Esnaf Vergi Muafiyet Belgesi',
-      kisaBaslik: ticariMi ? 'Vergi Levhası' : 'Esnaf Muafiyeti',
-      aciklama: ticariMi
-        ? 'Dijital Vergi Dairesi üzerinden alınan güncel barkodlu Vergi Levhası.'
-        : 'e-Devlet / İnteraktif Vergi Dairesi üzerinden ücretsiz alınan Esnaf Muafiyeti Belgesi.',
+      baslik:
+        b.vergiBelgeTuru === 'vergi_levhali' || (ticariMi && b.vergiBelgeTuru !== 'gvk_onayli')
+          ? 'Vergi / Muafiyet Belgesi (Vergi Levhalı)'
+          : 'Vergi / Muafiyet Belgesi (GVK Onaylı)',
+      kisaBaslik: 'Vergi / Muafiyet',
+      aciklama:
+        b.vergiBelgeTuru === 'vergi_levhali' || (ticariMi && b.vergiBelgeTuru !== 'gvk_onayli')
+          ? 'Dijital Vergi Dairesi üzerinden alınan güncel barkodlu Vergi Levhası.'
+          : 'e-Devlet / İnteraktif Vergi Dairesi üzerinden alınan GVK Onaylı Esnaf Muafiyet Belgesi.',
       tamamlandiMi: !ikinciBelgeEksik,
       onayDurumu: b.muafiyetOnayDurumu || (ikinciOnayli ? 'onaylandi' : 'yuklenmedi'),
     },

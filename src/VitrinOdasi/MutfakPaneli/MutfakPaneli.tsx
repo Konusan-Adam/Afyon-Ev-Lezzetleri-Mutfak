@@ -17,7 +17,8 @@ import {
   Package,
   Flame,
   AlertTriangle,
-  Briefcase
+  Briefcase,
+  CheckCheck
 } from 'lucide-react';
 import { kullaniciHafizasiKullan } from '@/src/OrtakHavuz/KullaniciHafizasi';
 import { Yemek, CokluMenuTipi } from '@/src/veritabani/VeriTipleri';
@@ -99,6 +100,8 @@ import { useSistemBildirimleri } from '@/src/MalzemeCekmeceleri/Mutfak/useSistem
 import { MutfakSistemBildirimZili } from '../Bilesenler/Mutfak/MutfakSistemBildirimZili';
 import { MutfakTopluOdemeOnayUyarisi } from '../Bilesenler/Mutfak/MutfakTopluOdemeOnayUyarisi';
 import { urunSeoTetikleArkaPlanda } from '@/src/MalzemeCekmeceleri/Seo/mutfakSeoTetikleyici';
+import { useSubeStokUyarilari } from '@/src/MalzemeCekmeceleri/Mutfak/useSubeStokUyarilari';
+import { SubeStokUyariKutusu } from './SubeStokUyariKutusu';
 
 function telefonRakamTemizle(tel?: string): string {
   if (!tel) return '';
@@ -198,7 +201,7 @@ export const MutfakPaneli: React.FC = () => {
   const mutfakAdi =
     mutfakKaydi?.mutfak_adi ||
     mutfakKaydi?.ad ||
-    (aktifKullanici?.isletme_adi || aktifKullanici?.ad_soyad || 'Afyon Ev Mutfağı');
+    (aktifKullanici?.isletme_adi || aktifKullanici?.ad_soyad || 'Afyon Ev Lezzetleri');
 
   const oturumYetkiliMi = Boolean(aktifKullanici && mutfakRoluMu(aktifKullanici.rol));
   const hesapDurumu = useMemo(
@@ -576,6 +579,12 @@ export const MutfakPaneli: React.FC = () => {
 
   const mutfakYemekleri = canliYemekler;
   const minSiparisTutari = Number(mutfakKaydi?.min_siparis_tutari ?? 100);
+
+  // Şube tezgah stoklarını salt-okunur takip ederek ortak ürünlerde uyarı üretir
+  const subeStokUyarilari = useSubeStokUyarilari(mutfakId, mutfakYemekleri, {
+    aktifMi: canliOperasyonYetkiliMi,
+    ekMutfakKimlikleri: gecerliMutfakKimlikleri,
+  });
 
   const kritikStokSayisi = useMemo(() => {
     return mutfakYemekleri.filter((y) => {
@@ -1064,6 +1073,14 @@ export const MutfakPaneli: React.FC = () => {
           >
             <UtensilsCrossed className="w-4 h-4 text-amber-400" />
             <span>Tencere Menüm ({mutfakYemekleri.length + cokluMenuler.length} Çeşit)</span>
+            {subeStokUyarilari.uyariSayisi > 0 && (
+              <span
+                className="px-1.5 py-0.5 rounded-full bg-amber-400 text-purple-950 text-[10px] font-black animate-pulse"
+                title="Şube bu ürüne stok girdi, mutfak stoğunu gözden geçirin."
+              >
+                {subeStokUyarilari.uyariSayisi}
+              </span>
+            )}
           </button>
 
           <button
@@ -1284,15 +1301,22 @@ export const MutfakPaneli: React.FC = () => {
                   >
                     <Package className="w-4 h-4 text-amber-400" />
                     <span>Günlük Stok &amp; Kota Planla</span>
-                    {kritikStokSayisi > 0 && (
-                      <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-purple-950 text-[10px] font-black">
-                        {kritikStokSayisi}
+                    {(kritikStokSayisi > 0 || subeStokUyarilari.uyariSayisi > 0) && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-purple-950 text-[10px] font-black animate-pulse">
+                        {kritikStokSayisi + subeStokUyarilari.uyariSayisi}
                       </span>
                     )}
                   </button>
                 </div>
               </div>
             </div>
+
+            {/* Şube Stok Girişi Uyarısı (Salt-okunur takip; tam izolasyon korunur) */}
+            <SubeStokUyariKutusu
+              uyarilar={subeStokUyarilari.uyarilar}
+              onStokPlanlayiciAc={() => setStokPlanlayiciAcik(true)}
+              onTumunuOnayla={subeStokUyarilari.tumUyarilariOnayla}
+            />
 
             {/* Çoklu Menüler Listesi */}
             {cokluMenuler.length > 0 && (
@@ -1461,27 +1485,46 @@ export const MutfakPaneli: React.FC = () => {
                   const stokAnalizi = yemekStokVeMinSepetAnalizEt(yemek, minSiparisTutari);
                   const satistaMi = yemek.stokta_var_mi !== false && yemek.tukendi_mi !== true && !stokAnalizi.tukendiMi;
                   const guvenliGorsel = gorselUrlGuvenliYap(yemek.gorsel_url) || logoSrc;
+                  const subeUyarisi = subeStokUyarilari.uyariHaritasi[yemek.id];
                   return (
                     <div
                       key={yemek.id}
-                      className={`p-3.5 rounded-2xl bg-[#180A1F] border transition-all flex items-center justify-between gap-3 group ${
-                        satistaMi
+                      className={`p-3.5 rounded-2xl bg-[#180A1F] border transition-all flex flex-col gap-2.5 group ${
+                        subeUyarisi
+                          ? 'border-amber-400/80 shadow-md shadow-amber-950/30'
+                          : stokAnalizi.kritikAzMi
+                          ? 'border-amber-500/60 hover:border-amber-400'
+                          : satistaMi
                           ? 'border-[#3E1646] hover:border-purple-700'
                           : 'border-rose-900/60 opacity-85'
                       }`}
                     >
+                      <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0 flex-1">
-                        <img
-                          src={guvenliGorsel}
-                          alt={yemek.baslik}
-                          onError={(e) => {
-                            const img = e.currentTarget as HTMLImageElement;
-                            if (!img.src.endsWith(logoSrc)) {
-                              img.src = logoSrc;
-                            }
-                          }}
-                          className="w-16 h-16 rounded-xl object-cover shrink-0 border border-purple-900/60 bg-purple-950/50"
-                        />
+                        <div className="relative shrink-0">
+                          <img
+                            src={guvenliGorsel}
+                            alt={yemek.baslik}
+                            onError={(e) => {
+                              const img = e.currentTarget as HTMLImageElement;
+                              if (!img.src.endsWith(logoSrc)) {
+                                img.src = logoSrc;
+                              }
+                            }}
+                            className="w-16 h-16 rounded-xl object-cover border border-purple-900/60 bg-purple-950/50"
+                          />
+                          {stokAnalizi.sinirliMi && !stokAnalizi.tukendiMi && (
+                            <span
+                              className={`absolute -bottom-1.5 -right-1.5 px-1.5 py-0.5 rounded-md text-[9px] font-black border shadow ${
+                                stokAnalizi.kritikAzMi
+                                  ? 'bg-amber-400 text-purple-950 border-amber-200 animate-pulse'
+                                  : 'bg-[#180A1F] text-purple-100 border-purple-500/60'
+                              }`}
+                            >
+                              {stokAnalizi.kalanStok}
+                            </span>
+                          )}
+                        </div>
                         <div className="min-w-0 flex-1">
                           <h4 className="text-sm sm:text-xs font-bold text-white truncate">{yemek.baslik}</h4>
                           <p className="text-xs sm:text-[11px] text-gray-300 mt-0.5">
@@ -1507,13 +1550,13 @@ export const MutfakPaneli: React.FC = () => {
                                   ⛔ Stok Tükendi (0/{stokAnalizi.gunlukStok})
                                 </span>
                               ) : stokAnalizi.kritikAzMi ? (
-                                <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-amber-500/25 text-amber-300 font-black border border-amber-400/60">
-                                  <Flame className="w-3 h-3 text-amber-400" />
-                                  <span>{stokAnalizi.sonKaldiMetni}!</span>
+                                <span className="inline-flex items-center gap-1 text-[10px] px-2.5 py-0.5 rounded-full bg-gradient-to-r from-amber-500/35 to-rose-500/30 text-amber-200 font-black border border-amber-400/80 animate-pulse shadow-sm shadow-amber-500/25">
+                                  <Flame className="w-3 h-3 text-amber-300" />
+                                  <span>{stokAnalizi.sonKaldiMetni}</span>
                                 </span>
                               ) : (
                                 <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-purple-900/70 text-purple-200 font-bold border border-purple-700/50">
-                                  📦 Kalan: {stokAnalizi.kalanStok}/{stokAnalizi.gunlukStok} {stokAnalizi.birim}
+                                  📦 Kalan: {stokAnalizi.kalanStok}/{stokAnalizi.gunlukStok} {stokAnalizi.kisaBirim}
                                 </span>
                               )
                             )}
@@ -1561,6 +1604,31 @@ export const MutfakPaneli: React.FC = () => {
                           <span>Düzenle</span>
                         </button>
                       </div>
+                      </div>
+
+                      {subeUyarisi && (
+                        <div className="p-2.5 rounded-xl bg-amber-950/85 border border-amber-400/70 flex items-center justify-between gap-2 flex-wrap text-[11px]">
+                          <div className="flex items-start gap-1.5 text-amber-100 min-w-0 flex-1">
+                            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5 animate-pulse" />
+                            <div className="min-w-0">
+                              <p className="font-extrabold text-amber-200 leading-snug">
+                                {subeUyarisi.mesaj}
+                              </p>
+                              <span className="text-[10px] text-amber-300/90 font-semibold">
+                                Şube Tezgahı: {subeUyarisi.subeStokAdedi} Adet ({subeUyarisi.subeAdi})
+                              </span>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => subeStokUyarilari.uyariyiOnayla(yemek.id)}
+                            className="px-2.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-purple-950 text-[10px] font-black flex items-center gap-1 cursor-pointer shrink-0"
+                          >
+                            <CheckCheck className="w-3.5 h-3.5" />
+                            <span>Gözden Geçirdim</span>
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -1674,6 +1742,7 @@ export const MutfakPaneli: React.FC = () => {
           topluIhaleSayisi={topluIhaleYonetimi.ozet.acikIhaleSayisi}
           kacirilanSiparisSayisi={kacirilanTalepler.length}
           yemekSayisi={mutfakYemekleri.length + cokluMenuler.length}
+          subeStokUyariSayisi={subeStokUyarilari.uyariSayisi}
           onMolaAc={
             !satisKilitliMi
               ? () => setMolaModalAcik(true)
@@ -1702,6 +1771,8 @@ export const MutfakPaneli: React.FC = () => {
           yemekler={mutfakYemekleri}
           mutfakAdi={mutfakAdi}
           minSiparisTutari={minSiparisTutari}
+          subeStokUyariHaritasi={subeStokUyarilari.uyariHaritasi}
+          onSubeUyariOnayla={subeStokUyarilari.uyariyiOnayla}
           onKapat={() => setStokPlanlayiciAcik(false)}
         />
       )}

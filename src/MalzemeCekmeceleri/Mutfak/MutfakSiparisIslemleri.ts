@@ -46,6 +46,13 @@ async function eslesenSiparisDokumanlariniBul(
   return Array.from(harita.values());
 }
 
+export interface MutfakKuryeTeslimBilgisi {
+  kuryeId?: string;
+  kuryeAdi?: string;
+  kuryeTelefon?: string;
+  kuryePlaka?: string;
+}
+
 export async function mutfakSiparisDurumuGuncelle(
   siparisId: string,
   yeniDurum:
@@ -59,15 +66,19 @@ export async function mutfakSiparisDurumuGuncelle(
   dakika: number,
   ozelAciklama?: string,
   siparisKodu?: string,
-  kuryeId?: string
+  kuryeId?: string,
+  kuryeBilgisi?: MutfakKuryeTeslimBilgisi
 ) {
+  const aktifKuryeAdi = kuryeBilgisi?.kuryeAdi;
   const varsayilanAciklama =
     yeniDurum === 'beklemede'
       ? 'Sipariş alındı, mutfağın onaylaması bekleniyor.'
       : yeniDurum === 'paketlendi' || yeniDurum === 'teslime_hazir'
       ? `Sipariş paketlendi, kurye çağrıldı. Tahmini ${dakika} dk içinde teslim edilecek.`
       : yeniDurum === 'yolda' || yeniDurum === 'kuryede'
-      ? 'Sipariş kuryeye teslim edildi, sıcak şekilde yola çıktı!'
+      ? aktifKuryeAdi
+        ? `Sipariş kurye ${aktifKuryeAdi}'ye teslim edildi, sıcak şekilde yola çıktı!`
+        : 'Sipariş kuryeye teslim edildi, sıcak şekilde yola çıktı!'
       : yeniDurum === 'teslim_edildi'
       ? 'Sipariş başarıyla teslim edildi. Afiyet olsun!'
       : `Sipariş mutfakta özenle pişiriliyor. Tahmini pişme: ${dakika} dakika.`;
@@ -83,6 +94,8 @@ export async function mutfakSiparisDurumuGuncelle(
       : yeniDurum === 'yolda' || yeniDurum === 'kuryede'
       ? 'kuryede'
       : 'teslim_edildi';
+
+  const nihaiKuryeId = kuryeId || kuryeBilgisi?.kuryeId;
 
   // 1. Yerel depoyu güncelle (dakika dahil)
   yerelSiparisDurumGuncelle(siparisId, yeniDurum, aciklama, dakika);
@@ -101,7 +114,8 @@ export async function mutfakSiparisDurumuGuncelle(
           aciklama,
           asama: yeniAsama,
           hazirlanmaSuresiDakika: dakika,
-          ...(kuryeId ? { kurye_id: kuryeId } : {}),
+          ...(nihaiKuryeId ? { kurye_id: nihaiKuryeId } : {}),
+          ...(aktifKuryeAdi ? { kurye_adi: aktifKuryeAdi, teslim_alan_kurye: aktifKuryeAdi } : {}),
         },
       })
     );
@@ -117,8 +131,26 @@ export async function mutfakSiparisDurumuGuncelle(
         durumAciklamasi: aciklama,
         sonGuncelleme: new Date().toLocaleTimeString('tr-TR'),
         guncellenme_zamani: new Date().toISOString(),
-        ...(kuryeId ? { kurye_id: kuryeId } : {}),
+        ...(nihaiKuryeId ? { kurye_id: nihaiKuryeId } : {}),
       };
+
+      if (kuryeBilgisi?.kuryeAdi) {
+        guncellenecekVeri.kurye_adi = kuryeBilgisi.kuryeAdi;
+        guncellenecekVeri.teslim_alan_kurye = kuryeBilgisi.kuryeAdi;
+      }
+      if (kuryeBilgisi?.kuryeTelefon) {
+        guncellenecekVeri.kurye_telefon = kuryeBilgisi.kuryeTelefon;
+      }
+      if (kuryeBilgisi?.kuryePlaka) {
+        guncellenecekVeri.kurye_plaka = kuryeBilgisi.kuryePlaka;
+      }
+
+      if (yeniDurum === 'yolda' || yeniDurum === 'kuryede') {
+        const teslimZamani = new Date().toISOString();
+        guncellenecekVeri.kurye_alis_zamani = teslimZamani;
+        guncellenecekVeri.kurye_teslim_alma_zamani = teslimZamani;
+        guncellenecekVeri.kurye_teslim_aldi_mi = true;
+      }
 
       if (yeniDurum === 'hazirlaniyor') {
         const gecerliSure = Math.max(1, Number(dakika) || 25);
@@ -213,10 +245,11 @@ export async function mutfakSiparisDurumuGuncelle(
           siparisId
         );
       } else if (yeniDurum === 'yolda') {
+        const kuryeEtiketi = aktifKuryeAdi ? ` (${aktifKuryeAdi})` : '';
         patronBildirimiEkle(
           'siparis_durumu',
           'Paket Kuryeye Teslim Edildi! 🛵',
-          `#${siparisKodu || siparisId} nolu sipariş kuryeye teslim edildi ve yola çıktı.`,
+          `#${siparisKodu || siparisId} nolu sipariş kuryeye${kuryeEtiketi} teslim edildi ve yola çıktı.`,
           siparisId
         );
       }

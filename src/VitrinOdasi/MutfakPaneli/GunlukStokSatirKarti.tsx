@@ -1,8 +1,9 @@
 import React from 'react';
-import { Flame, AlertTriangle, CheckCircle2, RotateCcw, Plus, Minus } from 'lucide-react';
+import { Flame, AlertTriangle, CheckCircle2, RotateCcw, Plus, Minus, CheckCheck } from 'lucide-react';
 import { Yemek } from '@/src/veritabani/VeriTipleri';
 import { gorselUrlGuvenliYap } from '@/src/MalzemeCekmeceleri/sunucuGorselYukleyici';
 import { yemekStokVeMinSepetAnalizEt } from '@/src/MalzemeCekmeceleri/Mutfak/gunlukStokIslemleri';
+import { SubeStokUyarisi } from '@/src/MalzemeCekmeceleri/Mutfak/useSubeStokUyarilari';
 
 export interface StokTaslakDegeri {
   sinirsizMi: boolean;
@@ -15,6 +16,8 @@ interface GunlukStokSatirKartiProps {
   taslak: StokTaslakDegeri;
   minSiparisTutari: number;
   degistiMi: boolean;
+  subeStokUyarisi?: SubeStokUyarisi;
+  onSubeUyariOnayla?: (yemekId: string) => void;
   onDegistir: (yeni: StokTaslakDegeri) => void;
 }
 
@@ -25,6 +28,8 @@ export const GunlukStokSatirKarti: React.FC<GunlukStokSatirKartiProps> = ({
   taslak,
   minSiparisTutari,
   degistiMi,
+  subeStokUyarisi,
+  onSubeUyariOnayla,
   onDegistir,
 }) => {
   const guvenliGorsel = gorselUrlGuvenliYap(yemek.gorsel_url) || VARSAYILAN_LOGO;
@@ -134,6 +139,32 @@ export const GunlukStokSatirKarti: React.FC<GunlukStokSatirKartiProps> = ({
         </div>
       </div>
 
+      {subeStokUyarisi && (
+        <div className="p-2.5 rounded-xl bg-amber-950/85 border border-amber-400/70 flex items-center justify-between gap-2 flex-wrap text-[11px]">
+          <div className="flex items-start gap-1.5 text-amber-100 min-w-0 flex-1">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5 animate-pulse" />
+            <div className="min-w-0">
+              <p className="font-extrabold text-amber-200 leading-snug">
+                {subeStokUyarisi.mesaj}
+              </p>
+              <span className="text-[10px] text-amber-300/90 font-semibold">
+                Şube Tezgahı: {subeStokUyarisi.subeStokAdedi} Adet ({subeStokUyarisi.subeAdi})
+              </span>
+            </div>
+          </div>
+          {onSubeUyariOnayla && (
+            <button
+              type="button"
+              onClick={() => onSubeUyariOnayla(yemek.id)}
+              className="px-2.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-purple-950 text-[10px] font-black flex items-center gap-1 cursor-pointer shrink-0"
+            >
+              <CheckCheck className="w-3.5 h-3.5" />
+              <span>Gözden Geçirdim</span>
+            </button>
+          )}
+        </div>
+      )}
+
       {!taslak.sinirsizMi && (
         <div className="space-y-2 pt-2 border-t border-purple-900/40">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -217,14 +248,14 @@ export const GunlukStokSatirKarti: React.FC<GunlukStokSatirKartiProps> = ({
                 ⛔ Tükendi — Vitrinde siparişe kapalı
               </span>
             ) : analiz.kritikAzMi ? (
-              <span className="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/60 text-amber-300 font-black flex items-center gap-1">
-                <Flame className="w-3.5 h-3.5 text-amber-400" />
-                <span>Vitrin Rozeti: {analiz.sonKaldiMetni}!</span>
+              <span className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-amber-500/30 to-rose-500/25 border border-amber-400/80 text-amber-200 font-black flex items-center gap-1 animate-pulse shadow-sm shadow-amber-500/20">
+                <Flame className="w-3.5 h-3.5 text-amber-300" />
+                <span>Vitrin Rozeti: {analiz.sonKaldiMetni}</span>
               </span>
             ) : (
               <span className="px-2.5 py-1 rounded-lg bg-emerald-950/60 border border-emerald-600/40 text-emerald-300 font-bold flex items-center gap-1">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Vitrinde Yayında ({analiz.kalanStok} {birim})</span>
+                <span>Vitrinde Yayında ({analiz.kalanStok} {analiz.kisaBirim})</span>
               </span>
             )}
 

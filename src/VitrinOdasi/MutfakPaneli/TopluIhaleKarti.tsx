@@ -290,7 +290,7 @@ export const TopluIhaleKarti: React.FC<TopluIhaleKartiProps> = ({
                   Pay Kilitleme Yasal Onay Bekliyor (3/3 Belge Şartı)
                 </p>
                 <p className="text-rose-300/80">
-                  İhalelerden pay alabilmek için Hijyen, Esnaf Muafiyeti ve Gıda Kayıt belgelerinizin tamamının onaylı olması gerekir.
+                  İhalelerden pay alabilmek için Hijyen, Vergi / Muafiyet ve Gıda Kayıt belgelerinizin tamamının onaylı olması gerekir.
                 </p>
               </div>
             </div>

@@ -54,7 +54,7 @@ export const reklamAyarlariniGetir = (): ReklamAyarlari => {
     tepeMetin: 'İlk siparişe özel %25 indirim fırsatını kaçırma! Hemen üye ol.',
     afisAktif: true,
     afisBaslik: 'Ev Yapımı Haşhaşlı Bükme & Mantı',
-    afisAciklama: 'Marifetli Afyonlu ev aşçılarımızın ellerinden çıkan doğal ve katkısız lezzetleri hemen sipariş verin.',
+    afisAciklama: 'Marifetli Afyonlu şeflerimizin ellerinden çıkan doğal ve katkısız lezzetleri hemen sipariş verin.',
     afisGorselUrl: 'https://images.unsplash.com/photo-1541544741938-0af808871cc0?auto=format&fit=crop&w=800&q=80',
     kareReklamAktif: true,
     kareBaslik: 'Öğle Menülerinde %20 İndirim',
@@ -65,11 +65,11 @@ export const reklamAyarlariniGetir = (): ReklamAyarlari => {
       { id: 'tepe-2', metin: 'Afyonun en lezzetli ev yemekleri ve yöresel tatları kapınızda!', aktif: true, aktif_mi: true, butonMetni: 'Keşfet', butonHedefi: 'mutfaklar' }
     ],
     anaAfisListesi: [
-      { id: 'afis-1', baslik: 'Ev Yapımı Haşhaşlı Bükme & Mantı', altBaslik: 'Marifetli Afyonlu ev aşçılarımızın ellerinden çıkan doğal ve katkısız lezzetleri hemen sipariş verin.', rozet: 'GELENEKSEL ANNE MUTFAĞI', gorselVerisi: 'https://images.unsplash.com/photo-1541592106381-b31e9677c0e5?w=1200&auto=format&fit=crop&q=80', butonMetni: 'Mutfakları İncele', butonHedefi: 'mutfaklar', aktif: true, aktif_mi: true, sira: 1 },
+      { id: 'afis-1', baslik: 'Ev Yapımı Haşhaşlı Bükme & Mantı', altBaslik: 'Marifetli Afyonlu şeflerimizin ellerinden çıkan doğal ve katkısız lezzetleri hemen sipariş verin.', rozet: 'GELENEKSEL ANNE MUTFAĞI', gorselVerisi: 'https://images.unsplash.com/photo-1541592106381-b31e9677c0e5?w=1200&auto=format&fit=crop&q=80', butonMetni: 'Mutfakları İncele', butonHedefi: 'mutfaklar', aktif: true, aktif_mi: true, sira: 1 },
       { id: 'afis-2', baslik: 'Hakiki Manda Kaymaklı Ekmek Kadayıfı', altBaslik: 'Geleneksel şerbetiyle kabartılmış, üzerinde bol taze manda kaymağıyla tatlı şöleni.', rozet: 'TATLI DÜNYASI', gorselVerisi: 'https://images.unsplash.com/photo-1587314168485-3236d6710814?w=1200&auto=format&fit=crop&q=80', butonMetni: 'Tatlıları Gör', butonHedefi: 'mutfaklar', aktif: true, aktif_mi: true, sira: 2 }
     ],
     kareReklamListesi: [
-      { id: 'kare-1', baslik: 'Geleneksel Afyon Tarhanası & Çorba', aciklama: 'Tamamen doğal malzemelerle evde üretilen yöresel çorbalarımız sofranıza katılıyor.', rozet: 'ANNE ELİNDEN', gorselUrl: 'https://images.unsplash.com/photo-1547592180-85f173990554?w=800&auto=format&fit=crop&q=80', aktif: true, aktif_mi: true, butonMetni: 'Çorbaları İncele', butonHedefi: 'mutfaklar' }
+      { id: 'kare-1', baslik: 'Geleneksel Afyon Tarhanası & Çorba', aciklama: 'Tamamen doğal malzemelerle geleneksel yöntemlerle hazırlanan yöresel çorbalarımız sofranıza katılıyor.', rozet: 'ANNE ELİNDEN', gorselUrl: 'https://images.unsplash.com/photo-1547592180-85f173990554?w=800&auto=format&fit=crop&q=80', aktif: true, aktif_mi: true, butonMetni: 'Çorbaları İncele', butonHedefi: 'mutfaklar' }
     ]
   };
 };

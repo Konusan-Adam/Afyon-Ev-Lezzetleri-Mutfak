@@ -545,6 +545,72 @@ export async function mariadbSubeStokIade(
   }
 }
 
+export interface SubeStokKaydiTipi {
+  id: string;
+  sube_id?: string;
+  sube_adi?: string;
+  mutfak_id?: string;
+  yemek_id?: string;
+  urun_id?: string;
+  belge_id?: string;
+  urun_adi?: string;
+  baslik?: string;
+  stok_adedi: number;
+  guncellenme_zamani?: string;
+  guncellenme_tarihi?: string;
+  olusturma_tarihi?: string;
+}
+
+/**
+ * Şube tezgah stoklarını (sube_stoklari) salt-okunur olarak getirir.
+ * Mutfak paneli bu tabloya asla yazmaz; yalnızca ortak ürünlerde
+ * şube stok güncellemesi olup olmadığını tespit etmek için okur.
+ */
+export async function mariadbSubeStoklariGetir(): Promise<SubeStokKaydiTipi[]> {
+  const kayitlariDonustur = (veriler: any[]): SubeStokKaydiTipi[] =>
+    veriler
+      .map((ham) => belgeNormalizeEt<any>(ham))
+      .map((k): SubeStokKaydiTipi | null => {
+        if (!k || typeof k !== 'object') return null;
+        const id = String(k.id || k.belge_id || '').trim();
+        if (!id) return null;
+        const stokSayisi = Number(k.stok_adedi ?? k.stok ?? k.miktar ?? k.kalan_stok ?? 0);
+        return {
+          id,
+          sube_id: k.sube_id ? String(k.sube_id) : undefined,
+          sube_adi: k.sube_adi ? String(k.sube_adi) : undefined,
+          mutfak_id: k.mutfak_id ? String(k.mutfak_id) : undefined,
+          yemek_id: k.yemek_id ? String(k.yemek_id) : undefined,
+          urun_id: k.urun_id ? String(k.urun_id) : undefined,
+          belge_id: k.belge_id ? String(k.belge_id) : undefined,
+          urun_adi: k.urun_adi ? String(k.urun_adi) : undefined,
+          baslik: k.baslik ? String(k.baslik) : k.ad ? String(k.ad) : undefined,
+          stok_adedi: Number.isFinite(stokSayisi) ? Math.max(0, stokSayisi) : 0,
+          guncellenme_zamani: k.guncellenme_zamani ? String(k.guncellenme_zamani) : undefined,
+          guncellenme_tarihi: k.guncellenme_tarihi ? String(k.guncellenme_tarihi) : undefined,
+          olusturma_tarihi: k.olusturma_tarihi ? String(k.olusturma_tarihi) : undefined,
+        };
+      })
+      .filter((x): x is SubeStokKaydiTipi => Boolean(x));
+
+  try {
+    const sonuc = await getIstegi<any>(
+      {
+        islem: 'koleksiyon_getir',
+        koleksiyon: 'sube_stoklari',
+        maks: 500,
+      },
+      'mutfak'
+    );
+    if (sonuc?.durum === 'basarili' && Array.isArray(sonuc.veriler)) {
+      return kayitlariDonustur(sonuc.veriler);
+    }
+    return [];
+  } catch {
+    return [];
+  }
+}
+
 export async function mariadbTopluAktar(
   koleksiyon: string,
   belgeler: Array<Record<string, any> & { id: string }>

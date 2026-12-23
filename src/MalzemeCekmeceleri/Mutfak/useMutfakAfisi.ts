@@ -96,7 +96,7 @@ export function useMutfakAfisi(mutfakId: string, mutfakAdi: string) {
       id: belgeId,
       mutfak_id: afis?.mutfak_id || mutfakId,
       mutfak_adi: mutfakAdi,
-      rozet: girdi.rozet.trim() || 'EV MUTFAĞI ÖZEL',
+      rozet: girdi.rozet.trim() || 'YÖRESEL MUTFAK ÖZEL',
       baslik: girdi.baslik.trim(),
       aciklama: girdi.aciklama.trim(),
       gorsel_url: girdi.gorsel_url.trim(),

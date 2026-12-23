@@ -69,7 +69,7 @@ export const MutfakDukkanimSekmesi: React.FC<MutfakDukkanimSekmesiProps> = ({
 
   const belgeBolumBasligi = 'Zorunlu Belgeler';
 
-  const belgeBolumAltBasligi = 'MEB Hijyen, Vergi Muafiyeti ve Gıda Kayıt belgeleri yükleme ve onay durumu';
+  const belgeBolumAltBasligi = 'MEB Hijyen, Vergi / Muafiyet ve Gıda Kayıt belgeleri yükleme ve onay durumu';
 
   useEffect(() => {
     if (acikBolumIstegi?.bolum) {

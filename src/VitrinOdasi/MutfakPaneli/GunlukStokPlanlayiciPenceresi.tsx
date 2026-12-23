@@ -6,11 +6,14 @@ import {
   yemekStokVeMinSepetAnalizEt,
 } from '@/src/MalzemeCekmeceleri/Mutfak/gunlukStokIslemleri';
 import { GunlukStokSatirKarti, StokTaslakDegeri } from './GunlukStokSatirKarti';
+import { SubeStokUyarisi } from '@/src/MalzemeCekmeceleri/Mutfak/useSubeStokUyarilari';
 
 interface GunlukStokPlanlayiciPenceresiProps {
   yemekler: Yemek[];
   mutfakAdi: string;
   minSiparisTutari: number;
+  subeStokUyariHaritasi?: Record<string, SubeStokUyarisi>;
+  onSubeUyariOnayla?: (yemekId: string) => void;
   onKapat: () => void;
 }
 
@@ -34,6 +37,8 @@ export const GunlukStokPlanlayiciPenceresi: React.FC<GunlukStokPlanlayiciPencere
   yemekler,
   mutfakAdi,
   minSiparisTutari,
+  subeStokUyariHaritasi,
+  onSubeUyariOnayla,
   onKapat,
 }) => {
   const [taslaklar, setTaslaklar] = useState<Record<string, StokTaslakDegeri>>({});
@@ -189,7 +194,7 @@ export const GunlukStokPlanlayiciPenceresi: React.FC<GunlukStokPlanlayiciPencere
             </div>
             <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-500/40 text-center">
               <span className="text-amber-200 flex items-center justify-center gap-1">
-                <Flame className="w-3 h-3 text-amber-400" /> Son 5 &amp; Az
+                <Flame className="w-3 h-3 text-amber-400" /> Az Stok (&lt; 5)
               </span>
               <strong className="text-sm text-amber-300">{ozet.kritikSayisi} Ürün</strong>
             </div>
@@ -222,7 +227,7 @@ export const GunlukStokPlanlayiciPenceresi: React.FC<GunlukStokPlanlayiciPencere
                 [
                   { id: 'tumu', label: 'Tümü' },
                   { id: 'sinirli', label: 'Kotalılar' },
-                  { id: 'kritik', label: 'Son 5 Kaldı' },
+                  { id: 'kritik', label: 'Az Stok (< 5)' },
                   { id: 'tukendi', label: 'Tükenen' },
                 ] as const
               ).map((item) => (
@@ -257,6 +262,8 @@ export const GunlukStokPlanlayiciPenceresi: React.FC<GunlukStokPlanlayiciPencere
                 taslak={taslaklar[yemek.id] || baslangicTaslagiOlustur(yemek)}
                 minSiparisTutari={minSiparisTutari}
                 degistiMi={degisenIdler.has(yemek.id)}
+                subeStokUyarisi={subeStokUyariHaritasi?.[yemek.id]}
+                onSubeUyariOnayla={onSubeUyariOnayla}
                 onDegistir={(yeni) => satiriGuncelle(yemek.id, yeni)}
               />
             ))

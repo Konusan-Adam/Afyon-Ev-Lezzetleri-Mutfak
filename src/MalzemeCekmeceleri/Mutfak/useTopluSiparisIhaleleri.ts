@@ -272,7 +272,7 @@ export function useTopluSiparisIhaleleri(
 
       if (!ucBelgeTamOnayliMi) {
         const mesaj =
-          'Toplu sipariş ihalesinden pay alabilmek için Hijyen, Esnaf Muafiyeti ve Gıda Kayıt belgelerinizin tamamı onaylı olmalıdır.';
+          'Toplu sipariş ihalesinden pay alabilmek için Hijyen, Vergi / Muafiyet ve Gıda Kayıt belgelerinizin tamamı onaylı olmalıdır.';
         setSonHata(mesaj);
         return { basarili: false, mesaj };
       }

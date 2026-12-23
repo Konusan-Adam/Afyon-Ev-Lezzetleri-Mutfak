@@ -275,7 +275,7 @@ export const MutfakGirisEkrani: React.FC = () => {
                   Afyon Ev Lezzetleri
                 </h2>
                 <p className="text-xs text-amber-300 font-semibold mt-0.5">
-                  Ev Mutfak & Aşçı Paneli Giriş Kapısı
+                  Yöresel Mutfak & Şef Paneli Giriş Kapısı
                 </p>
               </div>
             ) : (
