@@ -506,12 +506,40 @@ export const MutfakPaneli: React.FC = () => {
     [canliSiparisler, gecerliMutfakKimlikleri]
   );
 
-  const iptalDurumuMu = (durum?: string) => durum === 'iptal' || durum === 'iptal_edildi';
+  const iptalDurumuMu = (durum?: string) => {
+    const d = String(durum || '').toLowerCase().trim();
+    return d === 'iptal' || d === 'iptal_edildi' || d === 'reddedildi';
+  };
 
-  // Aktif Ocak & Fırın siparişleri (teslim edilmiş ve iptal edilmiş olanlar hariç)
+  const tamamlandiDurumuMu = (durum?: string) => {
+    const d = String(durum || '').toLowerCase().trim();
+    return d === 'teslim_edildi' || d === 'tamamlandi';
+  };
+
+  const tamamlananArsivAnahtarlari = useMemo(() => {
+    const set = new Set<string>();
+    tamamlananKoleksiyonSiparisleri.forEach((s) => {
+      const id = String(s?.id || s?.kimlik || '').trim();
+      const kod = String(s?.siparis_kodu || s?.siparisKodu || '').trim();
+      if (id) set.add(id);
+      if (kod) set.add(kod);
+    });
+    return set;
+  }, [tamamlananKoleksiyonSiparisleri]);
+
+  // Aktif Ocak & Fırın siparişleri (teslim edilmiş, iptal edilmiş veya arşive düşmüş olanlar hariç)
   const aktifMutfakSiparisleri = useMemo(
-    () => buMutfaginCanliSiparisleri.filter((s) => s.durum !== 'teslim_edildi' && !iptalDurumuMu(s.durum)),
-    [buMutfaginCanliSiparisleri]
+    () =>
+      buMutfaginCanliSiparisleri.filter((s) => {
+        if (tamamlandiDurumuMu(s.durum) || iptalDurumuMu(s.durum)) return false;
+        const id = String(s?.id || (s as any)?.kimlik || '').trim();
+        const kod = String(s?.siparis_kodu || (s as any)?.siparisKodu || '').trim();
+        if ((id && tamamlananArsivAnahtarlari.has(id)) || (kod && tamamlananArsivAnahtarlari.has(kod))) {
+          return false;
+        }
+        return true;
+      }),
+    [buMutfaginCanliSiparisleri, tamamlananArsivAnahtarlari]
   );
 
   const kuryeTakibiGerekliMi = useMemo(

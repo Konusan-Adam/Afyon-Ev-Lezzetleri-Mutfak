@@ -359,7 +359,7 @@ export async function mariadbAktifSiparislerGetir<T = any>(secenek?: {
       return {
         veriler: liste,
         sonZaman: sonuc.sunucu_zamani || sonuc.son_zaman,
-        tamListe: sonuc.tam_liste === true || (!secenek?.sonZaman && !degisiklikYok),
+        tamListe: sonuc.tam_liste !== false && !degisiklikYok,
         degisiklikYok,
       };
     }
