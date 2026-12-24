@@ -84,6 +84,7 @@ import { MutfakDurumUyariKarti } from './MutfakDurumUyariKarti';
 import { MutfakBelgelerSekmesi } from './MutfakBelgelerSekmesi';
 import { MutfakEksikBelgeUyarisi } from './MutfakEksikBelgeUyarisi';
 import { MutfakMolaBitisAlarmi } from './MutfakMolaBitisAlarmi';
+import { MutfakEpostaYonetimKarti } from './MutfakEpostaYonetimKarti';
 import {
   eksikBelgeDurumuAnalizEt,
   eksikBelgeHatirlatmaZamaniKaydet,
@@ -991,6 +992,14 @@ export const MutfakPaneli: React.FC = () => {
             onBelgelerimeGit={belgeEkraninaGit}
             onUcGunlukModalErtele={eksikBelgeUcGunlukErtele}
             onKacirilanTaleplereGit={kacirilanTalepler.length > 0 ? kacirilanTaleplereGit : undefined}
+          />
+        )}
+
+        {mutfakDurumYuklendiMi && (
+          <MutfakEpostaYonetimKarti
+            mutfakId={mutfakId}
+            mutfakKaydi={mutfakKaydi}
+            sadeceEksikseGoster
           />
         )}
 

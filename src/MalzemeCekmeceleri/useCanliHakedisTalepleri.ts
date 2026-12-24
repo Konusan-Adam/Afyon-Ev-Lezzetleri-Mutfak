@@ -111,6 +111,7 @@ export function useCanliHakedisTalepleri(mutfakKimlikleri?: string[]) {
           rolTipi: yeni.rol_tipi || 'mutfak',
           mutfakId: yeni.mutfak_id || '',
           mutfakAdi: yeni.mutfak_adi || '',
+          eposta: yeni.eposta || '',
           tutar: Number(yeni.tutar) || 0,
           bankaAdi: yeni.banka_adi || '',
           ibanSon4: String(yeni.iban || '').replace(/\s+/g, '').slice(-4),

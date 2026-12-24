@@ -75,6 +75,7 @@ export interface HakedisCekimTalebi {
   iban: string;
   banka_adi?: string;
   hesap_sahibi: string;
+  eposta?: string;
   tckn_vkn?: string;
   durum: 'beklemede' | 'odendi' | 'reddedildi';
   talep_tarihi: string;

@@ -1244,4 +1244,28 @@ export async function mariadbSistemBildirimiOkunduIsaretle(
   }
 }
 
+export async function mariadbEpostaGonder(parametreler: {
+  sablon: string;
+  alici_eposta?: string;
+  hedef_id?: string;
+  telefon?: string;
+  alici_adi?: string;
+  veri?: Record<string, unknown>;
+}): Promise<boolean> {
+  try {
+    const sonuc = await postIstegi(
+      'eposta_gonder',
+      {
+        koleksiyon: 'sistem_ayarlari',
+        ...parametreler,
+      },
+      'mutfak'
+    );
+    return sonuc?.durum === 'basarili';
+  } catch (hata) {
+    console.warn('MySQL e-posta gönderim hatası:', hata);
+    return false;
+  }
+}
+
 

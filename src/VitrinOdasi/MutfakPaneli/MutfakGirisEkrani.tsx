@@ -22,6 +22,7 @@ import {
   formGuvenlikKontrolu,
   useFormKilitSayaci,
 } from '@/src/MalzemeCekmeceleri/Dogrulama/botVeHizKorumasi';
+import { epostaGecerliMi } from '@/src/MalzemeCekmeceleri/Dogrulama/epostaDogrulayici';
 import { ApkGuncellemeUyarisi } from './ApkGuncellemeUyarisi';
 import { MutfakSifreKurtarmaPenceresi } from './MutfakSifreKurtarmaPenceresi';
 import { MutfakSozlesmeOkumaModali } from './MutfakSozlesmeOkumaModali';
@@ -34,6 +35,7 @@ export const MutfakGirisEkrani: React.FC = () => {
   const [mutfakTuru, setMutfakTuru] = useState<MutfakTuruSecimi>('ev_mutfagi');
 
   const [telefon, setTelefon] = useState('');
+  const [eposta, setEposta] = useState('');
   const [sifre, setSifre] = useState('');
   const [adSoyad, setAdSoyad] = useState('');
   const [isletmeAdi, setIsletmeAdi] = useState('');
@@ -172,8 +174,13 @@ export const MutfakGirisEkrani: React.FC = () => {
       return;
     }
 
-    if (!adSoyad.trim() || !isletmeAdi.trim() || !telefon.trim() || !sifre.trim()) {
-      setHataMesaji('Lütfen ad soyad, işletme adı, telefon ve şifre alanlarını doldurunuz.');
+    if (!adSoyad.trim() || !isletmeAdi.trim() || !telefon.trim() || !eposta.trim() || !sifre.trim()) {
+      setHataMesaji('Lütfen ad soyad, işletme adı, telefon, e-posta ve şifre alanlarını doldurunuz.');
+      return;
+    }
+    const epostaKontrol = epostaGecerliMi(eposta);
+    if (!epostaKontrol.gecerli) {
+      setHataMesaji(epostaKontrol.hata || 'Lütfen geçerli bir e-posta adresi giriniz.');
       return;
     }
     if (sifre.trim().length < 4) {
@@ -207,6 +214,7 @@ export const MutfakGirisEkrani: React.FC = () => {
       ad_soyad: adSoyad.trim(),
       isletme_adi: isletmeAdi.trim(),
       telefon: telefon.trim(),
+      eposta: epostaKontrol.temizEposta,
       sifre: sifre.trim(),
       ilce: ilce.trim() || 'Merkez',
       adres: adres.trim(),
@@ -225,7 +233,7 @@ export const MutfakGirisEkrani: React.FC = () => {
       try {
         sessionStorage.removeItem('afyon_yeni_kayit_menu');
       } catch {}
-      const hata = 'Kayıt oluşturulamadı! Telefon numarası geçersiz veya sistemde zaten kayıtlı olabilir.';
+      const hata = 'Kayıt oluşturulamadı! Telefon veya e-posta geçersiz ya da telefon sistemde zaten kayıtlı olabilir.';
       setHataMesaji(
         yeniKayitKilidi.kilitliMi
           ? `${hata} Çok fazla tekrarlı deneme nedeniyle ${yeniKayitKilidi.kalanSaniye} saniye bekleyiniz.`
@@ -235,6 +243,7 @@ export const MutfakGirisEkrani: React.FC = () => {
     }
 
     setSifre('');
+    setEposta('');
     setAdSoyad('');
     setIsletmeAdi('');
     setAdres('');
@@ -432,6 +441,8 @@ export const MutfakGirisEkrani: React.FC = () => {
               isletmeAdiDegistir={setIsletmeAdi}
               telefon={telefon}
               telefonDegistir={setTelefon}
+              eposta={eposta}
+              epostaDegistir={setEposta}
               sifre={sifre}
               sifreDegistir={setSifre}
               ilce={ilce}

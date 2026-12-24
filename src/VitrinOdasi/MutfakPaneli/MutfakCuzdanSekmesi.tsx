@@ -26,6 +26,10 @@ import {
   koleksiyonFiltreliCanliDinle,
 } from '@/src/veritabani/FirebaseKoleksiyonServisi';
 import { siparisTutarBilesenleriniCoz } from '@/src/MalzemeCekmeceleri/HakedisServisi';
+import { kullaniciHafizasiKullan } from '@/src/OrtakHavuz/KullaniciHafizasi';
+import { mutfakRoluMu } from '@/src/MalzemeCekmeceleri/Mutfak/mutfakKullaniciSorgusu';
+import { epostaGecerliMi } from '@/src/MalzemeCekmeceleri/Dogrulama/epostaDogrulayici';
+import { MutfakEpostaYonetimKarti } from './MutfakEpostaYonetimKarti';
 
 interface MutfakCuzdanSekmesiProps {
   mutfakId: string;
@@ -53,6 +57,7 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
   toplamSatisTutari,
   kayitliKomisyonTutari,
 }) => {
+  const { aktifKullanici, aktifKullaniciBilgisiGuncelle } = kullaniciHafizasiKullan();
   const [canliMutfakKaydi, setCanliMutfakKaydi] = useState<any>(mutfakKaydi || null);
   const [hakedisHareketleri, setHakedisHareketleri] = useState<any[]>([]);
 
@@ -79,6 +84,7 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
 
   // IBAN Bilgileri (Firestore'daki mutfak kaydından yüklenir ve kaydedilir)
   const [hesapSahibi, setHesapSahibi] = useState('');
+  const [eposta, setEposta] = useState<string>(mutfakKaydi?.eposta || aktifKullanici?.eposta || '');
   const [tcknVkn, setTcknVkn] = useState('');
   const [bankaAdi, setBankaAdi] = useState('');
   const [subeIl, setSubeIl] = useState('Afyonkarahisar Merkez');
@@ -99,12 +105,30 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
   }, [mutfakKaydi]);
 
   useEffect(() => {
+    const varsayilanEposta =
+      etkinMutfakKaydi?.eposta ||
+      etkinMutfakKaydi?.banka_bilgileri?.eposta ||
+      aktifKullanici?.eposta ||
+      '';
+    if (varsayilanEposta) {
+      setEposta((onceki) => onceki || varsayilanEposta);
+    }
+  }, [etkinMutfakKaydi?.eposta, etkinMutfakKaydi?.banka_bilgileri?.eposta, aktifKullanici?.eposta]);
+
+  useEffect(() => {
     if (!canliFirebaseAktifMi() || !hedefMutfakBelgeId) return;
 
     const abonelikDurdur = belgeCanliDinle<any>('mutfaklar', hedefMutfakBelgeId, (mutfak) => {
       if (mutfak) {
         setCanliMutfakKaydi(mutfak);
         setHesapSahibi((onceki) => mutfak.hesap_sahibi || mutfak.banka_bilgileri?.hesap_sahibi || onceki);
+        setEposta(
+          (onceki) =>
+            mutfak.eposta ||
+            mutfak.banka_bilgileri?.eposta ||
+            aktifKullanici?.eposta ||
+            onceki
+        );
         setTcknVkn(
           (onceki) =>
             mutfak.tckn_vkn ||
@@ -311,8 +335,13 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
 
     const temizIban = iban.replace(/\s+/g, '').toUpperCase();
     const temizTcknVkn = tcknVkn.replace(/\D/g, '');
+    const epostaKontrol = epostaGecerliMi(eposta || etkinMutfakKaydi?.eposta || aktifKullanici?.eposta);
     if (!hesapSahibi.trim() || !bankaAdi.trim() || !temizIban || !temizTcknVkn) {
       setHataMesaji('Lütfen hesap sahibi, TCKN / VKN, banka adı ve IBAN alanlarını eksiksiz doldurunuz.');
+      return;
+    }
+    if (!epostaKontrol.gecerli) {
+      setHataMesaji(epostaKontrol.hata || 'Lütfen geçerli bir e-posta adresi giriniz.');
       return;
     }
     if (!/^\d{10,11}$/.test(temizTcknVkn)) {
@@ -327,6 +356,7 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
     const formatliIban = temizIban.replace(/(.{4})/g, '$1 ').trim();
     setIban(formatliIban);
     setTcknVkn(temizTcknVkn);
+    setEposta(epostaKontrol.temizEposta);
 
     if (canliFirebaseAktifMi() && mutfakId) {
       setIbanKaydediliyor(true);
@@ -337,6 +367,7 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
         await belgeKaydet('mutfaklar', hedefId, {
           ...(mutfak || {}),
           id: hedefId,
+          eposta: epostaKontrol.temizEposta,
           hesap_sahibi: hesapSahibi.trim(),
           tckn_vkn: temizTcknVkn,
           banka_adi: bankaAdi.trim(),
@@ -344,6 +375,7 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
           iban: formatliIban,
           banka_bilgileri: {
             hesap_sahibi: hesapSahibi.trim(),
+            eposta: epostaKontrol.temizEposta,
             tckn_vkn: temizTcknVkn,
             banka_adi: bankaAdi.trim(),
             sube_il: subeIl.trim() || 'Afyonkarahisar Merkez',
@@ -351,7 +383,30 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
             guncellenme_tarihi: new Date().toISOString(),
           },
         });
-        setIbanMesaji('Banka ve IBAN bilgileriniz kalıcı olarak kaydedildi.');
+
+        const kullaniciHedefId =
+          mutfak?.sahip_id ||
+          aktifKullanici?.kimlik ||
+          aktifKullanici?.id ||
+          hedefId;
+        if (kullaniciHedefId && mutfakRoluMu(aktifKullanici?.rol)) {
+          const mevcutKullanici = await belgeGetir<any>('kullanicilar', kullaniciHedefId);
+          if (mevcutKullanici && mutfakRoluMu(mevcutKullanici.rol)) {
+            await belgeKaydet('kullanicilar', kullaniciHedefId, {
+              eposta: epostaKontrol.temizEposta,
+            });
+          }
+        }
+        if (
+          aktifKullanici &&
+          (aktifKullanici.kimlik === mutfakId ||
+            aktifKullanici.id === mutfakId ||
+            mutfak?.sahip_id === aktifKullanici.kimlik)
+        ) {
+          aktifKullaniciBilgisiGuncelle({ eposta: epostaKontrol.temizEposta });
+        }
+
+        setIbanMesaji('Banka, IBAN ve e-posta bilgileriniz kalıcı olarak kaydedildi.');
         setIbanDuzenlemeModu(false);
         setTimeout(() => setIbanMesaji(null), 3000);
       } catch (err) {
@@ -361,6 +416,9 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
         setIbanKaydediliyor(false);
       }
     } else {
+      if (aktifKullanici) {
+        aktifKullaniciBilgisiGuncelle({ eposta: epostaKontrol.temizEposta });
+      }
       setIbanDuzenlemeModu(false);
     }
   };
@@ -389,6 +447,9 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
 
     const temizIban = iban.replace(/\s+/g, '').toUpperCase();
     const temizTcknVkn = tcknVkn.replace(/\D/g, '');
+    const epostaKontrol = epostaGecerliMi(
+      eposta || etkinMutfakKaydi?.eposta || etkinMutfakKaydi?.banka_bilgileri?.eposta || aktifKullanici?.eposta
+    );
     if (
       !/^TR\d{24}$/.test(temizIban) ||
       !hesapSahibi.trim() ||
@@ -399,12 +460,18 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
       setIbanDuzenlemeModu(true);
       return;
     }
+    if (!epostaKontrol.gecerli) {
+      setHataMesaji('Hakediş talebi oluşturmak için geçerli bir e-posta adresi gereklidir. Lütfen e-posta bilginizi kaydediniz.');
+      setIbanDuzenlemeModu(true);
+      return;
+    }
 
     const basarili = await yeniTalepOlustur({
       id: `hak-${Date.now()}`,
       rol_tipi: 'mutfak',
       mutfak_id: mutfakId,
       mutfak_adi: mutfakAdi,
+      eposta: epostaKontrol.temizEposta,
       tutar: girilenTutar,
       iban: iban.trim(),
       hesap_sahibi: hesapSahibi.trim(),
@@ -568,6 +635,13 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
         </div>
       </div>
 
+      {/* Fatura & Hakediş İletişim E-postası (Ekle / Değiştir) */}
+      <MutfakEpostaYonetimKarti
+        mutfakId={mutfakId}
+        mutfakKaydi={etkinMutfakKaydi}
+        onEpostaGuncellendi={(yeniEposta) => setEposta(yeniEposta)}
+      />
+
       {/* İki Kolonlu Alt Düzen: Sol = Para Çekme & IBAN, Sağ = Çekim Geçmişi */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Sol Alan: IBAN & Çekim Talebi Formu (5 Kolon) */}
@@ -624,6 +698,17 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
                     />
                   </div>
                 </div>
+                <div>
+                  <label className="text-gray-400 block text-[10px] mb-1">E-posta Adresi *</label>
+                  <input
+                    type="email"
+                    required
+                    value={eposta}
+                    onChange={(e) => setEposta(e.target.value)}
+                    placeholder="ornek@eposta.com"
+                    className="w-full bg-[#120614] border border-purple-900 rounded-xl px-3 py-2 text-white outline-none focus:border-amber-400"
+                  />
+                </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="text-gray-400 block text-[10px] mb-1">Banka Adı</label>
@@ -676,6 +761,12 @@ export const MutfakCuzdanSekmesi: React.FC<MutfakCuzdanSekmesiProps> = ({
                   <span className="text-gray-400">TCKN / VKN:</span>
                   <span className={`font-mono font-semibold ${tcknVkn ? 'text-purple-200' : 'text-amber-300'}`}>
                     {tcknVkn || 'Eksik (Düzenle)'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-xs gap-2">
+                  <span className="text-gray-400 shrink-0">E-posta:</span>
+                  <span className={`font-semibold truncate ${eposta ? 'text-purple-200' : 'text-amber-300'}`}>
+                    {eposta || 'Eksik (Düzenle)'}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-xs">

@@ -27,6 +27,7 @@ import { MutfakOnaylananSozlesmelerSekmesi } from './MutfakOnaylananSozlesmelerS
 import { MutfakZilSeciciPenceresi } from './MutfakZilSeciciPenceresi';
 import { MutfakZilButonu } from '../Bilesenler/Mutfak/MutfakZilButonu';
 import { SesliAsistanButonu } from '../Bilesenler/Mutfak/SesliAsistanButonu';
+import { MutfakEpostaYonetimKarti } from './MutfakEpostaYonetimKarti';
 
 export type DukkanBolumu = 'ayarlar' | 'kapak' | 'afis' | 'yorumlar' | 'belgeler' | 'sozlesmeler';
 
@@ -114,6 +115,9 @@ export const MutfakDukkanimSekmesi: React.FC<MutfakDukkanimSekmesiProps> = ({
         </div>
       </div>
       <MutfakZilSeciciPenceresi acik={zilSeciciAcik} kapat={() => setZilSeciciAcik(false)} />
+
+      {/* Fatura, Hakediş ve Bildirim E-posta Kartı */}
+      <MutfakEpostaYonetimKarti mutfakId={mutfakId} mutfakKaydi={mutfakKaydi} />
 
       {/* 1. Çalışma Saatleri & Min. Sepet Ayarları */}
       <div className="rounded-2xl bg-[#180A1F] border border-purple-900/60 overflow-hidden">

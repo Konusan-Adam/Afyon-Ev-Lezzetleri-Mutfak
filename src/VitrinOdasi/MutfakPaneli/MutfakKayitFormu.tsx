@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   Phone,
+  Mail,
   Lock,
   Loader2,
   ShieldCheck,
@@ -27,6 +28,8 @@ interface MutfakKayitFormuProps {
   isletmeAdiDegistir: (deger: string) => void;
   telefon: string;
   telefonDegistir: (deger: string) => void;
+  eposta: string;
+  epostaDegistir: (deger: string) => void;
   sifre: string;
   sifreDegistir: (deger: string) => void;
   ilce: string;
@@ -62,6 +65,8 @@ export const MutfakKayitFormu: React.FC<MutfakKayitFormuProps> = ({
   isletmeAdiDegistir,
   telefon,
   telefonDegistir,
+  eposta,
+  epostaDegistir,
   sifre,
   sifreDegistir,
   ilce,
@@ -204,19 +209,37 @@ export const MutfakKayitFormu: React.FC<MutfakKayitFormuProps> = ({
 
           <div>
             <label className="block text-xs font-semibold text-purple-300 mb-1">
-              Şifre <span className="text-amber-400">*</span>
+              E-posta <span className="text-amber-400">*</span>
             </label>
             <div className="relative flex items-center">
-              <Lock className="absolute left-3 w-4 h-4 text-purple-400" />
+              <Mail className="absolute left-3 w-4 h-4 text-purple-400" />
               <input
-                type="password"
-                value={sifre}
-                onChange={(e) => sifreDegistir(e.target.value)}
-                placeholder="En az 4 karakter"
+                type="email"
+                value={eposta}
+                onChange={(e) => epostaDegistir(e.target.value)}
+                placeholder="ornek@eposta.com"
+                autoComplete="email"
                 className="w-full pl-9 pr-3 py-2.5 text-xs bg-[#120518] border border-purple-900/60 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-amber-400"
                 required
               />
             </div>
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold text-purple-300 mb-1">
+            Şifre <span className="text-amber-400">*</span>
+          </label>
+          <div className="relative flex items-center">
+            <Lock className="absolute left-3 w-4 h-4 text-purple-400" />
+            <input
+              type="password"
+              value={sifre}
+              onChange={(e) => sifreDegistir(e.target.value)}
+              placeholder="En az 4 karakter"
+              className="w-full pl-9 pr-3 py-2.5 text-xs bg-[#120518] border border-purple-900/60 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-amber-400"
+              required
+            />
           </div>
         </div>
 

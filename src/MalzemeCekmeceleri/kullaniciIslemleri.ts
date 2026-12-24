@@ -12,6 +12,8 @@ import {
   YETKISIZ_ROL_UYARISI,
 } from '@/src/MalzemeCekmeceleri/Mutfak/mutfakKullaniciSorgusu';
 import { telefonGecerliMi } from './Dogrulama/telefonDogrulayici';
+import { epostaGecerliMi } from './Dogrulama/epostaDogrulayici';
+import { mariadbEpostaGonder } from '@/src/veritabani/MariaDBApiServisi';
 import { patronBildirimiEkle } from '@/src/MalzemeCekmeceleri/PatronBildirimServisi';
 import {
   hukukiSozlesmeleriGetir,
@@ -87,6 +89,12 @@ export async function veritabaninaKullaniciKaydet(
   const dogrulama = telefonGecerliMi(yeniKullanici.telefon);
   if (!dogrulama.gecerli) {
     console.warn('Geçersiz telefon numarası ile kayıt reddedildi:', yeniKullanici.telefon);
+    return null;
+  }
+
+  const epostaDogrulama = epostaGecerliMi(yeniKullanici.eposta);
+  if (!epostaDogrulama.gecerli) {
+    console.warn('Geçersiz e-posta adresi ile kayıt reddedildi:', yeniKullanici.eposta);
     return null;
   }
 
@@ -201,7 +209,7 @@ export async function veritabaninaKullaniciKaydet(
     ad_soyad: yeniKullanici.ad_soyad ? yeniKullanici.ad_soyad.trim() : 'İsimsiz',
     telefon: duzgunTelefon,
     telefon_numarasi: duzgunTelefon,
-    eposta: (yeniKullanici as any).eposta || '',
+    eposta: epostaDogrulama.temizEposta,
     sifre: sifreMetni,
     rol: yeniKullanici.rol,
     isletme_adi: yeniKullanici.isletme_adi || '',
@@ -253,6 +261,7 @@ export async function veritabaninaKullaniciKaydet(
           onaylandiMi: true,
           ekDetay: {
             isletmeAdi: kullaniciKaydi.isletme_adi,
+            eposta: kullaniciKaydi.eposta,
             calismaModeli: kullaniciKaydi.calisma_modeli,
             hijyenBelgesiDurumu: kullaniciKaydi.hijyen_belgesi_durumu,
             esnafMuafiyetDurumu: kullaniciKaydi.esnaf_muafiyet_durumu,
@@ -276,6 +285,7 @@ export async function veritabaninaKullaniciKaydet(
           onaylandiMi: true,
           ekDetay: {
             isletmeAdi: kullaniciKaydi.isletme_adi,
+            eposta: kullaniciKaydi.eposta,
             calismaModeli: kullaniciKaydi.calisma_modeli,
             hijyenBelgesiDurumu: kullaniciKaydi.hijyen_belgesi_durumu,
             esnafMuafiyetDurumu: kullaniciKaydi.esnaf_muafiyet_durumu,
@@ -299,6 +309,7 @@ export async function veritabaninaKullaniciKaydet(
           onaylandiMi: true,
           ekDetay: {
             isletmeAdi: kullaniciKaydi.isletme_adi,
+            eposta: kullaniciKaydi.eposta,
           },
         })
       );
@@ -327,6 +338,7 @@ export async function veritabaninaKullaniciKaydet(
           onaylandiMi: true,
           ekDetay: {
             mutfakTuru: yeniKullanici.rol,
+            eposta: kullaniciKaydi.eposta,
             hijyenBelgesiDurumu: kullaniciKaydi.hijyen_belgesi_durumu,
             esnafMuafiyetDurumu: kullaniciKaydi.esnaf_muafiyet_durumu,
           },
@@ -394,6 +406,7 @@ export async function veritabaninaKullaniciKaydet(
           ilce: yeniKullanici.ilce || 'Merkez',
           mahalle: `${yeniKullanici.ilce || 'Merkez'}, Afyonkarahisar`,
           telefon: standartTelefon,
+          eposta: epostaDogrulama.temizEposta,
           calisma_modeli: kullaniciKaydi.calisma_modeli,
           min_siparis_tutari: 100,
           hazirlanma_suresi: '25-35 dk',
@@ -411,6 +424,21 @@ export async function veritabaninaKullaniciKaydet(
           gida_kayit_onayli_mi: false,
           belgeler: basvuruBelgeleri,
           olusturma_tarihi: simdiIso,
+        });
+
+        void mariadbEpostaGonder({
+          sablon: 'hosgeldin',
+          alici_eposta: epostaDogrulama.temizEposta,
+          hedef_id: kimlikId,
+          telefon: standartTelefon,
+          alici_adi: kullaniciKaydi.ad_soyad,
+          veri: {
+            ad_soyad: kullaniciKaydi.ad_soyad,
+            rol_etiketi:
+              yeniKullanici.rol === 'ticari_restoran'
+                ? 'Ticari İşletme / Belgeli Mutfak'
+                : 'Ev Mutfağı / Üretici',
+          },
         });
       }
     } catch (hata) {

@@ -35,7 +35,7 @@ interface KullaniciHafizaTipi {
   kayitOl: (bilgiler: {
     ad_soyad: string;
     telefon: string;
-    eposta?: string;
+    eposta: string;
     rol: KullaniciRolu;
     isletme_adi?: string;
     arac_tipi?: string;
@@ -162,7 +162,7 @@ export const KullaniciSaglayici: React.FC<{ children: React.ReactNode }> = ({ ch
   const kayitOl = async (bilgiler: {
     ad_soyad: string;
     telefon: string;
-    eposta?: string;
+    eposta: string;
     rol: KullaniciRolu;
     isletme_adi?: string;
     arac_tipi?: string;

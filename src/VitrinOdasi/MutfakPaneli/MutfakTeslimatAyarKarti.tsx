@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { ShoppingBag, CheckCircle2, AlertTriangle, Save, Loader2, Clock, Truck, MapPin, Briefcase, FileText } from 'lucide-react';
+import { ShoppingBag, CheckCircle2, AlertTriangle, Save, Loader2, Clock, Truck, MapPin, Briefcase, FileText, Mail } from 'lucide-react';
 import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
 import { belgeCanliDinle, belgeGetir, belgeKaydet } from '@/src/veritabani/FirebaseKoleksiyonServisi';
 import { useKuryeAyarlari } from '@/src/MalzemeCekmeceleri/useKuryeAyarlari';
 import { kullaniciHafizasiKullan } from '@/src/OrtakHavuz/KullaniciHafizasi';
 import { mutfakRoluMu } from '@/src/MalzemeCekmeceleri/Mutfak/mutfakKullaniciSorgusu';
+import { epostaGecerliMi } from '@/src/MalzemeCekmeceleri/Dogrulama/epostaDogrulayici';
 import { DukkanDurumSwitch } from '../Bilesenler/Mutfak/DukkanDurumSwitch';
 
 interface Props {
@@ -30,6 +31,7 @@ export const MutfakTeslimatAyarKarti: React.FC<Props> = ({
   const [mahalle, setMahalle] = useState<string>('Merkez, Afyonkarahisar');
   const [ilce, setIlce] = useState<string>(aktifKullanici?.ilce || 'Merkez');
   const [adres, setAdres] = useState<string>(aktifKullanici?.adres || '');
+  const [eposta, setEposta] = useState<string>(mutfakKaydi?.eposta || aktifKullanici?.eposta || '');
   const [aciklama, setAciklama] = useState<string>(mutfakKaydi?.aciklama || '');
   const [calismaModeli, setCalismaModeli] = useState<string>(
     aktifKullanici?.calisma_modeli || 'sadece_site_uygulama'
@@ -66,6 +68,11 @@ export const MutfakTeslimatAyarKarti: React.FC<Props> = ({
     if (typeof mutfak.adres === 'string' && mutfak.adres.trim()) {
       setAdres(mutfak.adres);
     }
+    if (typeof mutfak.eposta === 'string' && mutfak.eposta.trim()) {
+      setEposta(mutfak.eposta);
+    } else if (typeof aktifKullanici?.eposta === 'string' && aktifKullanici.eposta.trim()) {
+      setEposta((onceki) => onceki || aktifKullanici.eposta || '');
+    }
     if (typeof mutfak.aciklama === 'string') {
       setAciklama(mutfak.aciklama);
     }
@@ -87,6 +94,8 @@ export const MutfakTeslimatAyarKarti: React.FC<Props> = ({
     mutfakKaydi?.mahalle,
     mutfakKaydi?.ilce,
     mutfakKaydi?.adres,
+    mutfakKaydi?.eposta,
+    aktifKullanici?.eposta,
     mutfakKaydi?.aciklama,
     mutfakKaydi?.calisma_modeli,
     mutfakKaydi?.acik_mi,
@@ -126,6 +135,16 @@ export const MutfakTeslimatAyarKarti: React.FC<Props> = ({
     setKaydediliyor(true);
     setMesaj(null);
 
+    const epostaKontrol = epostaGecerliMi(eposta);
+    if (!epostaKontrol.gecerli) {
+      setKaydediliyor(false);
+      setMesaj({
+        metin: epostaKontrol.hata || 'Lütfen geçerli bir e-posta adresi giriniz.',
+        tip: 'hata',
+      });
+      return;
+    }
+
     const parsedMinTutar = Number(minTutar);
 
     // Teslimat ücreti Patron Masası (genel_ayarlar) tarafından yönetilir; mutfak sadece kendi operasyon alanlarını yazar
@@ -144,6 +163,7 @@ export const MutfakTeslimatAyarKarti: React.FC<Props> = ({
       mahalle: String(mahalle || '').trim() || `${temizIlce}, Afyonkarahisar`,
       ilce: temizIlce,
       adres: temizAdres || `${temizIlce}, Afyonkarahisar`,
+      eposta: epostaKontrol.temizEposta,
       aciklama: temizAciklama || 'Afyonkarahisar anne eliyle taze pişirilen sıcak ev lezzetleri.',
       calisma_modeli: gecerliCalismaModeli,
       acik_mi: nihaiAcikMi,
@@ -152,6 +172,9 @@ export const MutfakTeslimatAyarKarti: React.FC<Props> = ({
 
     if (!canliFirebaseAktifMi()) {
       localStorage.setItem(`mutfak_ayar_${mutfakId}`, JSON.stringify(senkronVeri));
+      if (aktifKullanici) {
+        aktifKullaniciBilgisiGuncelle({ eposta: senkronVeri.eposta });
+      }
       onMutfakDurumuDegistir?.(senkronVeri.acik_mi);
       setKaydediliyor(false);
       setMesaj({ metin: 'Çevrimdışı yerel ayar kaydedildi.', tip: 'basari' });
@@ -198,6 +221,7 @@ export const MutfakTeslimatAyarKarti: React.FC<Props> = ({
             await belgeKaydet('kullanicilar', kullaniciHedefId, {
               ilce: senkronVeri.ilce,
               adres: senkronVeri.adres,
+              eposta: senkronVeri.eposta,
               calisma_modeli: senkronVeri.calisma_modeli,
             });
           }
@@ -206,6 +230,7 @@ export const MutfakTeslimatAyarKarti: React.FC<Props> = ({
           aktifKullaniciBilgisiGuncelle({
             ilce: senkronVeri.ilce,
             adres: senkronVeri.adres,
+            eposta: senkronVeri.eposta,
             calisma_modeli: senkronVeri.calisma_modeli,
           });
         }
@@ -394,6 +419,26 @@ export const MutfakTeslimatAyarKarti: React.FC<Props> = ({
               </button>
             ))}
           </div>
+        </div>
+
+        <div>
+          <label className="text-purple-300 font-medium flex items-center gap-1.5 mb-1">
+            <Mail className="w-3.5 h-3.5 text-amber-400" />
+            <span>
+              E-posta Adresi <span className="text-amber-400">*</span>
+            </span>
+          </label>
+          <input
+            type="email"
+            required
+            value={eposta}
+            onChange={(e) => setEposta(e.target.value)}
+            className="w-full bg-[#120415] border border-purple-900/80 rounded-xl px-3 py-2 text-white text-xs focus:border-amber-400 outline-none"
+            placeholder="ornek@eposta.com"
+          />
+          <p className="text-[10px] text-gray-400 mt-1">
+            Hakediş ve bildirim işlemleri için mutfak ve kullanıcı hesabınızda zorunludur.
+          </p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
