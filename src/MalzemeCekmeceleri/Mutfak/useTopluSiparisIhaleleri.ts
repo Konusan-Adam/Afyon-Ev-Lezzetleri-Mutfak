@@ -11,7 +11,7 @@ import {
   mariadbTopluSiparisPayAl,
   mariadbTopluSiparisTalepleriDetayliGetir,
 } from '@/src/veritabani/MariaDBApiServisi';
-import { mutfakUcBelgeOnayliMi } from '@/src/MalzemeCekmeceleri/MutfakYonetimi/BelgelerVeIzinler';
+import { mutfakYasalBelgeOzetiGetir } from '@/src/MalzemeCekmeceleri/MutfakYonetimi/BelgelerVeIzinler';
 import {
   ihaleSusturulduMu,
   susturulanIhaleleriYukle,
@@ -93,10 +93,11 @@ export function useTopluSiparisIhaleleri(
     return Array.from(new Set([mutfakId, ...ekler].filter(Boolean) as string[]));
   }, [mutfakId, ekKimlikAnahtari]);
 
-  const ucBelgeTamOnayliMi = useMemo(
-    () => mutfakUcBelgeOnayliMi(mutfakKaydi),
+  const belgeOzeti = useMemo(
+    () => mutfakYasalBelgeOzetiGetir(mutfakKaydi),
     [mutfakKaydi]
   );
+  const ucBelgeTamOnayliMi = belgeOzeti.tumuOnayliMi;
 
   const ihaleUyarisiKapat = useCallback(() => {
     const susturulanId = aktifUyariIhaleIdRef.current;
@@ -271,8 +272,9 @@ export function useTopluSiparisIhaleleri(
       setSonHata(null);
 
       if (!ucBelgeTamOnayliMi) {
-        const mesaj =
-          'Toplu sipariş ihalesinden pay alabilmek için Hijyen, Vergi / Muafiyet ve Gıda Kayıt belgelerinizin tamamı onaylı olmalıdır.';
+        const mesaj = belgeOzeti.ticariMi
+          ? 'Toplu sipariş ihalesinden pay alabilmek için ticari mutfakların 5 zorunlu belgesinin (Hijyen, Vergi Levhası, Gıda İşletme, Çalışma Ruhsatı ve Yetkili İmza) tamamı onaylı olmalıdır.'
+          : 'Toplu sipariş ihalesinden pay alabilmek için Hijyen, GVK Muafiyet ve Gıda Kayıt belgelerinizin tamamı onaylı olmalıdır.';
         setSonHata(mesaj);
         return { basarili: false, mesaj };
       }
@@ -322,7 +324,7 @@ export function useTopluSiparisIhaleleri(
         setIslemdekiTalepId(null);
       }
     },
-    [ucBelgeTamOnayliMi, mutfakId, mutfakAdi, verileriGetir]
+    [ucBelgeTamOnayliMi, belgeOzeti.ticariMi, mutfakId, mutfakAdi, verileriGetir]
   );
 
   const payDurumuGuncelle = useCallback(
@@ -383,6 +385,7 @@ export function useTopluSiparisIhaleleri(
     acikIhaleler,
     ustlenilenPaylar,
     ucBelgeTamOnayliMi,
+    belgeOzeti,
     yukleniyor,
     yenileniyor,
     islemdekiTalepId,

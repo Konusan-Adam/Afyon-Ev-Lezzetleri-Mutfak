@@ -17,6 +17,7 @@ import { TopluSiparisDetayKutusu } from './TopluSiparisDetayKutusu';
 interface TopluIhaleKartiProps {
   ihale: TopluSiparisTalebiTipi;
   ucBelgeTamOnayliMi: boolean;
+  toplamBelgeSayisi?: number;
   islemYapiliyorMu: boolean;
   onPayKilitle: (
     talepId: string,
@@ -29,6 +30,7 @@ interface TopluIhaleKartiProps {
 export const TopluIhaleKarti: React.FC<TopluIhaleKartiProps> = ({
   ihale,
   ucBelgeTamOnayliMi,
+  toplamBelgeSayisi = 3,
   islemYapiliyorMu,
   onPayKilitle,
   onEvraklaraGit,
@@ -286,11 +288,13 @@ export const TopluIhaleKarti: React.FC<TopluIhaleKartiProps> = ({
             <div className="flex items-start gap-2.5">
               <ShieldAlert className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
               <div className="text-xs space-y-0.5">
-                <p className="font-black text-rose-200">
-                  Pay Kilitleme Yasal Onay Bekliyor (3/3 Belge Şartı)
+                <p className="font-black text-rose-200 tabular-nums">
+                  Pay Kilitleme Yasal Onay Bekliyor ({toplamBelgeSayisi}/{toplamBelgeSayisi} Belge Şartı)
                 </p>
                 <p className="text-rose-300/80">
-                  İhalelerden pay alabilmek için Hijyen, Vergi / Muafiyet ve Gıda Kayıt belgelerinizin tamamının onaylı olması gerekir.
+                  {toplamBelgeSayisi === 5
+                    ? 'İhalelerden pay alabilmek için ticari işletme belgelerinizin (Hijyen, Vergi Levhası, Gıda İşletme, Çalışma Ruhsatı, Yetkili İmza) tamamı onaylı olmalıdır.'
+                    : 'İhalelerden pay alabilmek için Hijyen, GVK Muafiyet ve Gıda Kayıt belgelerinizin tamamının onaylı olması gerekir.'}
                 </p>
               </div>
             </div>

@@ -23,6 +23,7 @@ interface TopluSiparisIhaleleriSekmesiProps {
   acikIhaleler: TopluSiparisTalebiTipi[];
   ustlenilenPaylar: TopluSiparisPayiTipi[];
   ucBelgeTamOnayliMi: boolean;
+  toplamBelgeSayisi?: number;
   yukleniyor: boolean;
   yenileniyor: boolean;
   islemdekiTalepId: string | null;
@@ -53,6 +54,7 @@ export const TopluSiparisIhaleleriSekmesi: React.FC<TopluSiparisIhaleleriSekmesi
   acikIhaleler,
   ustlenilenPaylar,
   ucBelgeTamOnayliMi,
+  toplamBelgeSayisi = 3,
   yukleniyor,
   yenileniyor,
   islemdekiTalepId,
@@ -104,9 +106,9 @@ export const TopluSiparisIhaleleriSekmesi: React.FC<TopluSiparisIhaleleriSekmesi
                   Toplu Sipariş İhaleleri
                 </h2>
                 {ucBelgeTamOnayliMi ? (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-black">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-black tabular-nums">
                     <ShieldCheck className="w-3 h-3" />
-                    3/3 Yasal Onaylı · Pay Alabilir
+                    {toplamBelgeSayisi}/{toplamBelgeSayisi} Yasal Onaylı · Pay Alabilir
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] font-black">
@@ -236,6 +238,7 @@ export const TopluSiparisIhaleleriSekmesi: React.FC<TopluSiparisIhaleleriSekmesi
                 key={ihale.id}
                 ihale={ihale}
                 ucBelgeTamOnayliMi={ucBelgeTamOnayliMi}
+                toplamBelgeSayisi={toplamBelgeSayisi}
                 islemYapiliyorMu={islemdekiTalepId === ihale.id}
                 onPayKilitle={handlePayKilitleVeYonlendir}
                 onEvraklaraGit={onEvraklaraGit}

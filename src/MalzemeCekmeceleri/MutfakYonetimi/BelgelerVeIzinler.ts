@@ -16,8 +16,8 @@ export const VERGI_BELGE_TURU_ETIKETLERI: Record<VergiBelgeTuru, string> = {
 };
 
 export const SATICI_TURU_ETIKETLERI = {
-  ticari_restoran: 'Ticari İşletme / Belgeli Mutfak',
-  ev_mutfagi: 'Şube Altı Üretici / Şef',
+  ticari_restoran: 'Ticari Mutfak / Restoran',
+  ev_mutfagi: 'Ev Mutfağı',
 } as const;
 
 export type BelgeOnayDurumu =
@@ -158,13 +158,71 @@ export function belgeBeyaniniCozumle(
   return '';
 }
 
-export function mutfakUcBelgeOnayliMi(mutfakKaydi?: any): boolean {
-  if (!mutfakKaydi) return false;
-  return (
-    mutfakKaydi.hijyen_onayli_mi === true &&
-    mutfakKaydi.esnaf_muafiyet_onayli_mi === true &&
-    mutfakKaydi.gida_kayit_onayli_mi === true
-  );
+export interface YasalBelgeOzeti {
+  ticariMi: boolean;
+  toplamBelge: number;
+  onaylananBelge: number;
+  tumuOnayliMi: boolean;
+}
+
+export function mutfakTicariMi(mutfakKaydi?: any, aktifKullanici?: any): boolean {
+  const rol =
+    mutfakKaydi?.rol ||
+    mutfakKaydi?.mutfak_turu ||
+    aktifKullanici?.rol ||
+    (mutfakKaydi?.belgeler?.belgeTipi === 'ticari_isletme' ? 'ticari_restoran' : '');
+  return rol === 'ticari_restoran';
+}
+
+export function mutfakYasalBelgeOzetiGetir(
+  mutfakKaydi?: any,
+  aktifKullanici?: any
+): YasalBelgeOzeti {
+  const ticariMi = mutfakTicariMi(mutfakKaydi, aktifKullanici);
+  if (!mutfakKaydi) {
+    return {
+      ticariMi,
+      toplamBelge: ticariMi ? 5 : 3,
+      onaylananBelge: 0,
+      tumuOnayliMi: false,
+    };
+  }
+
+  const b = mutfakKaydi.belgeler || {};
+  const hijyenOnayli = mutfakKaydi.hijyen_onayli_mi === true;
+  const vergiMuafiyetOnayli = mutfakKaydi.esnaf_muafiyet_onayli_mi === true;
+  const gidaKayitOnayli = mutfakKaydi.gida_kayit_onayli_mi === true;
+
+  if (!ticariMi) {
+    const onaylananBelge =
+      (hijyenOnayli ? 1 : 0) + (vergiMuafiyetOnayli ? 1 : 0) + (gidaKayitOnayli ? 1 : 0);
+    return {
+      ticariMi: false,
+      toplamBelge: 3,
+      onaylananBelge,
+      tumuOnayliMi: onaylananBelge === 3,
+    };
+  }
+
+  const calismaRuhsatiOnayli = b.calismaRuhsatiOnayDurumu === 'onaylandi';
+  const yetkiliOnayli = b.yetkiliBelgeOnayDurumu === 'onaylandi';
+  const onaylananBelge =
+    (hijyenOnayli ? 1 : 0) +
+    (vergiMuafiyetOnayli ? 1 : 0) +
+    (gidaKayitOnayli ? 1 : 0) +
+    (calismaRuhsatiOnayli ? 1 : 0) +
+    (yetkiliOnayli ? 1 : 0);
+
+  return {
+    ticariMi: true,
+    toplamBelge: 5,
+    onaylananBelge,
+    tumuOnayliMi: onaylananBelge === 5,
+  };
+}
+
+export function mutfakUcBelgeOnayliMi(mutfakKaydi?: any, aktifKullanici?: any): boolean {
+  return mutfakYasalBelgeOzetiGetir(mutfakKaydi, aktifKullanici).tumuOnayliMi;
 }
 
 export function belgeGercektenOnayliMi(params: {
@@ -401,8 +459,7 @@ export function eksikBelgeDurumuAnalizEt(
   mutfakKaydi?: any,
   aktifKullanici?: any
 ): EksikBelgeAnalizi {
-  const rol = mutfakKaydi?.rol || mutfakKaydi?.mutfak_turu || aktifKullanici?.rol || 'ev_mutfagi';
-  const ticariMi = rol === 'ticari_restoran';
+  const ticariMi = mutfakTicariMi(mutfakKaydi, aktifKullanici);
   const b = mutfakKaydi?.belgeler || {};
 
   const hijyenBilgiVar = Boolean(
@@ -428,12 +485,17 @@ export function eksikBelgeDurumuAnalizEt(
         b.hijyenBeyan === 'alacagim' ||
         b.hijyenBeyan === 'hayir_alacagim'));
 
-  const ikinciBilgiVar = Boolean(
+  const ikinciGorselVar = Boolean(
     (typeof b.muafiyetBelgeGorseliUrl === 'string' && b.muafiyetBelgeGorseliUrl.trim()) ||
-      (typeof b.vergiLevhasiGorseliUrl === 'string' && b.vergiLevhasiGorseliUrl.trim()) ||
-      (typeof b.vergiMuafiyetNo === 'string' && b.vergiMuafiyetNo.trim()) ||
+      (typeof b.vergiLevhasiGorseliUrl === 'string' && b.vergiLevhasiGorseliUrl.trim())
+  );
+  const ikinciNoVar = Boolean(
+    (typeof b.vergiMuafiyetNo === 'string' && b.vergiMuafiyetNo.trim()) ||
       (typeof b.muafiyetNo === 'string' && b.muafiyetNo.trim())
   );
+  const ikinciBilgiVar = ticariMi
+    ? ikinciGorselVar || (b.muafiyetBeyan === 'var' && ikinciNoVar)
+    : ikinciGorselVar || ikinciNoVar;
   const ikinciOnayli =
     mutfakKaydi?.esnaf_muafiyet_onayli_mi === true &&
     b.esnafMuafiyetVarMi !== false &&
@@ -508,24 +570,23 @@ export function eksikBelgeDurumuAnalizEt(
     {
       kimlik: 'esnaf_muafiyeti',
       adimNo: 2,
-      baslik:
-        b.vergiBelgeTuru === 'vergi_levhali' || (ticariMi && b.vergiBelgeTuru !== 'gvk_onayli')
-          ? 'Vergi / Muafiyet Belgesi (Vergi Levhalı)'
-          : 'Vergi / Muafiyet Belgesi (GVK Onaylı)',
-      kisaBaslik: 'Vergi / Muafiyet',
-      aciklama:
-        b.vergiBelgeTuru === 'vergi_levhali' || (ticariMi && b.vergiBelgeTuru !== 'gvk_onayli')
-          ? 'Dijital Vergi Dairesi üzerinden alınan güncel barkodlu Vergi Levhası.'
-          : 'e-Devlet / İnteraktif Vergi Dairesi üzerinden alınan GVK Onaylı Esnaf Muafiyet Belgesi.',
+      baslik: ticariMi ? 'Vergi Levhası' : 'GVK Esnaf Muafiyet Belgesi',
+      kisaBaslik: ticariMi ? 'Vergi Levhası' : 'GVK Muafiyet',
+      aciklama: ticariMi
+        ? 'Dijital Vergi Dairesi üzerinden alınan güncel barkodlu Vergi Levhası.'
+        : 'e-Devlet / İnteraktif Vergi Dairesi üzerinden alınan GVK Onaylı Esnaf Muafiyet Belgesi.',
       tamamlandiMi: !ikinciBelgeEksik,
       onayDurumu: b.muafiyetOnayDurumu || (ikinciOnayli ? 'onaylandi' : 'yuklenmedi'),
     },
     {
       kimlik: 'isletme_kayit',
       adimNo: 3,
-      baslik: 'Gıda Kayıt / İşletme Belgesi (Tarım Md.)',
-      kisaBaslik: 'Gıda Kayıt',
-      aciklama: 'İl/İlçe Tarım ve Orman Müdürlüğünden alınan Gıda Kayıt / İşletme Belgesi (TR-03-...).',
+      baslik: ticariMi
+        ? 'Tarım Gıda İşletme Kayıt Belgesi'
+        : 'Gıda Kayıt / Ev Üretimi Belgesi (Tarım Md.)',
+      kisaBaslik: ticariMi ? 'Gıda İşletme' : 'Gıda Kayıt',
+      aciklama:
+        'İl/İlçe Tarım ve Orman Müdürlüğünden alınan Gıda Kayıt / İşletme Belgesi (TR-03-...).',
       tamamlandiMi: !isletmeKayitEksik,
       onayDurumu: gidaKayitDurum || (isletmeKayitOnayli ? 'onaylandi' : 'yuklenmedi'),
     },

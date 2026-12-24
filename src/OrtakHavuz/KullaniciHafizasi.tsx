@@ -38,6 +38,8 @@ interface KullaniciHafizaTipi {
     eposta: string;
     rol: KullaniciRolu;
     isletme_adi?: string;
+    vergi_no?: string;
+    vergi_dairesi?: string;
     arac_tipi?: string;
     ilce?: string;
     adres?: string;
@@ -165,6 +167,8 @@ export const KullaniciSaglayici: React.FC<{ children: React.ReactNode }> = ({ ch
     eposta: string;
     rol: KullaniciRolu;
     isletme_adi?: string;
+    vergi_no?: string;
+    vergi_dairesi?: string;
     arac_tipi?: string;
     ilce?: string;
     adres?: string;

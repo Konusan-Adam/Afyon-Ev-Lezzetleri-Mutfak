@@ -13,6 +13,10 @@ import {
 } from '@/src/MalzemeCekmeceleri/Mutfak/mutfakKullaniciSorgusu';
 import { telefonGecerliMi } from './Dogrulama/telefonDogrulayici';
 import { epostaGecerliMi } from './Dogrulama/epostaDogrulayici';
+import {
+  vergiNoGecerliMi,
+  vergiDairesiGecerliMi,
+} from './Dogrulama/ticariBilgiDogrulayici';
 import { mariadbEpostaGonder } from '@/src/veritabani/MariaDBApiServisi';
 import { patronBildirimiEkle } from '@/src/MalzemeCekmeceleri/PatronBildirimServisi';
 import {
@@ -68,6 +72,8 @@ async function metinSha256Hesapla(metin: string): Promise<string> {
 export async function veritabaninaKullaniciKaydet(
   yeniKullanici: Omit<Kullanici, 'kimlik' | 'onayli_mi' | 'olusturma_tarihi'> & {
     sifre?: string;
+    vergi_no?: string;
+    vergi_dairesi?: string;
     guvenlik_sorusu?: string;
     guvenlik_cevabi?: string;
     adres?: string;
@@ -101,6 +107,22 @@ export async function veritabaninaKullaniciKaydet(
   if (!mutfakRoluMu(yeniKullanici.rol)) {
     console.warn('Bu modülden yalnızca mutfak hesabı oluşturulabilir:', yeniKullanici.rol);
     return null;
+  }
+
+  const ticariKayitKontrol = yeniKullanici.rol === 'ticari_restoran';
+  let temizVergiNo = '';
+  let temizVergiDairesi = '';
+  if (ticariKayitKontrol && yeniKullanici.vergi_no) {
+    const vNoSonuc = vergiNoGecerliMi(yeniKullanici.vergi_no);
+    if (vNoSonuc.gecerli) {
+      temizVergiNo = vNoSonuc.temizDeger;
+    }
+  }
+  if (ticariKayitKontrol && yeniKullanici.vergi_dairesi) {
+    const vDaireSonuc = vergiDairesiGecerliMi(yeniKullanici.vergi_dairesi);
+    if (vDaireSonuc.gecerli) {
+      temizVergiDairesi = vDaireSonuc.temizDeger;
+    }
   }
 
   const sifreMetni = (yeniKullanici.sifre || '').trim();
@@ -171,8 +193,9 @@ export async function veritabaninaKullaniciKaydet(
 
     muafiyetBeyan: muafiyetBeyanSon,
     esnafMuafiyetVarMi: muafiyetVarMi,
-    vergiMuafiyetNo: '',
-    vergiDairesi: '',
+    vergiBelgeTuru: ticariMi ? 'vergi_levhali' : 'gvk_onayli',
+    vergiMuafiyetNo: ticariMi ? temizVergiNo : '',
+    vergiDairesi: ticariMi ? temizVergiDairesi : '',
     muafiyetVerilisTarihi: '',
     muafiyetBelgeGorseliUrl: muafiyetGorselSon,
     ...(ticariMi ? { vergiLevhasiGorseliUrl: muafiyetGorselSon } : {}),
@@ -213,6 +236,7 @@ export async function veritabaninaKullaniciKaydet(
     sifre: sifreMetni,
     rol: yeniKullanici.rol,
     isletme_adi: yeniKullanici.isletme_adi || '',
+    ...(ticariMi ? { vergi_no: temizVergiNo, vergi_dairesi: temizVergiDairesi } : {}),
     arac_tipi: yeniKullanici.arac_tipi || '',
     ilce: yeniKullanici.ilce || 'Merkez',
     adres: tamAdres,
@@ -407,6 +431,7 @@ export async function veritabaninaKullaniciKaydet(
           mahalle: `${yeniKullanici.ilce || 'Merkez'}, Afyonkarahisar`,
           telefon: standartTelefon,
           eposta: epostaDogrulama.temizEposta,
+          ...(ticariMi ? { vergi_no: temizVergiNo, vergi_dairesi: temizVergiDairesi } : {}),
           calisma_modeli: kullaniciKaydi.calisma_modeli,
           min_siparis_tutari: 100,
           hazirlanma_suresi: '25-35 dk',
@@ -436,8 +461,8 @@ export async function veritabaninaKullaniciKaydet(
             ad_soyad: kullaniciKaydi.ad_soyad,
             rol_etiketi:
               yeniKullanici.rol === 'ticari_restoran'
-                ? 'Ticari İşletme / Belgeli Mutfak'
-                : 'Ev Mutfağı / Üretici',
+                ? 'Ticari Mutfak / Restoran'
+                : 'Ev Mutfağı',
           },
         });
       }
@@ -497,24 +522,32 @@ export function mutfakHesapDurumuKontrolEt(
     };
   }
 
-  const ucBelgeOnayliMi =
+  const ticariMi =
+    (mutfakDoc?.rol || mutfakDoc?.mutfak_turu || kullaniciDoc.rol) === 'ticari_restoran';
+  const ticariEkBelgelerOnayliMi =
+    !ticariMi ||
+    (mutfakDoc?.belgeler?.calismaRuhsatiOnayDurumu === 'onaylandi' &&
+      mutfakDoc?.belgeler?.yetkiliBelgeOnayDurumu === 'onaylandi');
+
+  const tumBelgelerOnayliMi =
     mutfakDoc?.hijyen_onayli_mi === true &&
     mutfakDoc?.esnaf_muafiyet_onayli_mi === true &&
-    mutfakDoc?.gida_kayit_onayli_mi === true;
+    mutfakDoc?.gida_kayit_onayli_mi === true &&
+    ticariEkBelgelerOnayliMi;
 
-  // Onay bekleyen mutfaklar satışa kapatılmaz; evrak durumu yalnızca bilgilendirme/kaçırılan sipariş takibi için izlenir
+  // Resmi evrakları onaylanmamış mutfaklar panele girebilir fakat satış alamaz (siparişler kaçırılan siparişlere düşer)
   const acikcaBeklemedeMi =
     mutfakDoc?.onay_durumu === 'beklemede' ||
     (kullaniciDoc.onay_durumu === 'beklemede' && mutfakDoc?.onay_durumu !== 'onaylandi') ||
-    !ucBelgeOnayliMi;
+    !tumBelgelerOnayliMi;
 
-  if (acikcaBeklemedeMi && (!ucBelgeOnayliMi || (mutfakDoc?.onayli_mi !== true && kullaniciDoc.onayli_mi !== true))) {
+  if (acikcaBeklemedeMi && (!tumBelgelerOnayliMi || (mutfakDoc?.onayli_mi !== true && kullaniciDoc.onayli_mi !== true))) {
     return {
       izinli: true,
-      satisIzinliMi: true,
+      satisIzinliMi: false,
       sebep: 'onaysiz',
       hataMesaji:
-        'Evraklarınız inceleme sürecindedir; dükkanınızı açıp ürünlerinizi yönetmeye devam edebilirsiniz.',
+        'Resmi belgeleriniz onaylanana kadar mutfağınız satış alımına kapalıdır. Menünüzü hazırlayabilir ve belgelerinizi Belgelerim sekmesinden yükleyebilirsiniz.',
     };
   }
 

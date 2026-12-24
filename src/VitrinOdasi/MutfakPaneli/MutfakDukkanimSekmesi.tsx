@@ -15,8 +15,7 @@ import {
 } from 'lucide-react';
 import { sesliGeriBildirimTestEt } from '@/src/MalzemeCekmeceleri/Mutfak/MutfakSesliAsistanServisi';
 import {
-  eksikBelgeDurumuAnalizEt,
-  mutfakUcBelgeOnayliMi,
+  mutfakYasalBelgeOzetiGetir,
 } from '@/src/MalzemeCekmeceleri/MutfakYonetimi/BelgelerVeIzinler';
 import { MutfakTeslimatAyarKarti } from './MutfakTeslimatAyarKarti';
 import { MutfakKapakFotografiSekmesi } from './MutfakKapakFotografiSekmesi';
@@ -58,19 +57,18 @@ export const MutfakDukkanimSekmesi: React.FC<MutfakDukkanimSekmesiProps> = ({
   const [cikisOnayiAcik, setCikisOnayiAcik] = useState(false);
   const [zilSeciciAcik, setZilSeciciAcik] = useState(false);
 
-  const belgeAnaliz = useMemo(
-    () => eksikBelgeDurumuAnalizEt(mutfakId, mutfakKaydi),
-    [mutfakId, mutfakKaydi]
-  );
-
-  const ucBelgeOnayliMi = useMemo(
-    () => mutfakUcBelgeOnayliMi(mutfakKaydi),
+  const belgeOzeti = useMemo(
+    () => mutfakYasalBelgeOzetiGetir(mutfakKaydi),
     [mutfakKaydi]
   );
 
-  const belgeBolumBasligi = 'Zorunlu Belgeler';
+  const belgeBolumBasligi = belgeOzeti.ticariMi
+    ? 'Ticari Mutfak Belgeleri'
+    : 'Ev Mutfağı Belgeleri';
 
-  const belgeBolumAltBasligi = 'MEB Hijyen, Vergi / Muafiyet ve Gıda Kayıt belgeleri yükleme ve onay durumu';
+  const belgeBolumAltBasligi = belgeOzeti.ticariMi
+    ? 'Hijyen, Vergi Levhası, Gıda İşletme, Çalışma Ruhsatı ve Yetkili İmza (5 belge)'
+    : 'MEB Hijyen, GVK Muafiyet ve Gıda Kayıt belgeleri yükleme ve onay durumu (3 belge)';
 
   useEffect(() => {
     if (acikBolumIstegi?.bolum) {
@@ -239,13 +237,13 @@ export const MutfakDukkanimSekmesi: React.FC<MutfakDukkanimSekmesiProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="text-sm font-bold text-white">{belgeBolumBasligi}</h3>
-                {ucBelgeOnayliMi ? (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700">
-                    ✓ Yasal Onaylı
+                {belgeOzeti.tumuOnayliMi ? (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700 tabular-nums">
+                    ✓ Yasal Onaylı ({belgeOzeti.toplamBelge}/{belgeOzeti.toplamBelge})
                   </span>
                 ) : (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-950 text-amber-300 border border-amber-700">
-                    ⚠️ Belge Bekliyor
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-950 text-amber-300 border border-amber-700 tabular-nums">
+                    ⚠️ Belge Bekliyor ({belgeOzeti.onaylananBelge}/{belgeOzeti.toplamBelge})
                   </span>
                 )}
               </div>

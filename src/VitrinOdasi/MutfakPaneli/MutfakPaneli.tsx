@@ -235,8 +235,8 @@ export const MutfakPaneli: React.FC = () => {
   );
 
   const ucBelgeOnayliMi = useMemo(
-    () => mutfakUcBelgeOnayliMi(mutfakKaydi),
-    [mutfakKaydi]
+    () => mutfakUcBelgeOnayliMi(mutfakKaydi, aktifKullanici),
+    [mutfakKaydi, aktifKullanici]
   );
 
   const topluIhaleYonetimi = useTopluSiparisIhaleleri(mutfakId, mutfakAdi, mutfakKaydi, {
@@ -1230,6 +1230,7 @@ export const MutfakPaneli: React.FC = () => {
             acikIhaleler={topluIhaleYonetimi.acikIhaleler}
             ustlenilenPaylar={topluIhaleYonetimi.ustlenilenPaylar}
             ucBelgeTamOnayliMi={topluIhaleYonetimi.ucBelgeTamOnayliMi}
+            toplamBelgeSayisi={topluIhaleYonetimi.belgeOzeti.toplamBelge}
             yukleniyor={topluIhaleYonetimi.yukleniyor}
             yenileniyor={topluIhaleYonetimi.yenileniyor}
             islemdekiTalepId={topluIhaleYonetimi.islemdekiTalepId}

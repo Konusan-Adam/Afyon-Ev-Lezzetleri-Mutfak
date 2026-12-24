@@ -32,7 +32,7 @@ import { GorunmezBotTuzagi } from './GorunmezBotTuzagi';
 export const MutfakGirisEkrani: React.FC = () => {
   const { girisYapDetayli, kayitOl, yukleniyor } = kullaniciHafizasiKullan();
   const [mod, setMod] = useState<'giris' | 'kayit'>('giris');
-  const [mutfakTuru, setMutfakTuru] = useState<MutfakTuruSecimi>('ev_mutfagi');
+  const [mutfakTuru, setMutfakTuru] = useState<MutfakTuruSecimi | null>(null);
 
   const [telefon, setTelefon] = useState('');
   const [eposta, setEposta] = useState('');
@@ -63,7 +63,7 @@ export const MutfakGirisEkrani: React.FC = () => {
   const [acikSozlesmeTuru, setAcikSozlesmeTuru] = useState<string | null>(null);
 
   const kayitSozlesmeleri = useMemo(
-    () => mutfakKayitSozlesmeleriniFiltrele(sozlesmeler, mutfakTuru),
+    () => mutfakKayitSozlesmeleriniFiltrele(sozlesmeler, mutfakTuru || undefined),
     [sozlesmeler, mutfakTuru]
   );
 
@@ -174,10 +174,16 @@ export const MutfakGirisEkrani: React.FC = () => {
       return;
     }
 
+    if (!mutfakTuru) {
+      setHataMesaji('Lütfen önce Ev Mutfağı veya Ticari Mutfak / Restoran kayıt türünü seçiniz.');
+      return;
+    }
+
     if (!adSoyad.trim() || !isletmeAdi.trim() || !telefon.trim() || !eposta.trim() || !sifre.trim()) {
       setHataMesaji('Lütfen ad soyad, işletme adı, telefon, e-posta ve şifre alanlarını doldurunuz.');
       return;
     }
+
     const epostaKontrol = epostaGecerliMi(eposta);
     if (!epostaKontrol.gecerli) {
       setHataMesaji(epostaKontrol.hata || 'Lütfen geçerli bir e-posta adresi giriniz.');
@@ -247,7 +253,7 @@ export const MutfakGirisEkrani: React.FC = () => {
     setAdSoyad('');
     setIsletmeAdi('');
     setAdres('');
-    setMutfakTuru('ev_mutfagi');
+    setMutfakTuru(null);
     setGuvenlikCevabi('');
     setOkunanTurler({});
     setOnayliTurler({});
@@ -434,7 +440,10 @@ export const MutfakGirisEkrani: React.FC = () => {
           ) : (
             <MutfakKayitFormu
               mutfakTuru={mutfakTuru}
-              mutfakTuruDegistir={setMutfakTuru}
+              mutfakTuruDegistir={(tur) => {
+                setMutfakTuru(tur);
+                setHataMesaji(null);
+              }}
               adSoyad={adSoyad}
               adSoyadDegistir={setAdSoyad}
               isletmeAdi={isletmeAdi}
