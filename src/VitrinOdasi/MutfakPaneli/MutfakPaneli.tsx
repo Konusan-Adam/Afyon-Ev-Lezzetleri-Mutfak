@@ -103,6 +103,9 @@ import { MutfakTopluOdemeOnayUyarisi } from '../Bilesenler/Mutfak/MutfakTopluOde
 import { urunSeoTetikleArkaPlanda } from '@/src/MalzemeCekmeceleri/Seo/mutfakSeoTetikleyici';
 import { useSubeStokUyarilari } from '@/src/MalzemeCekmeceleri/Mutfak/useSubeStokUyarilari';
 import { SubeStokUyariKutusu } from './SubeStokUyariKutusu';
+import { MutfakGecmisSiparislerBolumu } from './MutfakGecmisSiparislerBolumu';
+import { useOtomatikMesaiTakibi } from '@/src/MalzemeCekmeceleri/Mutfak/useOtomatikMesaiTakibi';
+import { etkinHazirlikSuresiMetniOlustur } from '@/src/MalzemeCekmeceleri/Mutfak/calismaSaatleriYardimcisi';
 
 function telefonRakamTemizle(tel?: string): string {
   if (!tel) return '';
@@ -184,6 +187,7 @@ export const MutfakPaneli: React.FC = () => {
   const kacirilanTaleplerAlaniRef = useRef<HTMLDivElement>(null);
   const islenenStokSiparisleriRef = useRef<Set<string>>(new Set());
   const iadeEdilenStokSiparisleriRef = useRef<Set<string>>(new Set());
+  const manuelDurumDegisimiSonZamanRef = useRef<number>(0);
 
   const kullaniciHamMutfakId = aktifKullanici?.kimlik || aktifKullanici?.id || '';
   const mutfakId = mutfakKaydi?.id || mutfakKaydi?.kimlik || kullaniciHamMutfakId;
@@ -276,6 +280,16 @@ export const MutfakPaneli: React.FC = () => {
     mutfakId,
     mutfakKaydi,
     onDukkanAcildi: () => setMutfakAcik(true),
+  });
+
+  useOtomatikMesaiTakibi({
+    mutfakId,
+    mutfakKaydi,
+    mutfakAcik,
+    satisKilitliMi,
+    otomatikAktifMi: canliSatisYetkiliMi && mutfakKaydi?.otomatik_saat_aktif_mi === true,
+    manuelDurumDegisimiSonZamanRef,
+    onYerelDurumGuncelle: setMutfakAcik,
   });
 
   const belgeEkraninaGit = () => {
@@ -681,6 +695,7 @@ export const MutfakPaneli: React.FC = () => {
     if (!mutfakDurumYuklendiMi || durumGuncelleniyor || operasyonKilitliMi || satisKilitliMi) {
       return;
     }
+    manuelDurumDegisimiSonZamanRef.current = Date.now();
     const oncekiDurum = mutfakAcik;
     const yeniDurum = !oncekiDurum;
     setMutfakAcik(yeniDurum);
@@ -694,8 +709,8 @@ export const MutfakPaneli: React.FC = () => {
         }
         const hedefId = mutfak?.id || mutfak?.kimlik || mutfakId;
         const guncellemeVerisi = yeniDurum
-          ? { acik_mi: true, mola_durumu: false, mola_bitis_zamani: null }
-          : { acik_mi: false };
+          ? { acik_mi: true, mola_durumu: false, mola_bitis_zamani: null, otomatik_kapandi_mi: false }
+          : { acik_mi: false, otomatik_kapandi_mi: false };
 
         const kaydedildi = await belgeKaydet(
           'mutfaklar',
@@ -1199,6 +1214,64 @@ export const MutfakPaneli: React.FC = () => {
                 >
                   Molayı Yönet / Bitir
                 </button>
+              </div>
+            )}
+
+            {/* Hızlı Yoğunluk Süresi Çubuğu */}
+            {!satisKilitliMi && (
+              <div className="bg-[#180A1F] border border-purple-900/60 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2.5 flex-wrap">
+                <div className="flex items-center gap-2 text-xs min-w-0">
+                  <Flame
+                    className={`w-4 h-4 shrink-0 ${
+                      Number(mutfakKaydi?.yogunluk_ek_dk || 0) > 0
+                        ? 'text-amber-400 animate-pulse'
+                        : 'text-purple-400'
+                    }`}
+                  />
+                  <span className="text-purple-200 font-semibold">
+                    Tahmini Hazırlık:{' '}
+                    <strong className="text-amber-300">
+                      {etkinHazirlikSuresiMetniOlustur(
+                        mutfakKaydi?.hazirlanma_suresi,
+                        Number(mutfakKaydi?.yogunluk_ek_dk || 0)
+                      )}
+                    </strong>
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {[0, 15, 30].map((dk) => {
+                    const secili = Number(mutfakKaydi?.yogunluk_ek_dk || 0) === dk;
+                    return (
+                      <button
+                        key={dk}
+                        type="button"
+                        onClick={async () => {
+                          const hedefId = mutfakKaydi?.id || mutfakKaydi?.kimlik || mutfakId;
+                          if (!hedefId || hedefId === 'yonetici_patron_01') return;
+                          const baz = mutfakKaydi?.hazirlanma_suresi || '25-35 dk';
+                          const guncelleme = {
+                            yogunluk_modu_aktif: dk > 0,
+                            yogunluk_ek_dk: dk,
+                            etkin_hazirlanma_suresi: etkinHazirlikSuresiMetniOlustur(baz, dk),
+                          };
+                          setMutfakKaydi((prev: any) => (prev ? { ...prev, ...guncelleme } : prev));
+                          if (canliFirebaseAktifMi()) {
+                            await belgeKaydet('mutfaklar', hedefId, guncelleme).catch(() => {});
+                          }
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-black border cursor-pointer transition-all ${
+                          secili
+                            ? dk > 0
+                              ? 'bg-amber-500 border-amber-400 text-purple-950'
+                              : 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                            : 'bg-[#120516] border-purple-800/60 text-gray-300 hover:text-white'
+                        }`}
+                      >
+                        {dk === 0 ? 'Normal' : `+${dk} dk Yoğun`}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
 
@@ -1720,27 +1793,14 @@ export const MutfakPaneli: React.FC = () => {
                 kayitliKomisyonTutari={toplamKayitliKomisyon}
               />
             ) : (
-              <div className="space-y-4">
-                {tamamlananVeGecmisSiparisler.length === 0 ? (
-                  <div className="py-12 text-center text-gray-400 text-xs bg-[#180A1F] rounded-2xl border border-purple-900/40">
-                    <CheckCircle className="w-8 h-8 mx-auto mb-2 text-emerald-400 opacity-50" />
-                    <p>Henüz tamamlanmış veya geçmiş sipariş bulunmuyor.</p>
-                  </div>
-                ) : (
-                  tamamlananVeGecmisSiparisler.map((sip) => (
-                    <MutfakTekliSiparisKarti
-                      key={sip.id}
-                      siparis={sip}
-                      mutfakAdi={mutfakAdi}
-                      onYenile={() => {
-                        siparisleriYenile();
-                        setGuncellemeSayaci((s) => s + 1);
-                      }}
-                      onIptalAc={() => {}}
-                    />
-                  ))
-                )}
-              </div>
+              <MutfakGecmisSiparislerBolumu
+                siparisler={tamamlananVeGecmisSiparisler}
+                mutfakAdi={mutfakAdi}
+                onYenile={() => {
+                  siparisleriYenile();
+                  setGuncellemeSayaci((s) => s + 1);
+                }}
+              />
             )}
           </div>
         )}

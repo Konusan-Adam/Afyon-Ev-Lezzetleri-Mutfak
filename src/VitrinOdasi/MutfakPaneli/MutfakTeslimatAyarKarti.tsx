@@ -1,11 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { ShoppingBag, CheckCircle2, AlertTriangle, Save, Loader2, Clock, Truck, MapPin, Briefcase, FileText, Mail } from 'lucide-react';
+import { ShoppingBag, CheckCircle2, AlertTriangle, Save, Loader2, Clock, Truck, MapPin, Briefcase, FileText, Mail, Flame, Timer } from 'lucide-react';
 import { canliFirebaseAktifMi } from '@/src/veritabani/FirebaseIstemcisi';
 import { belgeCanliDinle, belgeGetir, belgeKaydet } from '@/src/veritabani/FirebaseKoleksiyonServisi';
 import { useKuryeAyarlari } from '@/src/MalzemeCekmeceleri/useKuryeAyarlari';
 import { kullaniciHafizasiKullan } from '@/src/OrtakHavuz/KullaniciHafizasi';
 import { mutfakRoluMu } from '@/src/MalzemeCekmeceleri/Mutfak/mutfakKullaniciSorgusu';
 import { epostaGecerliMi } from '@/src/MalzemeCekmeceleri/Dogrulama/epostaDogrulayici';
+import {
+  calismaSaatleriniCoze,
+  etkinHazirlikSuresiMetniOlustur,
+} from '@/src/MalzemeCekmeceleri/Mutfak/calismaSaatleriYardimcisi';
 import { DukkanDurumSwitch } from '../Bilesenler/Mutfak/DukkanDurumSwitch';
 
 interface Props {
@@ -38,6 +42,12 @@ export const MutfakTeslimatAyarKarti: React.FC<Props> = ({
   );
   const [acikMi, setAcikMi] = useState<boolean>(
     typeof mutfakAcik === 'boolean' ? mutfakAcik : mutfakKaydi?.acik_mi === true
+  );
+  const [otomatikSaatAktifMi, setOtomatikSaatAktifMi] = useState<boolean>(
+    mutfakKaydi?.otomatik_saat_aktif_mi === true
+  );
+  const [yogunlukEkDk, setYogunlukEkDk] = useState<number>(
+    Number(mutfakKaydi?.yogunluk_ek_dk || 0)
   );
   const [canliMutfak, setCanliMutfak] = useState<any>(mutfakKaydi || null);
 
@@ -80,6 +90,12 @@ export const MutfakTeslimatAyarKarti: React.FC<Props> = ({
       setCalismaModeli(mutfak.calisma_modeli);
     }
     setAcikMi(mutfak.acik_mi === true);
+    if (typeof mutfak.otomatik_saat_aktif_mi === 'boolean') {
+      setOtomatikSaatAktifMi(mutfak.otomatik_saat_aktif_mi);
+    }
+    if (mutfak.yogunluk_ek_dk !== undefined) {
+      setYogunlukEkDk(Math.max(0, Number(mutfak.yogunluk_ek_dk) || 0));
+    }
   };
 
   useEffect(() => {
@@ -99,6 +115,8 @@ export const MutfakTeslimatAyarKarti: React.FC<Props> = ({
     mutfakKaydi?.aciklama,
     mutfakKaydi?.calisma_modeli,
     mutfakKaydi?.acik_mi,
+    mutfakKaydi?.otomatik_saat_aktif_mi,
+    mutfakKaydi?.yogunluk_ek_dk,
   ]);
 
   useEffect(() => {
@@ -156,10 +174,16 @@ export const MutfakTeslimatAyarKarti: React.FC<Props> = ({
       : 'sadece_site_uygulama';
 
     const nihaiAcikMi = satisKilitliMi ? false : Boolean(acikMi);
+    const temelHazirlik = String(hazirlanmaSuresi || '').trim() || '25-35 dk';
+    const temizYogunlukDk = Math.max(0, Number(yogunlukEkDk) || 0);
     const senkronVeri = {
       min_siparis_tutari: Number.isFinite(parsedMinTutar) ? Math.max(0, parsedMinTutar) : 0,
-      hazirlanma_suresi: String(hazirlanmaSuresi || '').trim() || '25-35 dk',
+      hazirlanma_suresi: temelHazirlik,
+      etkin_hazirlanma_suresi: etkinHazirlikSuresiMetniOlustur(temelHazirlik, temizYogunlukDk),
+      yogunluk_modu_aktif: temizYogunlukDk > 0,
+      yogunluk_ek_dk: temizYogunlukDk,
       calisma_saatleri: String(calismaSaatleri || '').trim() || '09:00 - 21:00',
+      otomatik_saat_aktif_mi: Boolean(otomatikSaatAktifMi),
       mahalle: String(mahalle || '').trim() || `${temizIlce}, Afyonkarahisar`,
       ilce: temizIlce,
       adres: temizAdres || `${temizIlce}, Afyonkarahisar`,
@@ -278,8 +302,13 @@ export const MutfakTeslimatAyarKarti: React.FC<Props> = ({
     setDurumKaydediliyor(true);
     try {
       const guncelleme = yeniDurum
-        ? { acik_mi: true, mola_durumu: false, mola_bitis_zamani: null }
-        : { acik_mi: false };
+        ? {
+            acik_mi: true,
+            mola_durumu: false,
+            mola_bitis_zamani: null,
+            otomatik_kapandi_mi: false,
+          }
+        : { acik_mi: false, otomatik_kapandi_mi: false };
       const basarili = await belgeKaydet('mutfaklar', hedefId, guncelleme);
       if (!basarili) {
         setAcikMi(oncekiDurum);
@@ -290,6 +319,42 @@ export const MutfakTeslimatAyarKarti: React.FC<Props> = ({
       onMutfakDurumuDegistir?.(oncekiDurum);
     } finally {
       setDurumKaydediliyor(false);
+    }
+  };
+
+  const yogunlukAnindaSec = async (ekDakika: number) => {
+    const onceki = yogunlukEkDk;
+    setYogunlukEkDk(ekDakika);
+    const temel = String(hazirlanmaSuresi || '').trim() || '25-35 dk';
+    const guncelleme = {
+      yogunluk_modu_aktif: ekDakika > 0,
+      yogunluk_ek_dk: ekDakika,
+      etkin_hazirlanma_suresi: etkinHazirlikSuresiMetniOlustur(temel, ekDakika),
+    };
+
+    if (!canliFirebaseAktifMi()) {
+      try {
+        const mevcut = JSON.parse(localStorage.getItem(`mutfak_ayar_${mutfakId}`) || '{}');
+        localStorage.setItem(`mutfak_ayar_${mutfakId}`, JSON.stringify({ ...mevcut, ...guncelleme }));
+      } catch {}
+      return;
+    }
+    const hedefId =
+      canliMutfak?.id || canliMutfak?.kimlik || mutfakKaydi?.id || mutfakKaydi?.kimlik || mutfakId;
+    if (!hedefId || hedefId === 'yonetici_patron_01') return;
+
+    const basarili = await belgeKaydet('mutfaklar', hedefId, guncelleme).catch(() => false);
+    if (!basarili) {
+      setYogunlukEkDk(onceki);
+    } else {
+      setMesaj({
+        metin:
+          ekDakika > 0
+            ? `Yoğunluk modu aktif: Müşteriye tahmini ${guncelleme.etkin_hazirlanma_suresi} görünür.`
+            : 'Yoğunluk modu kapatıldı; normal hazırlık süresine dönüldü.',
+        tip: 'basari',
+      });
+      setTimeout(() => setMesaj(null), 3000);
     }
   };
 
@@ -388,6 +453,66 @@ export const MutfakTeslimatAyarKarti: React.FC<Props> = ({
             className="w-full bg-[#120415] border border-purple-900/80 rounded-xl px-3 py-2 text-white text-xs focus:border-amber-400 outline-none"
             placeholder="Merkez, Afyonkarahisar"
           />
+        </div>
+      </div>
+
+      {/* Otomatik Mesai & Yoğunluk Modu */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-purple-900/40 text-xs">
+        <div className="p-3 rounded-xl bg-[#120415] border border-purple-900/70 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="font-bold text-white flex items-center gap-1.5">
+              <Timer className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span>Saate Göre Otomatik Aç / Kapa</span>
+            </p>
+            <p className="text-[10px] text-gray-400 mt-0.5 leading-snug">
+              {calismaSaatleriniCoze(calismaSaatleri)
+                ? `Mesai dışı (${calismaSaatleri}) saatlerde mutfağı otomatik kapatıp açar.`
+                : 'Otomasyon için saat formatını "09:00 - 21:00" şeklinde giriniz.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={otomatikSaatAktifMi}
+            onClick={() => setOtomatikSaatAktifMi((onceki) => !onceki)}
+            className={`px-3 py-1.5 rounded-lg text-[11px] font-black border shrink-0 cursor-pointer transition-all ${
+              otomatikSaatAktifMi
+                ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                : 'bg-purple-950/70 border-purple-800/70 text-gray-400 hover:text-white'
+            }`}
+          >
+            {otomatikSaatAktifMi ? 'Açık' : 'Kapalı'}
+          </button>
+        </div>
+
+        <div className="p-3 rounded-xl bg-[#120415] border border-purple-900/70 flex items-center justify-between gap-2 flex-wrap">
+          <div className="min-w-0">
+            <p className="font-bold text-white flex items-center gap-1.5">
+              <Flame className={`w-3.5 h-3.5 shrink-0 ${yogunlukEkDk > 0 ? 'text-amber-400 animate-pulse' : 'text-purple-400'}`} />
+              <span>Yoğunluk Modu</span>
+            </p>
+            <p className="text-[10px] text-gray-400 mt-0.5">
+              Vitrin süresi: <strong className="text-amber-300">{etkinHazirlikSuresiMetniOlustur(hazirlanmaSuresi, yogunlukEkDk)}</strong>
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {[0, 15, 30].map((dk) => (
+              <button
+                key={dk}
+                type="button"
+                onClick={() => void yogunlukAnindaSec(dk)}
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black border cursor-pointer transition-all ${
+                  yogunlukEkDk === dk
+                    ? dk > 0
+                      ? 'bg-amber-500 border-amber-400 text-purple-950'
+                      : 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                    : 'bg-purple-950/60 border-purple-800/60 text-gray-300 hover:text-white'
+                }`}
+              >
+                {dk === 0 ? 'Normal' : `+${dk} dk`}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
