@@ -535,13 +535,14 @@ export function mutfakHesapDurumuKontrolEt(
     mutfakDoc?.gida_kayit_onayli_mi === true &&
     ticariEkBelgelerOnayliMi;
 
-  // Resmi evrakları onaylanmamış mutfaklar panele girebilir fakat satış alamaz (siparişler kaçırılan siparişlere düşer)
-  const acikcaBeklemedeMi =
-    mutfakDoc?.onay_durumu === 'beklemede' ||
-    (kullaniciDoc.onay_durumu === 'beklemede' && mutfakDoc?.onay_durumu !== 'onaylandi') ||
-    !tumBelgelerOnayliMi;
+  const genelOnayliMi =
+    mutfakDoc?.onayli_mi === true ||
+    mutfakDoc?.onay_durumu === 'onaylandi' ||
+    ((kullaniciDoc.onayli_mi === true || kullaniciDoc.onay_durumu === 'onaylandi') &&
+      mutfakDoc?.onay_durumu !== 'beklemede');
 
-  if (acikcaBeklemedeMi && (!tumBelgelerOnayliMi || (mutfakDoc?.onayli_mi !== true && kullaniciDoc.onayli_mi !== true))) {
+  // Resmi evrakları veya yönetici onayı tamamlanmamış mutfaklar panele girebilir fakat satış alamaz (siparişler kaçırılan siparişlere düşer)
+  if (!genelOnayliMi && !tumBelgelerOnayliMi) {
     return {
       izinli: true,
       satisIzinliMi: false,

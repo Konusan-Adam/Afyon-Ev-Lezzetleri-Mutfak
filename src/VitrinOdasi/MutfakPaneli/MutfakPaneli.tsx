@@ -942,8 +942,12 @@ export const MutfakPaneli: React.FC = () => {
                 yukleniyor={!mutfakDurumYuklendiMi}
                 islemdeMi={durumGuncelleniyor}
                 moladaMi={mutfakKaydi?.mola_durumu === true}
+                kilitliMi={satisKilitliMi}
+                kilitMetni={onayBekliyorMu ? 'Onay Bekliyor' : 'Satış Kapalı'}
                 baslik={
-                  mutfakAcik
+                  satisKilitliMi
+                    ? hesapDurumu.hataMesaji || 'Resmi belgeler onaylanana kadar satış kapalıdır'
+                    : mutfakAcik
                     ? 'Dükkan açık — kapatmak için kaydırın'
                     : 'Dükkan kapalı — açmak için kaydırın'
                 }
