@@ -18,6 +18,7 @@ import {
   Flame,
   AlertTriangle,
   Briefcase,
+  CalendarClock,
   CheckCheck
 } from 'lucide-react';
 import { kullaniciHafizasiKullan } from '@/src/OrtakHavuz/KullaniciHafizasi';
@@ -106,6 +107,8 @@ import { SubeStokUyariKutusu } from './SubeStokUyariKutusu';
 import { MutfakGecmisSiparislerBolumu } from './MutfakGecmisSiparislerBolumu';
 import { useOtomatikMesaiTakibi } from '@/src/MalzemeCekmeceleri/Mutfak/useOtomatikMesaiTakibi';
 import { etkinHazirlikSuresiMetniOlustur } from '@/src/MalzemeCekmeceleri/Mutfak/calismaSaatleriYardimcisi';
+import { useMutfakAbonelikleri } from '@/src/MalzemeCekmeceleri/Mutfak/useMutfakAbonelikleri';
+import { MutfakAbonelikSekmesi } from './MutfakAbonelikSekmesi';
 
 function telefonRakamTemizle(tel?: string): string {
   if (!tel) return '';
@@ -246,6 +249,10 @@ export const MutfakPaneli: React.FC = () => {
   const topluIhaleYonetimi = useTopluSiparisIhaleleri(mutfakId, mutfakAdi, mutfakKaydi, {
     aktifMi: canliOperasyonYetkiliMi,
     ekMutfakKimlikleri: gecerliMutfakKimlikleri,
+  });
+
+  const abonelikYonetimi = useMutfakAbonelikleri(mutfakId, {
+    aktifMi: canliOperasyonYetkiliMi,
   });
 
   const sistemBildirimYonetimi = useSistemBildirimleri(mutfakId, {
@@ -1101,6 +1108,25 @@ export const MutfakPaneli: React.FC = () => {
 
           <button
             type="button"
+            onClick={() => setAktifSekme('abonelikler')}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer whitespace-nowrap transition-all ${
+              aktifSekme === 'abonelikler'
+                ? 'bg-[#6D237A] text-white shadow-md'
+                : 'bg-[#180A1F] text-gray-400 hover:text-white border border-[#3E1646]'
+            }`}
+          >
+            <CalendarClock className="w-4 h-4 text-amber-400" />
+            <span>
+              Abonelikler (
+              {abonelikYonetimi.onayBekleyenler.length > 0
+                ? `${abonelikYonetimi.onayBekleyenler.length} Yeni`
+                : abonelikYonetimi.aktifProgramlar.length}
+              )
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setAktifSekme('kacirilanlar')}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold cursor-pointer whitespace-nowrap transition-all ${
               aktifSekme === 'kacirilanlar'
@@ -1320,6 +1346,11 @@ export const MutfakPaneli: React.FC = () => {
             onEvraklaraGit={belgeEkraninaGit}
             altSekmeIstegi={topluIhaleAltSekmeIstegi}
           />
+        )}
+
+        {/* Sekme 1.8: Gelen Yemek Abonelikleri & Günlük Öğün Takvimi */}
+        {aktifSekme === 'abonelikler' && (
+          <MutfakAbonelikSekmesi yonetim={abonelikYonetimi} />
         )}
 
         {/* Sekme 2: Kaçırılan Siparişler */}
@@ -1842,6 +1873,7 @@ export const MutfakPaneli: React.FC = () => {
           }}
           aktifSiparisSayisi={aktifMutfakSiparisleri.length}
           topluIhaleSayisi={topluIhaleYonetimi.ozet.acikIhaleSayisi}
+          abonelikSayisi={abonelikYonetimi.onayBekleyenler.length}
           kacirilanSiparisSayisi={kacirilanTalepler.length}
           yemekSayisi={mutfakYemekleri.length + cokluMenuler.length}
           subeStokUyariSayisi={subeStokUyarilari.uyariSayisi}

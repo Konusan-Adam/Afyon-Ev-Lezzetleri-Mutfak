@@ -1,10 +1,11 @@
 import React from 'react';
-import { ShoppingBag, Briefcase, Flame, UtensilsCrossed, Wallet, Store, Coffee } from 'lucide-react';
+import { ShoppingBag, Briefcase, CalendarClock, Flame, UtensilsCrossed, Wallet, Store, Coffee } from 'lucide-react';
 import { useKaydirmaMenusu } from '@/src/MalzemeCekmeceleri/Mutfak/useKaydirmaMenusu';
 
 export type MutfakAnaSekme =
   | 'siparisler'
   | 'toplu_ihaleler'
+  | 'abonelikler'
   | 'kacirilanlar'
   | 'menum'
   | 'kazanc'
@@ -15,6 +16,7 @@ interface MutfakAltNavigasyonProps {
   onSekmeSec: (sekme: MutfakAnaSekme) => void;
   aktifSiparisSayisi: number;
   topluIhaleSayisi?: number;
+  abonelikSayisi?: number;
   kacirilanSiparisSayisi: number;
   yemekSayisi: number;
   subeStokUyariSayisi?: number;
@@ -27,6 +29,7 @@ export const MutfakAltNavigasyon: React.FC<MutfakAltNavigasyonProps> = ({
   onSekmeSec,
   aktifSiparisSayisi,
   topluIhaleSayisi = 0,
+  abonelikSayisi = 0,
   kacirilanSiparisSayisi,
   yemekSayisi,
   subeStokUyariSayisi = 0,
@@ -54,6 +57,13 @@ export const MutfakAltNavigasyon: React.FC<MutfakAltNavigasyonProps> = ({
       etiket: 'İhaleler',
       ikon: <Briefcase className="w-5 h-5" />,
       rozet: topluIhaleSayisi > 0 ? topluIhaleSayisi : undefined,
+      rozetVurgulu: true,
+    },
+    {
+      id: 'abonelikler',
+      etiket: 'Abonelik',
+      ikon: <CalendarClock className="w-5 h-5" />,
+      rozet: abonelikSayisi > 0 ? abonelikSayisi : undefined,
       rozetVurgulu: true,
     },
     {
@@ -96,7 +106,7 @@ export const MutfakAltNavigasyon: React.FC<MutfakAltNavigasyonProps> = ({
           : 'translate-y-full opacity-0 pointer-events-none'
       }`}
     >
-      <div className="grid grid-cols-7 gap-0.5 px-1 py-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))]">
+      <div className="flex items-center gap-0.5 px-1 py-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] overflow-x-auto">
         {ogeler.map((oge) => {
           const secili = aktifSekme === oge.id;
           return (
@@ -104,7 +114,7 @@ export const MutfakAltNavigasyon: React.FC<MutfakAltNavigasyonProps> = ({
               key={oge.id}
               type="button"
               onClick={() => onSekmeSec(oge.id)}
-              className={`relative flex flex-col items-center justify-center gap-1 py-2 px-0.5 rounded-2xl transition-all cursor-pointer min-h-[58px] ${
+              className={`relative flex-1 min-w-[46px] flex flex-col items-center justify-center gap-1 py-2 px-0.5 rounded-2xl transition-all cursor-pointer min-h-[58px] ${
                 secili
                   ? 'bg-[#6D237A] text-white shadow-lg shadow-purple-950/60'
                   : 'text-purple-300/80 hover:text-white active:bg-purple-950/60'
@@ -138,7 +148,7 @@ export const MutfakAltNavigasyon: React.FC<MutfakAltNavigasyonProps> = ({
         <button
           type="button"
           onClick={onMolaAc}
-          className={`relative flex flex-col items-center justify-center gap-1 py-2 px-0.5 rounded-2xl transition-all cursor-pointer min-h-[58px] ${
+          className={`relative flex-1 min-w-[46px] flex flex-col items-center justify-center gap-1 py-2 px-0.5 rounded-2xl transition-all cursor-pointer min-h-[58px] ${
             molaAktifMi
               ? 'bg-amber-500/25 border border-amber-400 text-amber-300 shadow-lg shadow-amber-950/50 animate-pulse'
               : 'text-amber-300/90 hover:text-amber-200 active:bg-purple-950/60'
