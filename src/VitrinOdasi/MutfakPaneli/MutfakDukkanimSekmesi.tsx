@@ -12,6 +12,7 @@ import {
   Mic,
   FileCheck2,
   Camera,
+  Ticket,
 } from 'lucide-react';
 import { sesliGeriBildirimTestEt } from '@/src/MalzemeCekmeceleri/Mutfak/MutfakSesliAsistanServisi';
 import {
@@ -29,8 +30,16 @@ import { SesliAsistanButonu } from '../Bilesenler/Mutfak/SesliAsistanButonu';
 import { MutfakEpostaYonetimKarti } from './MutfakEpostaYonetimKarti';
 import { MutfakHizliErisimKarti } from './MutfakHizliErisimKarti';
 import { MutfakYogunlukKarti } from './MutfakYogunlukKarti';
+import { MutfakKuponlarSekmesi } from './MutfakKuponlarSekmesi';
 
-export type DukkanBolumu = 'ayarlar' | 'kapak' | 'afis' | 'yorumlar' | 'belgeler' | 'sozlesmeler';
+export type DukkanBolumu =
+  | 'ayarlar'
+  | 'kapak'
+  | 'afis'
+  | 'kuponlar'
+  | 'yorumlar'
+  | 'belgeler'
+  | 'sozlesmeler';
 
 interface MutfakDukkanimSekmesiProps {
   mutfakId: string;
@@ -254,6 +263,37 @@ export const MutfakDukkanimSekmesi: React.FC<MutfakDukkanimSekmesiProps> = ({
         {acikBolum === 'afis' && (
           <div className="px-4 pb-4 pt-3 border-t border-purple-900/40">
             <MutfakAfisSekmesi mutfakId={mutfakId} mutfakAdi={mutfakAdi} />
+          </div>
+        )}
+      </div>
+
+      {/* 3.5. Mutfak Kuponlarım (Admin Onaylı) */}
+      <div className="rounded-2xl bg-[#180A1F] border border-purple-900/60 overflow-hidden">
+        <button
+          type="button"
+          onClick={() => bolumDegistir('kuponlar')}
+          className="w-full px-4 py-4 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-purple-950/30 transition-colors"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-300 flex items-center justify-center shrink-0">
+              <Ticket className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-white">Mutfak Kuponlarım (Admin Onaylı)</h3>
+              <p className="text-[11px] text-gray-400 truncate">
+                Mutfağınıza özel indirim kuponu talebi oluşturun, onaylı kuponları başlatıp durdurun
+              </p>
+            </div>
+          </div>
+          {acikBolum === 'kuponlar' ? (
+            <ChevronUp className="w-5 h-5 text-purple-300 shrink-0" />
+          ) : (
+            <ChevronDown className="w-5 h-5 text-purple-300 shrink-0" />
+          )}
+        </button>
+        {acikBolum === 'kuponlar' && (
+          <div className="px-4 pb-4 pt-3 border-t border-purple-900/40">
+            <MutfakKuponlarSekmesi mutfakId={mutfakId} />
           </div>
         )}
       </div>
