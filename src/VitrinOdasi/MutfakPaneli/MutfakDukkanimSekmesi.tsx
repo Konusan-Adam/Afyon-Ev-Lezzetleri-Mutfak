@@ -27,6 +27,8 @@ import { MutfakZilSeciciPenceresi } from './MutfakZilSeciciPenceresi';
 import { MutfakZilButonu } from '../Bilesenler/Mutfak/MutfakZilButonu';
 import { SesliAsistanButonu } from '../Bilesenler/Mutfak/SesliAsistanButonu';
 import { MutfakEpostaYonetimKarti } from './MutfakEpostaYonetimKarti';
+import { MutfakHizliErisimKarti } from './MutfakHizliErisimKarti';
+import { MutfakYogunlukKarti } from './MutfakYogunlukKarti';
 
 export type DukkanBolumu = 'ayarlar' | 'kapak' | 'afis' | 'yorumlar' | 'belgeler' | 'sozlesmeler';
 
@@ -37,6 +39,12 @@ interface MutfakDukkanimSekmesiProps {
   mutfakAcik: boolean;
   satisKilitliMi?: boolean;
   ekMutfakKimlikleri?: string[];
+  topluIhaleSayisi?: number;
+  kacirilanSiparisSayisi?: number;
+  onTopluIhalelerAc?: () => void;
+  onKacirilanlarAc?: () => void;
+  onMolaAc?: () => void;
+  onYogunlukSec?: (ekDk: number) => void;
   onMutfakDurumuDegistir: (acikMi: boolean) => void;
   onCikisYap: () => void;
   acikBolumIstegi?: { bolum: DukkanBolumu; tetik: number } | null;
@@ -49,6 +57,12 @@ export const MutfakDukkanimSekmesi: React.FC<MutfakDukkanimSekmesiProps> = ({
   mutfakAcik,
   satisKilitliMi = false,
   ekMutfakKimlikleri,
+  topluIhaleSayisi = 0,
+  kacirilanSiparisSayisi = 0,
+  onTopluIhalelerAc,
+  onKacirilanlarAc,
+  onMolaAc,
+  onYogunlukSec,
   onMutfakDurumuDegistir,
   onCikisYap,
   acikBolumIstegi,
@@ -82,6 +96,27 @@ export const MutfakDukkanimSekmesi: React.FC<MutfakDukkanimSekmesiProps> = ({
 
   return (
     <div className="space-y-4">
+      {/* Hızlı Operasyon Kartları (İhaleler, Kaçırılanlar, Mola) */}
+      {!satisKilitliMi && onTopluIhalelerAc && onKacirilanlarAc && onMolaAc && (
+        <MutfakHizliErisimKarti
+          topluIhaleSayisi={topluIhaleSayisi}
+          kacirilanSiparisSayisi={kacirilanSiparisSayisi}
+          molaAktifMi={mutfakKaydi?.mola_durumu === true}
+          onTopluIhalelerAc={onTopluIhalelerAc}
+          onKacirilanlarAc={onKacirilanlarAc}
+          onMolaAc={onMolaAc}
+        />
+      )}
+
+      {/* Tahmini Hazırlık & Yoğunluk Süresi Seçici */}
+      {!satisKilitliMi && onYogunlukSec && (
+        <MutfakYogunlukKarti
+          hazirlanmaSuresi={mutfakKaydi?.hazirlanma_suresi}
+          yogunlukEkDk={Number(mutfakKaydi?.yogunluk_ek_dk || 0)}
+          onYogunlukSec={onYogunlukSec}
+        />
+      )}
+
       {/* Sesli Asistan & Sipariş Zili Hızlı Kontrol Kartı */}
       <div className="bg-[#180A1F] border border-purple-900/60 rounded-2xl p-4 space-y-3">
         <div className="flex items-center gap-2 text-amber-300 font-bold text-sm">

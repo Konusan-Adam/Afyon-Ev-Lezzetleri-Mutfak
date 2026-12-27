@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShoppingBag, Briefcase, CalendarClock, Flame, UtensilsCrossed, Wallet, Store, Coffee } from 'lucide-react';
+import { ShoppingBag, CalendarClock, UtensilsCrossed, Wallet, Store } from 'lucide-react';
 import { useKaydirmaMenusu } from '@/src/MalzemeCekmeceleri/Mutfak/useKaydirmaMenusu';
 
 export type MutfakAnaSekme =
@@ -20,7 +20,6 @@ interface MutfakAltNavigasyonProps {
   kacirilanSiparisSayisi: number;
   yemekSayisi: number;
   subeStokUyariSayisi?: number;
-  onMolaAc?: () => void;
   molaAktifMi?: boolean;
 }
 
@@ -33,10 +32,14 @@ export const MutfakAltNavigasyon: React.FC<MutfakAltNavigasyonProps> = ({
   kacirilanSiparisSayisi,
   yemekSayisi,
   subeStokUyariSayisi = 0,
-  onMolaAc,
   molaAktifMi = false,
 }) => {
   const gorunurMu = useKaydirmaMenusu(60, 8, aktifSekme);
+  const dukkanRozetSayisi = topluIhaleSayisi + kacirilanSiparisSayisi;
+  const dukkanAltSeciliMi =
+    aktifSekme === 'dukkanim' ||
+    aktifSekme === 'toplu_ihaleler' ||
+    aktifSekme === 'kacirilanlar';
 
   const ogeler: Array<{
     id: MutfakAnaSekme;
@@ -44,6 +47,8 @@ export const MutfakAltNavigasyon: React.FC<MutfakAltNavigasyonProps> = ({
     ikon: React.ReactNode;
     rozet?: number;
     rozetVurgulu?: boolean;
+    molaNoktasi?: boolean;
+    seciliMi?: boolean;
   }> = [
     {
       id: 'siparisler',
@@ -53,24 +58,10 @@ export const MutfakAltNavigasyon: React.FC<MutfakAltNavigasyonProps> = ({
       rozetVurgulu: true,
     },
     {
-      id: 'toplu_ihaleler',
-      etiket: 'İhaleler',
-      ikon: <Briefcase className="w-5 h-5" />,
-      rozet: topluIhaleSayisi > 0 ? topluIhaleSayisi : undefined,
-      rozetVurgulu: true,
-    },
-    {
       id: 'abonelikler',
       etiket: 'Abonelik',
       ikon: <CalendarClock className="w-5 h-5" />,
       rozet: abonelikSayisi > 0 ? abonelikSayisi : undefined,
-      rozetVurgulu: true,
-    },
-    {
-      id: 'kacirilanlar',
-      etiket: 'Kaçırılan',
-      ikon: <Flame className="w-5 h-5" />,
-      rozet: kacirilanSiparisSayisi > 0 ? kacirilanSiparisSayisi : undefined,
       rozetVurgulu: true,
     },
     {
@@ -94,6 +85,10 @@ export const MutfakAltNavigasyon: React.FC<MutfakAltNavigasyonProps> = ({
       id: 'dukkanim',
       etiket: 'Dükkanım',
       ikon: <Store className="w-5 h-5" />,
+      rozet: dukkanRozetSayisi > 0 ? dukkanRozetSayisi : undefined,
+      rozetVurgulu: true,
+      molaNoktasi: molaAktifMi,
+      seciliMi: dukkanAltSeciliMi,
     },
   ];
 
@@ -106,15 +101,15 @@ export const MutfakAltNavigasyon: React.FC<MutfakAltNavigasyonProps> = ({
           : 'translate-y-full opacity-0 pointer-events-none'
       }`}
     >
-      <div className="flex items-center gap-0.5 px-1 py-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] overflow-x-auto">
+      <div className="grid grid-cols-5 gap-1 px-2 py-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))]">
         {ogeler.map((oge) => {
-          const secili = aktifSekme === oge.id;
+          const secili = oge.seciliMi ?? aktifSekme === oge.id;
           return (
             <button
               key={oge.id}
               type="button"
               onClick={() => onSekmeSec(oge.id)}
-              className={`relative flex-1 min-w-[46px] flex flex-col items-center justify-center gap-1 py-2 px-0.5 rounded-2xl transition-all cursor-pointer min-h-[58px] ${
+              className={`relative flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-2xl transition-all cursor-pointer min-h-[58px] ${
                 secili
                   ? 'bg-[#6D237A] text-white shadow-lg shadow-purple-950/60'
                   : 'text-purple-300/80 hover:text-white active:bg-purple-950/60'
@@ -133,9 +128,15 @@ export const MutfakAltNavigasyon: React.FC<MutfakAltNavigasyonProps> = ({
                     {oge.rozet}
                   </span>
                 )}
+                {oge.molaNoktasi && oge.rozet === undefined && (
+                  <span
+                    aria-label="Mola aktif"
+                    className="absolute -top-1 -right-1.5 w-2.5 h-2.5 rounded-full bg-amber-400 border border-[#14051A] animate-pulse"
+                  />
+                )}
               </div>
               <span
-                className={`text-[9.5px] leading-tight truncate max-w-full ${
+                className={`text-[10.5px] leading-tight whitespace-nowrap ${
                   secili ? 'font-extrabold' : 'font-semibold'
                 }`}
               >
@@ -144,21 +145,6 @@ export const MutfakAltNavigasyon: React.FC<MutfakAltNavigasyonProps> = ({
             </button>
           );
         })}
-
-        <button
-          type="button"
-          onClick={onMolaAc}
-          className={`relative flex-1 min-w-[46px] flex flex-col items-center justify-center gap-1 py-2 px-0.5 rounded-2xl transition-all cursor-pointer min-h-[58px] ${
-            molaAktifMi
-              ? 'bg-amber-500/25 border border-amber-400 text-amber-300 shadow-lg shadow-amber-950/50 animate-pulse'
-              : 'text-amber-300/90 hover:text-amber-200 active:bg-purple-950/60'
-          }`}
-        >
-          <Coffee className="w-5 h-5" />
-          <span className="text-[9.5px] leading-tight font-bold truncate max-w-full">
-            {molaAktifMi ? 'Molada' : 'Mola'}
-          </span>
-        </button>
       </div>
     </nav>
   );
