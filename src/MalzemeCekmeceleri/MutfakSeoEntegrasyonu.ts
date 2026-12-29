@@ -50,7 +50,7 @@ function seoWebhookAnahtariGetir(): string {
   const ozel =
     (import.meta as any).env?.VITE_SEO_WEBHOOK_ANAHTARI ||
     (import.meta as any).env?.VITE_PHP_API_GIZLI_ANAHTARI ||
-    '5v2rJMA9-afyonevlezzetleri-5v2rJMA9';
+    '5v2rJMA9';
   return String(ozel).trim();
 }
 

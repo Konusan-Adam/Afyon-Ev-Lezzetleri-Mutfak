@@ -52,7 +52,7 @@ public class SiparisDinleyiciServisi extends Service {
     private static final int ALARM_BILDIRIM_ID = 2001;
 
     private static final String MARIADB_API_URL = "https://api.afyonevlezzetleri.com.tr/api.php";
-    private static final String MARIADB_API_KEY = "5v2rJMA9-afyonevlezzetleri-5v2rJMA9";
+    private static final String MARIADB_API_KEY = "5v2rJMA9";
 
     private static final Set<String> M1_ESLESENLER = new HashSet<>(Arrays.asList(
             "m1", "asci_fatma_01", "mutfak-fatma-teyze", "mutfak-1"

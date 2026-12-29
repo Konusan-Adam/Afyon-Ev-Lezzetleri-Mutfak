@@ -130,7 +130,7 @@ function zamanAsimiSinyali(ms = 12000): AbortSignal | undefined {
   return undefined;
 }
 
-const VARSAYILAN_PHP_API_ANAHTARI = '5v2rJMA9-afyonevlezzetleri-5v2rJMA9';
+const VARSAYILAN_PHP_API_ANAHTARI = '5v2rJMA9';
 
 export const PHP_API_ANAHTARI: string = (() => {
   const ozelAnahtar =
